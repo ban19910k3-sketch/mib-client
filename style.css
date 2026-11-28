@@ -1064,7 +1064,7 @@ label.srow{cursor:pointer}
 .ted-body{flex:1;min-height:0;display:flex;gap:16px}
 .ted-prev{flex:1.6;min-width:0;display:grid;place-items:center;border-radius:var(--r);background:var(--slab2);border:1px solid var(--edge);overflow:hidden;padding:12px}
 .ted-win{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--edge2);box-shadow:0 24px 60px -24px rgba(0,0,0,.75)}
-#ted-frame{display:block;border:0;transform-origin:0 0;pointer-events:none;background:#000}
+#ted-frame{display:block;border:0;transform-origin:0 0;background:#000}
 .ted-ctl{flex:1;min-width:320px;max-width:440px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px}
 .ted-ctl section{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--edge);border-radius:var(--r);background:var(--slab2)}
 .ted-ctl section>small{font-size:12px;line-height:1.4}
@@ -1077,6 +1077,17 @@ label.srow{cursor:pointer}
 #ted .style-more{border-top:0;padding-top:0}
 #ted .modes{margin:0}
 .ted-foot{display:flex;align-items:center;gap:8px;padding-top:4px;border-top:1px solid var(--edge)}.ted-foot .sp{flex:1}
+/* edytor motywu od 1.1.0: szybkie przejścia do sekcji, sekcje elementów (generowane w ui.js), podświetlenie po kliknięciu w podgląd, własny CSS */
+.ted-tip{display:block;margin-top:4px;color:var(--am-hi)!important}
+.ted-jump{position:sticky;top:0;z-index:2;flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:7px;background:var(--slab);border:1px solid var(--edge);border-radius:var(--r);box-shadow:0 8px 16px -12px rgba(0,0,0,.6)}
+.ted-jump button{border:0;background:var(--slab2);color:var(--m);font:inherit;font-size:11px;font-weight:500;padding:3px 8px;border-radius:999px;cursor:pointer;letter-spacing:0;text-transform:none}
+.ted-jump button:hover{color:var(--t);background:var(--edge)}.ted-jump button.on{color:var(--am-hi);background:var(--tint)}
+.ted-parts{display:contents}
+.ted-ctl section{scroll-margin-top:124px}
+.ted-ctl section.flash{animation:tedflash 1.3s ease-out}
+@keyframes tedflash{0%,35%{box-shadow:0 0 0 2px var(--am),0 0 24px -4px var(--am)}100%{box-shadow:0 0 0 0 transparent}}
+#ted .ssel input{width:150px}
+#s-css{width:100%;min-height:120px;resize:vertical;font:12px/1.5 Consolas,"Cascadia Mono",Menlo,monospace;tab-size:2}
 @media (max-width:900px){.ted-body{flex-direction:column}.ted-prev{flex:none;height:42%}.ted-ctl{max-width:none}}
 /* przy otwartym edytorze powiadomienia nad stopką z Zapisz/Anuluj */
 body:has(#ted.on) #toasts{bottom:96px}

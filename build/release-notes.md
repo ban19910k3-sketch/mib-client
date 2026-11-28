@@ -1,3 +1,8 @@
-<!-- 1.0.0 -->
+<!-- 1.1.0 -->
+## Dodane
+- Edytor motywu zmienia teraz każdy element launchera: przyciski (styl, kolor, rogi, rozmiar, cień, efekt po najechaniu), przycisk GRAJ (własny napis, kolory z przejściem, kształt, wielkość, poświata, pulsowanie), pasek boczny (tylko ikony, po prawej stronie, wygląd wybranej strony), górny pasek, karty, napisy, przełączniki i pola, stronę główną, okna i kursor myszy.
+- Kliknij dowolny element w podglądzie edytora, a od razu przejdziesz do jego ustawień.
+- Własny CSS dla zaawansowanych, działa tylko na Twoim komputerze. Gdy coś się zepsuje, Ctrl+Shift+Backspace od razu go wyłącza.
+
 ## Zmienione
-- MiB Client wchodzi w wersję Beta 1.0! Nowy numer widać w pasku bocznym, w Aktualnościach i w oknie aktualizacji.
+- Kod motywu przenosi teraz też wygląd przycisków, pasków i kart, a ustawienia zapisują się na profilu MiB.

@@ -164,6 +164,57 @@ test('achievements: odznaki z liczb profilu', () => {
   assert.equal(P.achievements(null).filter(x => x.done).length, 0, 'bez danych nic nie jest zdobyte');
 });
 
+test('partsOf: tylko zmienione ustawienia elementów, poprawne kolory i napis GRAJ', () => {
+  assert.deepEqual(P.partsOf(null), {});
+  assert.deepEqual(P.partsOf({ bs: 'solid', gz: 'm', sw: 'normal' }), {}, 'wartości MiB nie są zapisywane');
+  assert.deepEqual(P.partsOf({ bs: 'outline', gz: 'xl', sp: 'right', zz: 'x', bh: 'none', cu: 'pixel' }), { bs: 'outline', gz: 'xl', sp: 'right', cu: 'pixel' });
+  assert.deepEqual(P.partsOf({ gc: '#22C55E', bc: 'red', hc: '#12345', na: '#abcdef' }), { gc: '#22c55e', na: '#abcdef' });
+  assert.equal(P.partsOf({ gt: '  Start\n gry <b>{x}  ' }).gt, 'Start gry bx');
+  assert.equal(P.partsOf({ gt: 'A'.repeat(30) }).gt.length, P.GO_TEXT_MAX);
+  assert.equal(P.partsOf({ gt: '   ' }).gt, undefined);
+  for (const k of Object.keys(P.PARTS)) assert.ok(P.PARTS[k].length >= 2 && new Set(P.PARTS[k]).size === P.PARTS[k].length, k);
+});
+
+test('partsCss: wygląd MiB bez zmian, każda opcja daje poprawny CSS, kolory ustępują świętom', () => {
+  assert.equal(P.partsCss({}), '');
+  assert.equal(P.partsCss({ gt: 'START' }), '', 'napis GRAJ ustawia launcher, nie CSS');
+  const braces = css => { let d = 0; for (const ch of css) { if (ch === '{') d++; if (ch === '}') d--; if (d < 0) return false; } return d === 0; };
+  for (const k of Object.keys(P.PARTS)) for (const v of P.PARTS[k].slice(1)) {
+    const css = P.partsCss({ [k]: v });
+    assert.ok(css.length > 0 && braces(css), k + '=' + v);
+  }
+  for (const k of P.PART_COLORS) {
+    const css = P.partsCss({ [k]: '#123456' });
+    assert.ok(css.includes('#123456') && braces(css), k);
+    assert.ok(css.split('\n').every(r => !r.includes('#123456') || r.includes(':not(.themed)')), k + ': kolor tylko poza świętami');
+  }
+  const css = P.partsCss({ bs: 'outline', sw: 'icons', sp: 'right', hb: 'off', tm: 'off' });
+  assert.match(css, /\.b:not\(\.ghost\):not\(\.danger\)\{background:transparent!important/);
+  assert.match(css, /--side-w:76px!important/);
+  assert.match(css, /#app\{flex-direction:row-reverse!important\}/);
+  assert.match(css, /#hero\{display:none!important\}/);
+  assert.match(css, /#tb-coins\{display:none!important\}/);
+  assert.ok(!/transition:[^}]*!important/.test(P.partsCss({ bh: 'lift', ch: 'lift' })), 'przejścia bez !important — „Animacje” je wyłączają');
+});
+
+test('kod motywu z ustawieniami elementów: partsCode i parseThemeCode', () => {
+  assert.equal(P.partsCode({}), '');
+  const parts = { bs: 'glass', gz: 'l', gc: '#22c55e', gt: 'Gra, ~start!' };
+  const code = P.styleCode(P.STYLES.ocean ? { p: 'ocean', ...P.STYLES.ocean } : null) + P.partsCode(parts);
+  const r = P.parseThemeCode(code);
+  assert.equal(r.style.p, 'ocean');
+  assert.deepEqual(r.parts, P.partsOf(parts));
+  assert.equal(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff').parts && Object.keys(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff').parts).length, 0, 'stary kod bez ustawień elementów');
+  assert.equal(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff~bs=zle'), null);
+  assert.equal(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff~xx=1'), null);
+  assert.equal(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff~constructor=1'), null);
+  assert.equal(P.parseThemeCode('MIBT-a855f7-07020c-100618-c77dff~gt=%E0%A4%A'), null);
+  assert.equal(P.parseThemeCode('nie kod~bs=outline'), null);
+  assert.deepEqual(P.sanitizeSynced({ parts: { bs: 'soft', gc: 'zly' } }).parts, { bs: 'soft' });
+  assert.equal(P.sanitizeSynced({ parts: ['x'] }).parts, undefined);
+  assert.ok(P.SYNCED_KEYS.includes('parts'));
+});
+
 test('versionLabel: Beta 1.0 od wersji 1.0.0, starsze numery bez zmian', () => {
   assert.equal(P.BETA, true);
   assert.equal(P.versionLabel('1.0.0'), 'Beta 1.0');
