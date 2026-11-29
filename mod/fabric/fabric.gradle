@@ -57,29 +57,35 @@ if (project.hasProperty('withMods')) {
 	def added = [] as Set, nestedIds = [] as Set
 	def nestedDir = layout.buildDirectory.dir('mib-nested').get().asFile
 	// Loom przy przemapowaniu usuwa z modów biblioteki w środku (META-INF/jars, np. Transition w Entity Culling), a gra
-	// z launchera je wczytuje — w teście dokładamy je osobno (bez modułów Fabric API i MixinExtras, które już są)
-	def addNested = { String coord ->
-		def cfg = configurations.detachedConfiguration(dependencies.create(coord))
-		cfg.transitive = false
-		cfg.files.each { jar ->
-			def zip = new java.util.zip.ZipFile(jar)
-			try {
-				zip.entries().toList().findAll { it.name.startsWith('META-INF/jars/') && it.name.endsWith('.jar') }.each { e ->
-					def out = new File(nestedDir, e.name.substring(14))
-					out.parentFile.mkdirs()
-					zip.getInputStream(e).withCloseable { st -> out.bytes = st.bytes }
-					def id = null
-					new java.util.zip.ZipFile(out).withCloseable { z ->
-						def fmj = z.getEntry('fabric.mod.json')
-						id = fmj == null ? out.name : new groovy.json.JsonSlurper().parse(z.getInputStream(fmj)).id
-					}
-					if (id.startsWith('fabric') || id == 'mixinextras' || !nestedIds.add(id)) return
-					logger.lifecycle("MiB: test z biblioteką $id z ${jar.name}")
-					dependencies { modLocalRuntime files(out) }
+	// z launchera je wczytuje — w teście dokładamy je osobno (bez modułów Fabric API i MixinExtras, które już są).
+	// Plik moda pobierany prosto z Modrinth (od 1.1.0): pobranie przez repozytoria Gradle w czasie konfiguracji blokowało
+	// późniejsze zmiany repozytoriów przez Loom (1.20–1.20.1: LWJGL z Maven Central — „Cannot mutate content repository”)
+	def addNested = { version ->
+		def file = version.files.find { it.primary } ?: version.files[0]
+		def jar = new File(nestedDir, "src/${version.id}-${file.filename}")
+		if (!jar.isFile()) {
+			jar.parentFile.mkdirs()
+			def conn = new URL(file.url).openConnection()
+			conn.setRequestProperty('User-Agent', 'MiB-Client-CI (github.com/ban19910k3-sketch/mib-client)')
+			conn.inputStream.withCloseable { st -> jar.bytes = st.bytes }
+		}
+		def zip = new java.util.zip.ZipFile(jar)
+		try {
+			zip.entries().toList().findAll { it.name.startsWith('META-INF/jars/') && it.name.endsWith('.jar') }.each { e ->
+				def out = new File(nestedDir, e.name.substring(14))
+				out.parentFile.mkdirs()
+				zip.getInputStream(e).withCloseable { st -> out.bytes = st.bytes }
+				def id = null
+				new java.util.zip.ZipFile(out).withCloseable { z ->
+					def fmj = z.getEntry('fabric.mod.json')
+					id = fmj == null ? out.name : new groovy.json.JsonSlurper().parse(z.getInputStream(fmj)).id
 				}
-			} finally {
-				zip.close()
+				if (id.startsWith('fabric') || id == 'mixinextras' || !nestedIds.add(id)) return
+				logger.lifecycle("MiB: test z biblioteką $id z ${jar.name}")
+				dependencies { modLocalRuntime files(out) }
 			}
+		} finally {
+			zip.close()
 		}
 	}
 	// jak launcher: razem z modem jego wymagane biblioteki z Modrinth, bez Fabric API (już jest)
@@ -89,15 +95,16 @@ if (project.hasProperty('withMods')) {
 		logger.lifecycle("MiB: test z $project ${version.version_number}")
 		def coord = "maven.modrinth:$project:${version.id}"
 		dependencies { if (unobf) runtimeOnly coord else modLocalRuntime coord }
-		if (!unobf) addNested(coord)
+		if (!unobf) addNested(version)
 		version.dependencies.findAll { it.dependency_type == 'required' && it.project_id && it.project_id != 'P7dR8mSH' }.each { d ->
 			add(d.project_id, d.version_id ? modrinth("/version/${d.version_id}") : modrinth("/project/${d.project_id}/version?$query")[0])
 		}
 	}
 	def without = (project.findProperty('withoutMods') ?: '').toString().split(',')*.trim().findAll { it }
 	// mody, które nie działają z samym testem Fabric (u graczy działają): 26.1.2 — zrzut ekranu testu rysuje klatkę
-	// z pominięciem przygotowania terenu przez Sodium („Global terrain uniforms have not been updated”)
-	def notWithTest = ['26.1.2': ['sodium']]
+	// z pominięciem przygotowania terenu przez Sodium („Global terrain uniforms have not been updated”); 1.20.1 — Loom w teście
+	// podmienia LWJGL na 3.3.2, a Sodium dla 1.20.1 wymaga 3.3.1 jak w grze (w grze z launchera działa: test z popularnymi modami)
+	def notWithTest = ['26.1.2': ['sodium'], '1.20.1': ['sodium']]
 	(['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast'] - without - (notWithTest[mc] ?: [])).each { slug ->
 		def list = modrinth("/project/$slug/version?$query")
 		if (list) add(list[0].project_id, list[0])
