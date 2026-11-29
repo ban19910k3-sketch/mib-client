@@ -8,7 +8,7 @@ const THEME_SEED = { niepodleglosc: ['Święto Niepodległości', 50], boze: ['B
 
 function createFake() {
   const st = { outfits: [], outfitId: 0, launcherErrors: [], errId: 0, today: null, themes: P.DEFAULT_THEMES.map(t => ({ ...t, name: THEME_SEED[t.id][0], gift_coins: THEME_SEED[t.id][1], gift_cosmetic: null, daily_bonus: 0, items: [] })),
-    themeClaims: [], advent: Array.from({ length: 24 }, (_, i) => ({ day: i + 1, coins: i + 1 >= 20 ? 0 : 20, cosmetic_id: null })), adventClaims: [], offers: [], offerId: 0, coinLog: [], logId: 0, daily: {}, config: {}, votes: [], blocks: [], reports: [], reportId: 0, warnings: [], warnId: 0, activity: {}, parties: [], partyId: 0, friends: [], presence: {}, invites: [], messages: [], msgId: 0, gifts: [], giftId: 0, ann: [], annId: 0, ideas: [], ideaId: 0, users: [], sessions: {}, refresh: {}, owned: [], backups: [], codes: { START: { cosmetic: 'cape_start', max: 100, used: 0 } }, redemptions: [], recovery: {}, num: 0, calls: [] };
+    themeClaims: [], advent: Array.from({ length: 24 }, (_, i) => ({ day: i + 1, coins: i + 1 >= 20 ? 0 : 20, cosmetic_id: null })), adventClaims: [], offers: [], offerId: 0, coinLog: [], logId: 0, daily: {}, config: {}, votes: [], blocks: [], reports: [], reportId: 0, warnings: [], warnId: 0, activity: {}, parties: [], partyId: 0, friends: [], presence: {}, invites: [], messages: [], msgId: 0, gifts: [], giftId: 0, ann: [], annId: 0, ideas: [], ideaId: 0, users: [], sessions: {}, refresh: {}, owned: [], backups: [], codes: { START: { cosmetic: 'cape_start', max: 100, used: 0 } }, redemptions: [], polls: [], pollId: 0, recovery: {}, num: 0, calls: [] };
   const cosmetics = { cape_start: { id: 'cape_start', name: 'Peleryna Start', type: 'cape', image_url: null } };
   const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(body === undefined ? '' : JSON.stringify(body)); };
   const newSession = u => {
@@ -38,6 +38,8 @@ function createFake() {
     return Math.max(1, Math.ceil(full > 0 ? o.price * mp / full : o.price * miss.length / it.length));
   };
   const live = o => !o.ends_at || new Date(o.ends_at) > new Date();
+  const pollJson = (p, uid, results) => { const v = Object.values(p.votes); return { id: p.id, question: p.question, options: p.options, ends_at: p.ends_at, active: !p.closed,
+    my: uid && p.votes[uid] != null ? p.votes[uid] : null, total: v.length, counts: results ? p.options.map((_, i) => v.filter(x => x === i).length) : null }; };
   const coinLog = (uid, before) => st.coinLog.filter(l => l.user === uid && (!before || l.id < before)).sort((a, b) => b.id - a.id).slice(0, 50)
     .map(l => ({ id: l.id, delta: l.delta, balance: l.balance, kind: l.kind, item: l.item, label: l.label, friend: l.to ? (st.users.find(u => u.id === l.to) || {}).nick || null : null, created_at: l.at }));
 
@@ -169,7 +171,19 @@ function createFake() {
             admin_delete_code: () => { delete st.codes[body.p_code]; return null; },
             admin_find_players: () => st.users.filter(u => !u.noProfile && (!body.p_q || !/^MIB-\d+$/i.test(body.p_q) || u.num === +body.p_q.replace(/\D/g, '')))
               .map(u => ({ id: u.id, num: u.num, nick: u.nick, email: u.email, created_at: u.created, founder: u.num <= 1000, playtime_min: u.playtime || 0, launches: u.launches || 0,
-                warnings: u.warnings || 0, banned: banned(u), ban_reason: u.banReason || null, coins: u.coins || 0 })),
+                warnings: u.warnings || 0, banned: banned(u), ban_reason: u.banReason || null, coins: u.coins || 0, bio: u.bio || null, fav_server: u.favServer || null })),
+            // ankiety (1.1.0): jak admin_save_poll / admin_polls / admin_close_poll / admin_delete_poll w schema.sql
+            admin_save_poll: () => {
+              const q = String(body.p_question || '').trim(), o = (body.p_options || []).map(x => String(x).trim()).filter(Boolean);
+              if (q.length < 5 || q.length > 200) throw Object.assign(new Error('poll_question_invalid'), { pg: true });
+              if (o.length < 2 || o.length > 6) throw Object.assign(new Error('poll_options_invalid'), { pg: true });
+              st.polls = st.polls || []; const p = { id: ++st.pollId, question: q, options: o, ends_at: body.p_ends || null, closed: false, votes: {} };
+              st.polls.push(p); return p.id;
+            },
+            admin_polls: () => (st.polls || []).slice().reverse().map(p => pollJson(p, null, true)),
+            admin_close_poll: () => { const p = (st.polls || []).find(x => x.id === body.p_id); if (!p) throw Object.assign(new Error('poll_missing'), { pg: true }); p.closed = true; return null; },
+            admin_delete_poll: () => { st.polls = (st.polls || []).filter(x => x.id !== body.p_id); return null; },
+            admin_clear_card: () => { const u = st.users.find(x => x.id === body.p_user); if (!u) throw Object.assign(new Error('player_missing'), { pg: true }); u.bio = null; u.favServer = null; return null; },
             // MiB Coins i link do sklepu: tak jak admin_give_coins i admin_set_config w schema.sql
             admin_give_coins: () => {
               const u = st.users.find(x => x.id === body.p_user), n = body.p_amount;
@@ -637,6 +651,24 @@ function createFake() {
         }
         if (fn === 'my_warnings') return json(res, 200, st.warnings.filter(w => w.user === user.id && !w.seen).map(w => ({ id: w.id, num: w.num, reason: w.reason, created_at: w.at })));
         if (fn === 'warnings_seen') { st.warnings.forEach(w => { if (w.user === user.id) w.seen = true; }); return json(res, 204); }
+        if (fn === 'polls') return json(res, 200, (st.polls || []).filter(p => !p.closed).slice().reverse().map(p => pollJson(p, user.id, p.votes[user.id] != null)));
+        if (fn === 'poll_vote') {
+          const p = (st.polls || []).find(x => x.id === body.p_poll);
+          if (!p) return json(res, 400, { code: 'P0001', message: 'poll_missing' });
+          if (p.closed) return json(res, 400, { code: 'P0001', message: 'poll_closed' });
+          if (!(body.p_option >= 0 && body.p_option < p.options.length)) return json(res, 400, { code: 'P0001', message: 'poll_option_invalid' });
+          p.votes[user.id] = body.p_option;
+          return json(res, 200, pollJson(p, user.id, true));
+        }
+        // wizytówka (1.1.0): jak set_profile_card w schema.sql
+        if (fn === 'set_profile_card') {
+          const b = String(body.p_bio || '').trim().replace(/\s+/g, ' ') || null, s = String(body.p_server || '').trim().toLowerCase() || null;
+          if (banned(user)) return json(res, 400, { code: 'P0001', message: 'banned' });
+          if (b && b.length > 120) return json(res, 400, { code: 'P0001', message: 'bio_invalid' });
+          if (s && (s.length > 60 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$/.test(s))) return json(res, 400, { code: 'P0001', message: 'server_invalid' });
+          user.bio = b; user.favServer = s;
+          return json(res, 200, { bio: b, fav_server: s });
+        }
         if (fn === 'profile_card') {
           const id = body.p_user || user.id, u = st.users.find(x => x.id === id);
           const fr = (a, b) => st.friends.some(f => f.accepted && ((f.from === a && f.to === b) || (f.from === b && f.to === a)));
@@ -644,6 +676,7 @@ function createFake() {
           return json(res, 200, { id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, bugs_found: u.bugs || 0, playtime_min: u.playtime || 0, launches: u.launches || 0,
             versions: Object.keys(u.vs || {}).length, friends: st.friends.filter(f => f.accepted && (f.from === id || f.to === id)).length, ideas: st.ideas.filter(i => i.user === id).length,
             ideas_done: st.ideas.filter(i => i.user === id && i.status === 'done').length, owned: st.owned.filter(o => o.user === id).length, mc_name: id === user.id ? null : u.mc || null,
+            bio: banned(u) ? null : u.bio || null, fav_server: banned(u) ? null : u.favServer || null,
             equipped: id === user.id ? [] : Object.entries(u.equipped || {}).map(([t, c]) => ({ type: t, id: c, name: cosmetics[c].name, texture: cosmetics[c].texture || null })) });
         }
         if (fn === 'delete_my_profile') { st.users = st.users.filter(u => u.id !== user.id); return json(res, 204); }

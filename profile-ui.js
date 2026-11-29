@@ -3,6 +3,12 @@
   const ERR = {
     // logowanie do profilu MiB kontem Minecraft (od 0.37.0, main.js → profile:status)
     mc_login_missing: 'Serwer MiB nie jest jeszcze gotowy do logowania kontem Minecraft. Daj znać twórcy MiB.',
+    // wizytówka profilu (od 1.1.0)
+    bio_invalid: 'Opis może mieć najwyżej 120 znaków.',
+    poll_closed: 'Ta ankieta już się skończyła.',
+    poll_missing: 'Tej ankiety już nie ma.',
+    poll_option_invalid: 'Wybierz jedną z odpowiedzi.',
+    server_invalid: 'To nie wygląda na adres serwera (np. mc.hypixel.net albo play.serwer.pl:25565).',
     mc_login_jwt: 'Serwer MiB nie jest jeszcze gotowy do logowania kontem Minecraft. Daj znać twórcy MiB.',
     mc_login_setup: 'Serwer MiB nie jest jeszcze gotowy do logowania kontem Minecraft. Daj znać twórcy MiB.',
     not_verified: 'Mojang nie potwierdził Twojego konta Minecraft. Sprawdź, czy to konto ma kupionego Minecrafta, i spróbuj ponownie.',
@@ -273,6 +279,7 @@
         stat('Uruchomienia gry', String(st.launches || 0)),
         stat('Ulubiona wersja', fav || '—'),
         stat('Profil od', fmtDate(st.createdAt)))),
+      cardSection(),
       h('div', { class: 'sec', id: 'pf-ach' }, h('h3', {}, T('Osiągnięcia')), h('p', { class: 'mut' }, T('Wczytywanie…'))),
       h('div', { class: 'sec' }, h('h3', {}, T('Kosmetyki')),
         h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' },
@@ -284,6 +291,23 @@
         h('div', { class: 'row' },
           h('button', { class: 'b danger', on: { click: () => { $('pdel-n').value = ''; $('pdel-go').disabled = true; $('pdel').classList.add('on'); $('pdel-n').focus(); } } }, T('Usuń profil')))),
     ];
+  }
+  // Wizytówka (od 1.1.0): opis i ulubiony serwer — znajomi widzą je na Twojej karcie razem z odznakami
+  function cardSection() {
+    const err = errBox(), bio = h('textarea', { id: 'pf-bio', maxlength: 120, rows: 2, placeholder: T('Np. Gram PvP co wieczór, szukam drużyny.') });
+    const left = h('small', { class: 'mut', id: 'pf-bio-n' }, '0/120'), srv = h('input', { id: 'pf-server', maxlength: 60, placeholder: T('np. mc.hypixel.net'), spellcheck: 'false' });
+    const count = () => { left.textContent = bio.value.length + '/120'; };
+    bio.oninput = count;
+    const save = h('button', { class: 'b', type: 'button', id: 'pf-card-save', on: { click: async () => {
+      err.textContent = ''; save.disabled = true;
+      const r = await mib.call('prof:cardSave', { bio: bio.value, server: srv.value });
+      save.disabled = false;
+      if (!r || r.error) { err.textContent = msg((r && r.error) || 'unknown'); return; }
+      bio.value = r.bio || ''; srv.value = r.fav_server || ''; count(); toast(T('Wizytówka zapisana.'));
+    } } }, T('Zapisz'));
+    mib.call('prof:card', {}).then(c => { if (c && !c.error && document.activeElement !== bio) { bio.value = c.bio || ''; srv.value = c.fav_server || ''; count(); } });
+    return h('div', { class: 'sec', id: 'pf-card' }, h('h3', {}, T('Wizytówka')), h('p', { class: 'mut' }, T('Opis i ulubiony serwer widzą Twoi znajomi na Twojej karcie, razem z odznakami.')),
+      h('label', { class: 'pf-field' }, h('span', {}, T('Opis')), bio, left), h('label', { class: 'pf-field' }, h('span', {}, T('Ulubiony serwer')), srv), err, h('div', { class: 'row' }, save));
   }
   function render() {
     const box = $('prof-box');
@@ -479,7 +503,7 @@
   // Jedna postać na całe Kosmetyki (mib3d w ui.js: rysuje się tylko na widocznej stronie). Od 0.47.3 przerysowanie strony
   // (filtr, zakładka, zakup) nie wczytuje drugi raz tego samego skina i stroju, a bez kontekstu WebGL postać powstaje
   // od nowa na nowym płótnie w tym samym miejscu, z tym samym skinem i strojem.
-  let skinViewer = null, skinNow = null, lastDress = [];
+  let skinViewer = null, skinNow = null, lastDress = [], emote = 'stand';
   const newSkinCanvas = () => h('canvas', { width: 200, height: 260, class: 'skin3d', id: 'skin3d' });
   let skinCanvas = newSkinCanvas();
   function cosViewer() {
@@ -494,8 +518,44 @@
         dressPage(lastDress);
       });
       skinViewer.autoRotate = true; skinViewer.autoRotateSpeed = 0.7;
+      if (emote !== 'stand') skinViewer.animation = emoteAnim(emote);
     } catch {}
     return skinViewer;
+  }
+  // Emotki w podglądzie 3D (od 1.1.0): postać w Kosmetykach stoi, chodzi, biega, macha, tańczy, robi dab albo się cieszy —
+  // animacje skinview3d (ruszają tylko kończyny, więc czapki, plecaki i pety zostają na miejscu)
+  const EMOTES = [['stand', 'Stój'], ['walk', 'Chodź'], ['run', 'Biegnij'], ['wave', 'Machaj'], ['dance', 'Taniec'], ['dab', 'Dab'], ['cheer', 'Radość']];
+  function emoteAnim(id) {
+    const S = window.skinview3d, F = fn => new S.FunctionAnimation(fn);
+    if (id === 'walk') return new S.WalkingAnimation();
+    if (id === 'run') return new S.RunningAnimation();
+    if (id === 'wave') return F((p, t) => { p.skin.rightArm.rotation.x = Math.PI; p.skin.rightArm.rotation.z = -0.25 - 0.45 * Math.sin(t * 7); p.skin.head.rotation.z = 0.06 * Math.sin(t * 3.5); });
+    if (id === 'dance') return F((p, t) => {
+      const k = Math.sin(t * 7), c = Math.cos(t * 7);
+      p.skin.leftArm.rotation.z = 0.35 + 0.45 * k; p.skin.rightArm.rotation.z = -0.35 + 0.45 * k;
+      p.skin.leftArm.rotation.x = 0.55 * c; p.skin.rightArm.rotation.x = -0.55 * c;
+      p.skin.body.rotation.y = 0.18 * k; p.skin.head.rotation.y = -0.2 * k;
+      p.skin.leftLeg.rotation.x = 0.12 * c; p.skin.rightLeg.rotation.x = -0.12 * c;
+    });
+    if (id === 'dab') return F((p, t) => {
+      const u = t % 2.6, a = u < 0.25 ? u / 0.25 : u < 2 ? 1 : u < 2.35 ? 1 - (u - 2) / 0.35 : 0;
+      p.skin.head.rotation.x = 0.55 * a; p.skin.head.rotation.y = 0.55 * a;
+      p.skin.rightArm.rotation.z = -2.3 * a; p.skin.rightArm.rotation.x = -0.25 * a;
+      p.skin.leftArm.rotation.x = -1.55 * a; p.skin.leftArm.rotation.z = -1.05 * a; p.skin.leftArm.rotation.y = 0.35 * a;
+    });
+    if (id === 'cheer') return F((p, t) => {
+      const k = Math.abs(Math.sin(t * 5));
+      p.position.y = 1.6 * k;
+      p.skin.leftArm.rotation.z = 2.55 + 0.25 * Math.sin(t * 10); p.skin.rightArm.rotation.z = -2.55 - 0.25 * Math.sin(t * 10);
+      p.skin.leftLeg.rotation.x = -0.25 * k; p.skin.rightLeg.rotation.x = 0.25 * k;
+    });
+    return null;
+  }
+  function setEmote(id, bar) {
+    emote = id;
+    const v = cosViewer();
+    if (v) { try { v.animation = id === 'stand' ? null : emoteAnim(id); } catch {} }
+    if (bar) bar.querySelectorAll('button').forEach(b => { const on = b.dataset.e === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   }
   // url null = Steve
   async function showSkin(url, model) {
@@ -945,7 +1005,10 @@
     return h('aside', { class: 'cosl' },
       h('div', { class: 'card cosprev' }, skinCanvas, h('b', { class: 'cosnick' }, st.nick || $('nick').textContent), h('small', { class: 'mut' }, T('Podgląd wyposażenia')),
         h('div', { class: 'row cosrot' }, rb('‹', 'Obróć w lewo', () => spin(-0.6)),
-          rb('⟳', 'Obracaj samo', () => { if (!skinViewer) return; skinViewer.playerObject.rotation.y = 0; skinViewer.autoRotate = true; }), rb('›', 'Obróć w prawo', () => spin(0.6)))),
+          rb('⟳', 'Obracaj samo', () => { if (!skinViewer) return; skinViewer.playerObject.rotation.y = 0; skinViewer.autoRotate = true; }), rb('›', 'Obróć w prawo', () => spin(0.6))),
+        (() => { const bar = h('div', { class: 'cosemo', id: 'cos-emotes', role: 'group', 'aria-label': T('Ruch postaci') });
+          bar.append(...EMOTES.map(([id, l]) => h('button', { type: 'button', class: id === emote ? 'on' : '', 'data-e': id, 'aria-pressed': String(id === emote), on: { click: () => setEmote(id, bar) } }, T(l))));
+          return bar; })()),
       st.loggedIn ? h('div', { class: 'card cosworn' }, h('h4', {}, T('Założone')), h('div', { class: 'slots' },
         slot('cape', 'Peleryna'), slot('hat', 'Czapka'), slot('mask', 'Maska'), slot('wings', 'Skrzydła'), slot('aura', 'Aura'),
         slot('pet', 'Pet'), slot('tail', 'Ogon'), slot('back', 'Plecak'))) : null,
@@ -1828,6 +1891,11 @@
       h('div', { class: 'phead' }, h('h3', {}, c.nick), c.founder ? h('em', { class: 'tag founder' }, T('Założyciel')) : null,
         c.bugs_found ? h('em', { class: 'tag hunter' }, T('Łowca błędów') + (c.bugs_found > 1 ? ' ×' + c.bugs_found : '')) : null),
       h('span', { class: 'mono mut' }, MibProfile.formatMibId(c.num) + ' · ' + statusText(f)),
+      // wizytówka (od 1.1.0): opis (z filtrem przekleństw), zdobyte odznaki i ulubiony serwer z „Zagraj”
+      c.bio ? h('p', { class: 'fc-bio', id: 'fc-bio' }, '„' + clean(c.bio) + '”') : null,
+      done ? h('div', { class: 'fc-badges', id: 'fc-badges' }, ...list.filter(a => a.done).map(a => h('em', { class: 'tag badge', title: T(a.desc) }, T(a.name)))) : null,
+      c.fav_server ? h('div', { class: 'sr', id: 'fc-server' }, h('span', {}, T('Ulubiony serwer')), h('span', { class: 'row' }, h('b', { class: 'mono' }, c.fav_server),
+        h('button', { class: 'b ghost', type: 'button', on: { click: () => { close(); window.mibJoin($('sel').value, c.fav_server); } } }, T('Zagraj')))) : null,
       line('Czas gry przez MiB', MibProfile.formatPlaytime(c.playtime_min || 0)), line('Profil od', fmtDate(c.created_at)),
       line('Założone', eq.length ? eq.map(x => x.name).join(', ') : '—'),
       h('h4', {}, T('Osiągnięcia') + ' (' + done + '/' + list.length + ')'), achGrid(list));
@@ -1981,7 +2049,39 @@
     document.body.append(ov);
     (ov.querySelector('.adv-win.ready') || ov.querySelector('.m .b.ghost')).focus();
   }
-  window.addEventListener('focus', () => holidayCheck());
+  window.addEventListener('focus', () => { holidayCheck(); pollCheck(); });
+  // ===== Ankiety (od 1.1.0): karta na stronie głównej z pytaniem od twórcy; po głosie wyniki, głos można zmienić, dopóki trwa =====
+  let pollAt = 0;
+  async function pollCheck(force) {
+    const box = $('poll-home');
+    if (!st.loggedIn || st.banned) { box.replaceChildren(); return; }
+    if (!force && Date.now() - pollAt < 600e3) return;
+    pollAt = Date.now();
+    const list = await mib.call('prof:polls');
+    box.replaceChildren(...(Array.isArray(list) ? list.slice(0, 2).map(pollCard) : []));
+  }
+  function pollCard(p) {
+    const card = h('div', { class: 'card poll', 'data-poll': p.id });
+    const draw = q => {
+      const voted = q.my != null, total = q.total || 0;
+      card.replaceChildren(h('small', { class: 'gift-kicker' }, T('Ankieta')), h('b', { class: 'poll-q' }, q.question),
+        h('div', { class: 'poll-opts' }, ...q.options.map((o, i) => {
+          const n = voted && q.counts ? q.counts[i] : 0, pc = total ? Math.round(n / total * 100) : 0;
+          return h('button', { type: 'button', class: 'poll-o' + (q.my === i ? ' on' : '') + (voted ? ' res' : ''), 'data-i': i, 'aria-pressed': String(q.my === i),
+            style: voted ? '--pc:' + pc + '%' : null, on: { click: () => vote(i) } }, h('span', {}, o), voted ? h('em', {}, pc + '%') : null);
+        })),
+        h('small', { class: 'mut' }, (voted ? T('Głosy') + ': ' + total + ' · ' + T('Możesz zmienić głos, dopóki ankieta trwa.') : T('Kliknij odpowiedź, żeby zagłosować.'))
+          + (q.ends_at ? ' · ' + T('Ankieta trwa do') + ' ' + fmtDate(q.ends_at) : '')));
+    };
+    const vote = async i => {
+      card.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const r = await mib.call('prof:pollVote', { id: p.id, option: i });
+      if (!r || r.error) { toast(msg((r && r.error) || 'unknown'), 1); pollCheck(true); return; }
+      draw(r);
+    };
+    draw(p);
+    return card;
+  }
   if (window.MibThemes) MibThemes.onChange(() => holidayCheck(true));
   // nowa nagroda albo okienko (main.js co minutę) i kliknięte powiadomienie: strona główna, przy kalendarzu od razu okno kalendarza
   mib.on('holiday:changed', () => holidayCheck(true));
@@ -2011,6 +2111,7 @@
     if (st.loggedIn && !was) { achievementsCheck(false); founderCape(); mib.call('news:check'); daily = null; dailyAt = 0; }
     dailyCheck();
     holidayCheck(st.loggedIn !== was);
+    pollCheck(st.loggedIn !== was);
     if (st.loggedIn && !was) { mibSync.pull(); if (window.mibWave) mibWave(); }
   }
   async function refresh() { apply(await mib.call('prof:state')); }
@@ -2075,7 +2176,7 @@
     document.body.append(o);
     setTimeout(() => { if (o.isConnected) close(); }, 2200);
   };
-  window.mibProfileUI = { modsShown, refresh, sidebar, holidays: () => holidayCheck(true), coinIcon, get loggedIn() { return !!(st.loggedIn || st.offline); },
+  window.mibProfileUI = { modsShown, refresh, sidebar, holidays: () => holidayCheck(true), polls: () => pollCheck(true), coinIcon, get loggedIn() { return !!(st.loggedIn || st.offline); },
     openShop: () => document.querySelector('#side .nav[data-tab="shop"]').click() };
   window.mibUI = { h, msg, fmtDate, capeThumb, itemImage, copyText, kindIcon };
   sidebar();

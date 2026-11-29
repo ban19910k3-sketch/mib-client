@@ -10,7 +10,7 @@ const ADMIN_FNS = new Set(['admin_stats', 'admin_find_players', 'admin_player_co
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
   'admin_idea_details', 'admin_list_reports', 'admin_count_new_reports', 'admin_warn', 'admin_ban', 'admin_unban', 'admin_dismiss_report', 'admin_activity',
-  'admin_give_coins', 'admin_set_config', 'admin_set_price', 'admin_list_offers', 'admin_save_offer', 'admin_delete_offer', 'admin_coin_log', 'admin_shop_stats', 'admin_retention', 'admin_features', 'admin_launcher_errors', 'admin_count_launcher_errors', 'admin_fix_launcher_error', 'admin_delete_launcher_error',
+  'admin_give_coins', 'admin_set_config', 'admin_set_price', 'admin_list_offers', 'admin_save_offer', 'admin_delete_offer', 'admin_coin_log', 'admin_shop_stats', 'admin_retention', 'admin_features', 'admin_clear_card', 'admin_save_poll', 'admin_polls', 'admin_close_poll', 'admin_delete_poll', 'admin_launcher_errors', 'admin_count_launcher_errors', 'admin_fix_launcher_error', 'admin_delete_launcher_error',
   'admin_list_themes', 'admin_save_theme', 'admin_advent', 'admin_set_advent_day']);
 const CRASH_MAX = 20000;
 
@@ -463,6 +463,11 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     async warningsSeen() { await authed(t => supa.rpc('warnings_seen', {}, t)); return { ok: true }; },
     // Liczby do osiągnięć: moje (id puste) albo znajomego (z nazwą konta Minecraft i założonymi kosmetykami)
     card: ({ id } = {}) => authed(t => supa.rpc('profile_card', { p_user: id || null }, t)),
+    // wizytówka (od 1.1.0): opis i ulubiony serwer na karcie u znajomych
+    // ankiety (od 1.1.0): trwające z moim głosem (wyniki po głosie) i głosowanie
+    polls: () => authed(t => supa.rpc('polls', {}, t)),
+    pollVote: ({ id, option } = {}) => authed(t => supa.rpc('poll_vote', { p_poll: id, p_option: option }, t)),
+    cardSave: ({ bio, server } = {}) => authed(t => supa.rpc('set_profile_card', { p_bio: String(bio || '').slice(0, 200), p_server: String(server || '').slice(0, 80) }, t)),
     // ===== Wiadomości do znajomych =====
     chat: ({ id, before }) => authed(t => supa.rpc('messages_with', { p_user: id, p_before: before || null }, t)),
     async chatSend({ id, body }) {
@@ -540,7 +545,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   chat: 'prof:chat', chatSend: 'prof:chatSend', chatRead: 'prof:chatRead', chatUnread: 'prof:chatUnread',
   ideaUpdates: 'prof:ideaUpdates', ideasSeen: 'prof:ideasSeen', gifts: 'prof:gifts', claimGift: 'prof:claimGift',
   block: 'prof:block', unblock: 'prof:unblock', blocked: 'prof:blocked', report: 'prof:report', warnings: 'prof:warnings', warningsSeen: 'prof:warningsSeen',
-  card: 'prof:card', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
+  card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
   pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog',

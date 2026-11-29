@@ -29,6 +29,31 @@ const ok = m => console.log('PASS', m);
 
     await w.click('#w-go', { timeout: 3000 }).catch(() => {});
     await w.click('#g-later', { timeout: 8000 }); // okno logowania przy starcie (bez konta)
+    // samouczek (1.1.0): pierwszy raz po powitaniu i oknie logowania; podświetla miejsca, Wstecz/Dalej/Esc
+    await w.waitForSelector('#tour .tour-card', { timeout: 8000 });
+    assert.match(await w.textContent('#tour .tour-card'), /Krok 1 \/ 8.*GRAJ i wersja gry/s);
+    const holeOn = sel => w.evaluate(q => { const h = document.querySelector('#tour .tour-hole').getBoundingClientRect(), r = document.querySelector(q).getBoundingClientRect(); return Math.abs(h.left - (r.left - 6)) < 2 && Math.abs(h.top - (r.top - 6)) < 2; }, sel);
+    await w.waitForTimeout(400);
+    assert.ok(await holeOn('#center'), 'podświetlona karta wersji');
+    await w.screenshot({ path: path.join(OUT, 'tour-1.png') });
+    await w.click('#tour .tour-next');
+    await w.waitForFunction(() => /Kosmetyki/.test(document.querySelector('#tour .tour-card b').textContent));
+    await w.waitForTimeout(400);
+    assert.ok(await holeOn('.nav[data-p="cos"]'), 'podświetlone Kosmetyki w pasku bocznym');
+    await w.screenshot({ path: path.join(OUT, 'tour-2.png') });
+    await w.keyboard.press('ArrowLeft');
+    await w.waitForFunction(() => /Krok 1/.test(document.querySelector('#tour .tour-card small').textContent));
+    for (let k = 0; k < 7; k++) await w.click('#tour .tour-next');
+    await w.waitForFunction(() => document.getElementById('tour').classList.contains('center') && /Gotowe!/.test(document.querySelector('#tour .tour-card').textContent));
+    await w.screenshot({ path: path.join(OUT, 'tour-end.png') });
+    await w.click('#tour .tour-next');
+    await w.waitForFunction(() => !document.getElementById('tour'));
+    assert.equal(await w.evaluate(() => localStorage.getItem('mibtour')), 'done');
+    await w.evaluate(() => mibTour.start());
+    await w.waitForSelector('#tour .tour-card');
+    await w.keyboard.press('Escape');
+    await w.waitForFunction(() => !document.getElementById('tour'));
+    ok('1b samouczek: po pierwszym uruchomieniu, podświetla miejsca, Wstecz/Dalej, Esc i ponowne uruchomienie');
     await w.click('.nav[data-p="set"]');
     await w.waitForTimeout(400);
     const ind = await w.evaluate(() => {

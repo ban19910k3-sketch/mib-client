@@ -1801,3 +1801,77 @@ set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
 select pg_temp.expect_error($q$select public.admin_retention()$q$, 'not_admin');
 select pg_temp.expect_error($q$select public.admin_features(30)$q$, 'not_admin');
 reset role;
+
+-- ===== Wizytówka profilu (1.1.0): opis i ulubiony serwer, widoczne u znajomych, admin może wyczyścić =====
+set role authenticated;
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+do $$
+declare r json;
+begin
+  r := public.set_profile_card('  Gram PvP   co   wieczór  ', ' Play.Example.PL:25565 ');
+  assert r ->> 'bio' = 'Gram PvP co wieczór' and r ->> 'fav_server' = 'play.example.pl:25565', 'wizytówka zapisana: ' || r::text;
+  assert public.profile_card() ->> 'bio' = 'Gram PvP co wieczór', 'na własnej karcie';
+  r := public.set_profile_card('', '');
+  assert r ->> 'bio' is null and r ->> 'fav_server' is null, 'puste = bez opisu';
+  perform public.set_profile_card('Gram PvP', 'mc.hypixel.net');
+end $$;
+select pg_temp.expect_error($q$select public.set_profile_card(repeat('x', 121), null)$q$, 'bio_invalid');
+select pg_temp.expect_error($q$select public.set_profile_card(null, 'nie serwer!')$q$, 'server_invalid');
+select pg_temp.expect_error($q$select public.set_profile_card(null, 'localhost')$q$, 'server_invalid');
+select pg_temp.expect_error($q$select public.admin_clear_card('99999999-9999-9999-9999-999999999999')$q$, 'not_admin');
+reset role;
+select set_config('test.mib9', (select 'MIB-' || num from public.profiles where id = '99999999-9999-9999-9999-999999999999'), false);
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000ad';
+do $$ begin
+  assert (select bio from public.admin_find_players(current_setting('test.mib9'))) = 'Gram PvP', 'admin widzi opis';
+  perform public.admin_clear_card('99999999-9999-9999-9999-999999999999');
+  assert (select bio is null and fav_server is null from public.admin_find_players(current_setting('test.mib9'))), 'admin wyczyścił';
+end $$;
+reset role;
+
+-- ===== Ankiety (1.1.0): admin dodaje, gracz głosuje (i zmienia głos), wyniki po głosie, koniec i usunięcie =====
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000ad';
+do $$
+declare id bigint;
+begin
+  id := public.admin_save_poll(null, ' Jaki tryb dodać? ', array['BedWars', '  ', 'SkyWars', 'Duels '], null);
+  assert (select (x ->> 'options')::text from json_array_elements(public.admin_polls()) x where (x ->> 'id')::bigint = id) = '["BedWars","SkyWars","Duels"]', 'puste odpowiedzi pominięte';
+  perform set_config('test.poll', id::text, false);
+end $$;
+select pg_temp.expect_error($q$select public.admin_save_poll(null, 'Pyt', array['a', 'b'], null)$q$, 'poll_question_invalid');
+select pg_temp.expect_error($q$select public.admin_save_poll(null, 'Pytanie?', array['tylko jedna'], null)$q$, 'poll_options_invalid');
+select pg_temp.expect_error($q$select public.admin_save_poll(null, 'Pytanie?', array['a', 'b'], now() - interval '1 hour')$q$, 'poll_end_past');
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+select pg_temp.expect_error($q$select public.admin_save_poll(null, 'Pytanie?', array['a', 'b'], null)$q$, 'not_admin');
+do $$
+declare pid bigint := current_setting('test.poll')::bigint; l json; r json;
+begin
+  l := public.polls();
+  assert (select x -> 'counts' from json_array_elements(l) x where (x ->> 'id')::bigint = pid)::text = 'null', 'wyniki dopiero po głosie';
+  r := public.poll_vote(pid, 1);
+  assert (r ->> 'my')::int = 1 and (r -> 'counts')::text = '[0, 1, 0]' and (r ->> 'total')::int = 1, 'głos: ' || r::text;
+  r := public.poll_vote(pid, 2);
+  assert (r -> 'counts')::text = '[0, 0, 1]' and (r ->> 'total')::int = 1, 'zmiana głosu';
+end $$;
+select pg_temp.expect_error($q$select public.poll_vote(current_setting('test.poll')::bigint, 3)$q$, 'poll_option_invalid');
+select pg_temp.expect_error($q$select public.poll_vote(99999999, 0)$q$, 'poll_missing');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+select pg_temp.expect_error($q$select public.admin_save_poll(current_setting('test.poll')::bigint, 'Jaki tryb dodać?', array['A', 'B'], null)$q$, 'poll_has_votes');
+do $$ begin
+  perform public.admin_save_poll(current_setting('test.poll')::bigint, 'Jaki tryb dodać najpierw?', array['BedWars', 'SkyWars', 'Duels'], null);
+  perform public.admin_close_poll(current_setting('test.poll')::bigint);
+  assert not (select (x ->> 'active')::boolean from json_array_elements(public.admin_polls()) x where (x ->> 'id')::bigint = current_setting('test.poll')::bigint), 'zakończona';
+end $$;
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+do $$ begin
+  assert not exists (select 1 from json_array_elements(public.polls()) x where (x ->> 'id')::bigint = current_setting('test.poll')::bigint), 'zakończonej nie widać';
+end $$;
+select pg_temp.expect_error($q$select public.poll_vote(current_setting('test.poll')::bigint, 0)$q$, 'poll_closed');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+select public.admin_delete_poll(current_setting('test.poll')::bigint);
+select pg_temp.expect_error($q$select public.admin_delete_poll(current_setting('test.poll')::bigint)$q$, 'poll_missing');
+reset role;

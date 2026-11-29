@@ -50,6 +50,7 @@ function png(w, h, px) {
     const verLabel = require('../../lib/profile').versionLabel(require('../../package.json').version);
     await w.waitForFunction(v => document.getElementById('brand-v').textContent === v && document.getElementById('u-cur').textContent === v, verLabel);
     await w.click('#w-go', { timeout: 5000 }).catch(() => {});
+    await w.evaluate(() => localStorage.setItem('mibtour', 'done')); // samouczek (1.1.0) sprawdza anim.e2e.js
     // Okno logowania przy starcie (0.35.0): bez konta Microsoft logo MiB Client, logowanie, PL/EN, bezpieczeństwo, „Później”
     await w.waitForSelector('#gate.on #g-go', { timeout: 15000 });
     assert.match(await w.textContent('#gate'), /MiB Client.*Zaloguj się przez Microsoft.*Nie zapamiętuj mnie na tym komputerze.*szkolnym albo cudzym.*oficjalnej stronie Microsoftu.*Później/s);
@@ -182,6 +183,18 @@ function png(w, h, px) {
     await w.waitForSelector('.toast:has-text("Skopiowano")');
     assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'MIB-000001', 'MiB ID w schowku');
     ok('(as) Kopiuj ID kopiuje MiB ID do schowka');
+    // wizytówka (1.1.0): opis i ulubiony serwer na stronie Profil MiB, zły adres z czytelnym błędem
+    await w.waitForSelector('#pf-card #pf-bio');
+    await w.fill('#pf-bio', '  Szukam   drużyny  ');
+    await w.fill('#pf-server', 'nie serwer');
+    await w.click('#pf-card-save');
+    await w.waitForFunction(() => /nie wygląda na adres serwera/.test(document.querySelector('#pf-card .err').textContent));
+    await w.fill('#pf-server', 'Mc.Hypixel.NET');
+    await w.click('#pf-card-save');
+    await w.waitForSelector('.toast:has-text("Wizytówka zapisana")');
+    assert.deepEqual([fake.st.users[0].bio, fake.st.users[0].favServer], ['Szukam drużyny', 'mc.hypixel.net']);
+    assert.equal(await w.inputValue('#pf-server'), 'mc.hypixel.net');
+    ok('(bf) wizytówka: opis i ulubiony serwer zapisane, zły adres odrzucony');
     // Profil z konta Minecraft (0.26.0): bez połączenia podpowiedź, po połączeniu nazwa konta; komunikat z main.js
     assert.match(await w.textContent('#pf-mc'), /Zaloguj się w launcherze kontem Microsoft/);
     fake.st.users[0].mcName = 'Steve';
@@ -832,11 +845,16 @@ function png(w, h, px) {
     // Karta znajomego: postać w jego kosmetykach, odznaki, osiągnięcia; Zablokuj i Odblokuj
     fake.st.owned.push({ user: kolega.id, cosmetic: 'cape_start', at: now });
     kolega.equipped = { cape: 'cape_start' }; kolega.playtime = 720; kolega.launches = 12;
+    kolega.bio = 'Gram PvP co wieczór'; kolega.favServer = 'play.example.pl';
     await w.click('#fr-list .fr-name:has-text("Kolega")');
     await w.waitForFunction(() => /Peleryna Start/.test((document.querySelector('#fcard .fc-body') || {}).textContent || ''));
     assert.match(await w.textContent('#fcard .fc-body'), /Kolega.*MIB-000050.*Czas gry przez MiB.*12 h.*Osiągnięcia \(\d+\/13\)/s);
     assert.equal(await w.$$eval('#fcard .ach', l => l.length), 13);
     assert.ok(await w.$('#fcard .ach.on[data-id="hours_10"]'), '12 godzin gry: osiągnięcie 10 godzin');
+    // wizytówka (1.1.0): opis, odznaki i ulubiony serwer z „Zagraj”
+    assert.equal(await w.textContent('#fc-bio'), '„Gram PvP co wieczór”');
+    assert.match(await w.textContent('#fc-badges'), /10 godzin w grze/);
+    assert.match(await w.textContent('#fc-server'), /Ulubiony serwer.*play\.example\.pl.*Zagraj/s);
     await w.waitForTimeout(800);
     await shot('friend-card.png');
     await w.click('#fc-block');
@@ -1066,6 +1084,37 @@ function png(w, h, px) {
     await w.waitForTimeout(300);
     assert.equal(await w.$('#news-pop'), null, 'każdą ważną aktualność widać raz');
     ok('(af) ważna aktualność: okno u gracza tylko raz');
+    // Ankiety (1.1.0): admin dodaje w panelu, gracz głosuje na stronie głównej i widzi wyniki, admin widzi głos
+    await w.click('.nav[data-p="admin"]');
+    await w.click('[data-tab="polls"]');
+    await w.fill('#apl-q', 'Jaki tryb dodać jako następny?');
+    await w.fill('#apl-opts input:nth-child(1)', 'BedWars');
+    await w.fill('#apl-opts input:nth-child(2)', 'SkyWars');
+    await w.click('#apl-more');
+    await w.fill('#apl-opts input:nth-child(3)', 'Duels');
+    await w.click('#apl-go');
+    await w.waitForSelector('#apl-list .apl:has-text("Jaki tryb dodać jako następny?")');
+    assert.deepEqual(fake.st.polls[0].options, ['BedWars', 'SkyWars', 'Duels']);
+    await w.click('.nav[data-p="home"]');
+    await w.evaluate(() => window.mibProfileUI.polls());
+    await w.waitForSelector('#poll-home .poll .poll-o[data-i="1"]');
+    assert.match(await w.textContent('#poll-home .poll'), /Ankieta.*Jaki tryb dodać jako następny\?.*BedWars.*SkyWars.*Duels.*Kliknij odpowiedź/s);
+    await w.click('#poll-home .poll-o[data-i="1"]');
+    await w.waitForSelector('#poll-home .poll-o.on.res[data-i="1"]:has-text("100%")');
+    assert.match(await w.textContent('#poll-home .poll'), /Głosy: 1/);
+    assert.doesNotMatch(await w.textContent('#poll-home .poll'), /null/);
+    await w.locator('#poll-home').scrollIntoViewIfNeeded();
+    await shot('poll-home.png');
+    await w.click('.nav[data-p="admin"]');
+    await w.click('[data-tab="polls"]');
+    await w.waitForSelector('#apl-list .apl:has-text("głosów: 1")');
+    await w.click('#apl-list .apl button:has-text("Zakończ")');
+    await w.waitForSelector('#apl-list .apl:has-text("zakończona")');
+    await shot('admin-polls.png');
+    await w.click('.nav[data-p="home"]');
+    await w.evaluate(() => window.mibProfileUI.polls());
+    await w.waitForFunction(() => !document.querySelector('#poll-home .poll'));
+    ok('(bg) ankiety: dodanie w panelu, głos na stronie głównej z wynikami, zakończenie');
 
     await w.click('.nav[data-p="admin"]');
     await w.click('[data-tab="codes"]');
@@ -1411,6 +1460,20 @@ function png(w, h, px) {
     assert.equal((await w.evaluate(() => mib.call('settings:get'))).mibMod, false);
     await w.check('#s-mib'); await w.click('#s-save');
     ok('(p) ustawienie „Mod MiB w grze” zapisuje się');
+    // „Optymalizuj” (1.1.0): propozycja dla komputera (16 GB, 8 rdzeni), wersja 1.8.9 → 3 GB, profil PvP, mody na FPS i priorytet
+    await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('sys:info'); ipcMain.handle('sys:info', () => ({ totalMb: 16384, cores: 8, cpu: 'Test CPU', gpu: 'NVIDIA' })); });
+    await w.evaluate(() => { const s = document.getElementById('sel'); s.value = '1.8.9'; });
+    await w.uncheck('#s-pri');
+    await w.click('#s-opt');
+    await w.waitForSelector('#cfm .optbox .optrow');
+    assert.match(await w.textContent('#cfm .optbox'), /16 GB RAM, 8 rdzeni, karta graficzna NVIDIA.*Pamięć dla gry.*3 GB.*PvP — wydajny.*Wysoki priorytet gry.*wyłączone →.*włączone/s);
+    await w.waitForTimeout(500);
+    await shot('optimize.png');
+    await w.click('#cfm-ok');
+    await w.waitForSelector('.toast:has-text("Zapisano ustawienia dobrane do tego komputera")');
+    const opt = await w.evaluate(() => mib.call('settings:get'));
+    assert.deepEqual([opt.ram, opt.priority, opt.perfMods, /UseG1GC -XX:MaxGCPauseMillis=50/.test(opt.jvm)], [3072, true, true, true], 'ustawienia zapisane: ' + JSON.stringify(opt));
+    ok('(be) „Optymalizuj”: pamięć, JVM, mody na FPS i priorytet dobrane do komputera i zapisane');
 
     // Motyw launchera (0.36.0): gotowe palety, Własny, kod, zapis na profilu, kolory dla gry; święta wygrywają
     await app.evaluate(({ ipcMain }) => { global.styleSet = []; ipcMain.removeHandler('style:set'); ipcMain.handle('style:set', (_, c) => { global.styleSet.push(c); }); });

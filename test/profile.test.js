@@ -215,6 +215,17 @@ test('kod motywu z ustawieniami elementów: partsCode i parseThemeCode', () => {
   assert.ok(P.SYNCED_KEYS.includes('parts'));
 });
 
+test('optimizeFor: pamięć i ustawienia do komputera i wersji gry', () => {
+  assert.deepEqual(P.optimizeFor({ totalMb: 16384, cores: 8, version: '1.21.11', mods: 3 }), { ram: 4096, jvm: 'pvp', perfMods: true, priority: true, weak: false, old: false });
+  assert.equal(P.optimizeFor({ totalMb: 16384, cores: 8, version: '1.8.9' }).ram, 3072, 'stara wersja nie potrzebuje więcej niż 3 GB');
+  assert.equal(P.optimizeFor({ totalMb: 32768, cores: 12, version: '26.1', mods: 90 }).ram, 8192, 'dużo modów — więcej pamięci');
+  const weak = P.optimizeFor({ totalMb: 4000, cores: 2, version: '1.21.4' });
+  assert.deepEqual([weak.ram, weak.jvm, weak.priority, weak.weak], [1536, 'low', false, true], 'słaby komputer');
+  assert.equal(P.optimizeFor({ totalMb: 3000, cores: 4 }).ram, 1024, 'systemowi zostają co najmniej 2 GB, gra dostaje minimum 1 GB');
+  assert.equal(P.optimizeFor({ totalMb: 8192, cores: 4, version: '1.20.1' }).ram, 3072);
+  assert.equal(P.optimizeFor(null).ram % 512, 0);
+});
+
 test('versionLabel: Beta 1.0 od wersji 1.0.0, starsze numery bez zmian', () => {
   assert.equal(P.BETA, true);
   assert.equal(P.versionLabel('1.0.0'), 'Beta 1.0');

@@ -55,6 +55,7 @@ function png(w, h, px) {
     await w.setViewportSize({ width: 1280, height: 760 }).catch(() => {});
     await w.waitForSelector('#app.on', { timeout: 30000 });
     await w.click('#w-go', { timeout: 5000 }).catch(() => {});
+    await w.evaluate(() => localStorage.setItem('mibtour', 'done')); // samouczek (1.1.0) sprawdza anim.e2e.js
     await w.waitForSelector('#gate.on #g-go', { timeout: 20000 });
     await w.click('#g-go');
     let st = null;

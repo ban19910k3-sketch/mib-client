@@ -1032,6 +1032,10 @@ $$;
 -- ===== Osiągnięcia i karta znajomego (od 0.20.0) =====
 -- Liczby do osiągnięć (launcher liczy z nich odznaki). Cudzą kartę widzi tylko znajomy: z nazwą konta Minecraft
 -- (do skina) i założonymi kosmetykami z teksturami.
+-- Wizytówka profilu (od 1.1.0): opis do 120 znaków i ulubiony serwer, widoczne na karcie u znajomych (zmiana tylko przez
+-- set_profile_card); u zbanowanego karta ich nie pokazuje, admin może je wyczyścić (admin_clear_card)
+alter table public.profiles add column if not exists bio text check (bio is null or char_length(bio) <= 120);
+alter table public.profiles add column if not exists fav_server text check (fav_server is null or char_length(fav_server) <= 60);
 create or replace function public.profile_card(p_user uuid default null) returns json
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -1050,11 +1054,37 @@ begin
     'ideas', (select count(*) from public.ideas where user_id = v),
     'ideas_done', (select count(*) from public.ideas where user_id = v and status = 'done'),
     'owned', (select count(*) from public.owned_cosmetics where user_id = v),
+    'bio', case when private.is_banned(v) then null else p.bio end, 'fav_server', case when private.is_banned(v) then null else p.fav_server end,
     'mc_name', case when v <> v_me then (select name from private.mib_players where user_id = v order by seen_at desc limit 1) end,
     'equipped', case when v = v_me then '[]'::json else (
       select coalesce(json_agg(json_build_object('type', c.type, 'id', c.id, 'name', c.name, 'texture', c.texture)), '[]'::json)
       from jsonb_each_text(p.equipped) e join public.cosmetics c on c.id = e.value and c.type = e.key
       where exists (select 1 from public.owned_cosmetics o where o.user_id = v and o.cosmetic_id = c.id)) end);
+end $$;
+
+create or replace function public.set_profile_card(p_bio text, p_server text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := auth.uid();
+  b text := nullif(regexp_replace(btrim(coalesce(p_bio, '')), '\s+', ' ', 'g'), '');
+  s text := nullif(lower(btrim(coalesce(p_server, ''))), '');
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if b is not null and (char_length(b) > 120 or b ~ '[[:cntrl:]]') then raise exception 'bio_invalid'; end if;
+  if s is not null and (char_length(s) > 60 or s !~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?$') then raise exception 'server_invalid'; end if;
+  update public.profiles set bio = b, fav_server = s where id = v_me;
+  if not found then raise exception 'no_profile'; end if;
+  return json_build_object('bio', b, 'fav_server', s);
+end $$;
+revoke all on function public.set_profile_card(text, text) from public, anon;
+grant execute on function public.set_profile_card(text, text) to authenticated;
+create or replace function public.admin_clear_card(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  update public.profiles set bio = null, fav_server = null where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
 end $$;
 
 -- ===== Raport awarii do twórcy (od 0.20.0) =====
@@ -1464,7 +1494,7 @@ end $$;
 drop function if exists public.admin_find_players(text);
 create or replace function public.admin_find_players(p_q text)
 returns table (id uuid, num bigint, nick text, email text, created_at timestamptz, founder boolean, playtime_min integer, launches integer,
-  warnings integer, banned boolean, ban_reason text, coins integer)
+  warnings integer, banned boolean, ban_reason text, coins integer, bio text, fav_server text)
 language plpgsql stable security definer set search_path = '' as $$
 declare
   q text := trim(coalesce(p_q, ''));
@@ -1472,7 +1502,7 @@ declare
 begin
   perform private.need_admin();
   return query
-    select p.id, p.num, p.nick, u.email::text, p.created_at, p.founder, p.playtime_min, p.launches, p.warnings, p.banned_at is not null, p.ban_reason, p.coins
+    select p.id, p.num, p.nick, u.email::text, p.created_at, p.founder, p.playtime_min, p.launches, p.warnings, p.banned_at is not null, p.ban_reason, p.coins, p.bio, p.fav_server
     from public.profiles p join auth.users u on u.id = p.id
     where q = ''
        or (q ~* '^(MIB-)?[0-9]{1,12}$' and p.num = regexp_replace(upper(q), '^MIB-', '')::bigint)
@@ -2315,6 +2345,100 @@ end $$;
 -- Powroty: z profili założonych w ostatnich 90 dniach — ilu było w launcherze (private.activity, trzymana 120 dni) dzień,
 -- 7 i 30 dni po założeniu albo później (liczone tylko profile, które są już na tyle stare); grupy tygodniowe (od poniedziałku,
 -- czas polski) z powrotami po 1 i 7 dniach; aktywni dziś, w 7 i w 30 dniach.
+-- ===== Ankiety (od 1.1.0): admin zadaje pytanie z 2–6 odpowiedziami (opcjonalnie do daty), gracze z profilem MiB głosują
+-- na stronie głównej launchera (głos można zmienić, dopóki ankieta trwa); wyniki gracz widzi po oddaniu głosu =====
+create table if not exists private.polls (
+  id bigserial primary key,
+  question text not null check (char_length(question) between 5 and 200),
+  options text[] not null check (cardinality(options) between 2 and 6),
+  created_at timestamptz not null default now(),
+  ends_at timestamptz,
+  closed boolean not null default false
+);
+create table if not exists private.poll_votes (
+  poll_id bigint not null references private.polls (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  option integer not null check (option between 0 and 5),
+  voted_at timestamptz not null default now(),
+  primary key (poll_id, user_id)
+);
+create or replace function private.poll_json(p private.polls, p_user uuid, p_results boolean) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', p.id, 'question', p.question, 'options', to_json(p.options), 'ends_at', p.ends_at, 'created_at', p.created_at,
+    'active', not p.closed and (p.ends_at is null or p.ends_at > now()),
+    'my', (select v.option from private.poll_votes v where v.poll_id = p.id and v.user_id = p_user),
+    'total', (select count(*) from private.poll_votes v where v.poll_id = p.id),
+    'counts', case when p_results then (select json_agg((select count(*) from private.poll_votes v where v.poll_id = p.id and v.option = i - 1) order by i)
+      from generate_series(1, cardinality(p.options)) i) end);
+$$;
+create or replace function public.polls() returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  return coalesce((select json_agg(private.poll_json(p, v_me, exists (select 1 from private.poll_votes v where v.poll_id = p.id and v.user_id = v_me)) order by p.id desc)
+    from private.polls p where not p.closed and (p.ends_at is null or p.ends_at > now())), '[]'::json);
+end $$;
+create or replace function public.poll_vote(p_poll bigint, p_option integer) returns json
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid(); p private.polls;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not exists (select 1 from public.profiles where id = v_me) then raise exception 'no_profile'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  select * into p from private.polls where id = p_poll;
+  if not found then raise exception 'poll_missing'; end if;
+  if p.closed or (p.ends_at is not null and p.ends_at <= now()) then raise exception 'poll_closed'; end if;
+  if p_option is null or p_option < 0 or p_option >= cardinality(p.options) then raise exception 'poll_option_invalid'; end if;
+  insert into private.poll_votes (poll_id, user_id, option) values (p_poll, v_me, p_option)
+  on conflict (poll_id, user_id) do update set option = excluded.option, voted_at = now();
+  return private.poll_json(p, v_me, true);
+end $$;
+revoke all on function private.poll_json(private.polls, uuid, boolean) from public, anon, authenticated;
+revoke all on function public.polls() from public, anon;
+revoke all on function public.poll_vote(bigint, integer) from public, anon;
+grant execute on function public.polls() to authenticated;
+grant execute on function public.poll_vote(bigint, integer) to authenticated;
+-- panel admina: nowa ankieta albo zmiana (odpowiedzi tylko, dopóki nikt nie zagłosował), lista z wynikami, koniec, usunięcie
+create or replace function public.admin_save_poll(p_id bigint, p_question text, p_options text[], p_ends timestamptz) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare q text := btrim(coalesce(p_question, '')); o text[]; v bigint;
+begin
+  perform private.need_admin();
+  select coalesce(array_agg(btrim(x) order by n), '{}') into o from unnest(coalesce(p_options, '{}')) with ordinality as t(x, n) where btrim(x) <> '';
+  if char_length(q) not between 5 and 200 then raise exception 'poll_question_invalid'; end if;
+  if cardinality(o) not between 2 and 6 or exists (select 1 from unnest(o) x where char_length(x) > 80) then raise exception 'poll_options_invalid'; end if;
+  if p_ends is not null and p_ends <= now() then raise exception 'poll_end_past'; end if;
+  if p_id is null then
+    insert into private.polls (question, options, ends_at) values (q, o, p_ends) returning id into v;
+    return v;
+  end if;
+  if exists (select 1 from private.poll_votes where poll_id = p_id) and (select options from private.polls where id = p_id) is distinct from o then raise exception 'poll_has_votes'; end if;
+  update private.polls set question = q, options = o, ends_at = p_ends, closed = false where id = p_id returning id into v;
+  if v is null then raise exception 'poll_missing'; end if;
+  return v;
+end $$;
+create or replace function public.admin_polls() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  return coalesce((select json_agg(private.poll_json(p, null, true) order by p.id desc) from private.polls p), '[]'::json);
+end $$;
+create or replace function public.admin_close_poll(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  update private.polls set closed = true where id = p_id;
+  if not found then raise exception 'poll_missing'; end if;
+end $$;
+create or replace function public.admin_delete_poll(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  delete from private.polls where id = p_id;
+  if not found then raise exception 'poll_missing'; end if;
+end $$;
+
 create or replace function public.admin_retention()
 returns json
 language plpgsql stable security definer set search_path = '' as $$

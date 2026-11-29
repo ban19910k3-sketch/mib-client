@@ -702,6 +702,31 @@ label.srow{cursor:pointer}
   background:radial-gradient(circle at 50% 42%,color-mix(in srgb,var(--am) 18%,transparent),transparent 62%),var(--cardbg)}
 .cosprev .skin3d{width:200px;height:260px;background:none;border:0}
 .cosnick{font-size:17px;font-weight:700;margin-top:4px}
+.pf-field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}.pf-field>span{font-size:12px;color:var(--m)}.pf-field textarea{resize:vertical;min-height:52px}.pf-field small{align-self:flex-end}
+.fc-bio{font-style:italic;color:var(--t2);margin:6px 0 2px;line-height:1.45;word-break:break-word}
+.fc-badges{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.tag.badge{font-size:10.5px;background:var(--tint);color:var(--am-hi)}
+.card.poll{display:flex;flex-direction:column;gap:8px;padding:16px 18px}.poll-q{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.poll-opts{display:flex;flex-direction:column;gap:6px}
+.poll-o{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;border:1px solid var(--edge2);background:var(--slab2);color:var(--t);font:inherit;font-size:13.5px;padding:9px 12px;border-radius:var(--r-sm);cursor:pointer;overflow:hidden}
+.poll-o:hover:not(:disabled){border-color:var(--am)}.poll-o.on{border-color:var(--am);color:var(--am-hi)}
+.poll-o.res::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--pc,0%);background:var(--tint);transition:width .4s}
+.poll-o>*{position:relative}.poll-o em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+.apl-opts{display:flex;flex-direction:column;gap:6px}.card.apl{display:flex;flex-direction:column;gap:6px}
+/* samouczek (od 1.1.0): podświetlenie miejsca i karta obok; launcher pod spodem dalej działa */
+#tour{position:fixed;inset:0;z-index:9000;pointer-events:none}
+#tour .tour-dim{position:fixed;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(1.5px) saturate(.55);pointer-events:none}
+#tour .tour-hole{position:fixed;border-radius:var(--r-sm);box-shadow:0 0 0 2px var(--am),0 0 24px 2px color-mix(in srgb,var(--am) 45%,transparent);transition:left .25s,top .25s,width .25s,height .25s;pointer-events:none}
+#tour .tour-card{position:fixed;width:min(320px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;padding:16px 18px 14px;border-radius:var(--r);background:var(--slab);border:1px solid var(--edge2);
+  box-shadow:0 18px 48px -12px rgba(0,0,0,.7);pointer-events:auto;outline:0;transition:left .25s,top .25s}
+#tour.center .tour-card{left:50%!important;top:50%!important;transform:translate(-50%,-50%)}
+#tour .tour-card small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--am-hi);font-weight:700}#tour .tour-card b{font-size:17px}
+#tour .tour-card p{font-size:13px;line-height:1.5;color:var(--t2);margin:0 0 6px}#tour .tour-card .row{align-items:center;gap:6px}#tour .tour-card .sp{flex:1}
+:root.nomotion #tour *{transition:none!important}
+.optbox{display:flex;flex-direction:column;gap:8px}.optbox>p{font-size:12.5px;line-height:1.45;margin:0}
+.optlist{display:flex;flex-direction:column}.optrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--edge);font-size:13px}
+.optrow em{font-style:normal;color:var(--m)}.optrow b{color:var(--am-hi)}
+.srow.opt{border-top:0;margin:4px 0 2px;padding:12px 14px;border-radius:var(--r-sm);background:var(--tint)}
+.cosemo{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:8px;max-width:220px}.cosemo button{border:0;background:var(--slab2);color:var(--m);font:inherit;font-size:11.5px;padding:4px 9px;border-radius:999px;cursor:pointer}.cosemo button:hover{color:var(--t)}.cosemo button.on{color:var(--am-hi);background:var(--tint)}
 .cosrot{gap:8px;margin-top:10px}.cosrot .b{width:42px;height:36px;padding:0;font-size:18px;line-height:1}
 .cosworn{padding:14px;margin:0}.cosworn h4{font-size:15px;font-weight:700;margin-bottom:10px}
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}

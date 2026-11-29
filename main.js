@@ -705,6 +705,14 @@ ipcMain.handle('ver', () => app.getVersion());
 // Kopiowanie do schowka przez Electron (navigator.clipboard w oknie bez ramki potrafi po cichu odmówić, np. MiB ID w Profilu MiB)
 ipcMain.handle('clip:write', (_, t) => { if (typeof t !== 'string' || !t || t.length > 20000) return false; clipboard.writeText(t); return true; });
 ipcMain.handle('sys:mem', () => Math.round(require('os').totalmem() / 1048576));
+// „Optymalizuj” (od 1.1.0): pamięć, rdzenie i karta graficzna tego komputera (tylko do pokazania graczowi, nigdzie nie wysyłane)
+const GPU_VENDORS = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel', 0x106b: 'Apple', 0x13b5: 'ARM', 0x5143: 'Qualcomm' };
+ipcMain.handle('sys:info', async () => {
+  const os = require('os'), cpus = os.cpus() || [];
+  let gpu = null;
+  try { const g = await Promise.race([app.getGPUInfo('basic'), new Promise(ok => setTimeout(() => ok(null), 3000))]), d = g && (g.gpuDevice || []).find(x => x.active) || (g && g.gpuDevice || [])[0]; if (d) gpu = GPU_VENDORS[d.vendorId] || null; } catch {}
+  return { totalMb: Math.round(os.totalmem() / 1048576), cores: cpus.length, cpu: cpus[0] ? String(cpus[0].model || '').replace(/\s+/g, ' ').trim() : null, gpu };
+});
 
 // ===== Błędy launchera do panelu admina (od 0.47.3, zakładka Błędy) =====
 // Okno (errors:report z ui.js: błędy skryptów i obietnic, utracona postać 3D) i proces główny. Bez danych osobowych (errReport

@@ -76,7 +76,7 @@ async function step(name, f) {
       const w = await app.firstWindow(), errors = [];
       w.on('pageerror', e => errors.push(e.message));
       await w.waitForSelector('#app.on', { timeout: 30000 });
-      await w.click('#w-go', { timeout: 5000 }).catch(() => {});
+      await w.click('#w-go', { timeout: 5000 }).catch(() => {}); await w.evaluate(() => localStorage.setItem('mibtour', 'done')).catch(() => {});
       await w.waitForSelector('#gate.on #g-go', { timeout: 20000 });
       assert.equal(await w.evaluate(() => window.mib.call('ver')), VERSION);
       await w.click('#g-later');
@@ -113,7 +113,7 @@ async function step(name, f) {
         await app.evaluate(stub, { name: NAME, uuid: UUID });
         const w = await app.firstWindow(), t0 = Date.now();
         await w.waitForSelector('#app.on', { timeout: 30000 });
-        await w.click('#w-go', { timeout: 5000 }).catch(() => {});
+        await w.click('#w-go', { timeout: 5000 }).catch(() => {}); await w.evaluate(() => localStorage.setItem('mibtour', 'done')).catch(() => {});
         if (first) { await w.waitForSelector('#gate.on #g-go', { timeout: 20000 }); await w.click('#g-go'); }
         let st = null;
         for (const end = Date.now() + 25000; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {

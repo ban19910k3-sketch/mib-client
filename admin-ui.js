@@ -4,6 +4,11 @@
   const { h, msg, fmtDate, itemImage } = window.mibUI;
   const mibConfirm = (t, o) => window.mibConfirm(t, o); // okno potwierdzenia w launcherze (confirm() psuje pisanie w Electronie na Windowsie)
   const ERR = {
+    poll_question_invalid: 'Pytanie: od 5 do 200 znaków.',
+    poll_options_invalid: 'Ankieta potrzebuje od 2 do 6 odpowiedzi, każda do 80 znaków.',
+    poll_end_past: 'Koniec ankiety musi być w przyszłości.',
+    poll_has_votes: 'Ktoś już zagłosował — możesz zmienić pytanie i datę końca, ale nie odpowiedzi.',
+    poll_missing: 'Tej ankiety już nie ma.',
     not_admin: 'To konto nie jest adminem.',
     cosmetic_id_invalid: 'ID przedmiotu: 2–32 znaki, tylko małe litery, cyfry i _ (np. cape_turniej).',
     cosmetic_name_invalid: 'Nazwa przedmiotu musi mieć od 1 do 40 znaków.',
@@ -190,6 +195,42 @@
   const allWithTextures = async () => { const l = await mib.call('prof:allCosmetics'); return Array.isArray(l) ? l : []; };
 
   // ===== Aktualności (panel Aktualności na stronie głównej i strona Aktualności) =====
+  // ===== Ankiety (od 1.1.0): pytanie z 2–6 odpowiedziami na stronie głównej launchera, wyniki na żywo, koniec i usunięcie =====
+  async function viewPolls(box) {
+    const q = h('input', { id: 'apl-q', maxlength: 200, placeholder: 'Np. Jaki tryb gry dodać jako następny?' });
+    const opts = h('div', { class: 'apl-opts', id: 'apl-opts' });
+    const addOpt = v => { if (opts.children.length >= 6) return; opts.append(h('input', { maxlength: 80, placeholder: 'Odpowiedź ' + (opts.children.length + 1), value: v || '' })); more.disabled = opts.children.length >= 6; };
+    const more = h('button', { class: 'b ghost', type: 'button', id: 'apl-more', on: { click: () => addOpt() } }, '+ Odpowiedź');
+    const until = h('input', { type: 'date', id: 'apl-until' }), e = h('p', { class: 'err' }), list = h('div', { id: 'apl-list' });
+    addOpt(); addOpt();
+    const save = h('button', { class: 'b', type: 'button', id: 'apl-go', on: { click: async () => {
+      e.textContent = ''; save.disabled = true;
+      const r = await call('admin_save_poll', { p_id: null, p_question: q.value, p_options: [...opts.children].map(i => i.value), p_ends: until.value ? new Date(until.value + 'T23:59:59').toISOString() : null });
+      save.disabled = false;
+      if (failed(r)) { e.textContent = err(r); return; }
+      q.value = ''; until.value = ''; opts.replaceChildren(); addOpt(); addOpt(); toast('Ankieta dodana — gracze zobaczą ją na stronie głównej.'); load();
+    } } }, 'Dodaj ankietę');
+    async function load() {
+      const l = await call('admin_polls');
+      if (failed(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l)));
+      list.replaceChildren(...(l.length ? l.map(p => h('div', { class: 'card apl', 'data-poll': p.id },
+        h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-start' },
+          h('div', {}, h('b', {}, p.question), h('small', { class: 'mut' }, ' · ' + (p.active ? (p.ends_at ? 'trwa do ' + fmtDate(p.ends_at) : 'trwa') : 'zakończona') + ' · głosów: ' + p.total)),
+          h('span', { class: 'row' },
+            p.active ? h('button', { class: 'b ghost', type: 'button', on: { click: async () => { const r = await call('admin_close_poll', { p_id: p.id }); if (failed(r)) return toast(err(r), 1); load(); } } }, 'Zakończ') : null,
+            h('button', { class: 'b danger', type: 'button', on: { click: async () => { if (!(await mibConfirm('Usunąć ankietę „' + p.question + '” razem z głosami?', { danger: true, ok: 'Usuń' }))) return;
+              const r = await call('admin_delete_poll', { p_id: p.id }); if (failed(r)) return toast(err(r), 1); load(); } } }, 'Usuń'))),
+        h('div', { class: 'af-list' }, ...p.options.map((o, i) => { const n = (p.counts || [])[i] || 0; return h('div', { class: 'af-row' }, h('span', {}, o),
+          h('i', { class: 'af-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + (p.total ? Math.round(n / p.total * 100) : 0) + '%' })), h('b', {}, n + ' · ' + (p.total ? Math.round(n / p.total * 100) : 0) + '%')); }))))
+        : [h('p', { class: 'empty' }, 'Nie ma jeszcze ankiet.')]));
+    }
+    box.append(h('p', { class: 'lead' }, 'Ankieta pokazuje się na stronie głównej launchera graczom z profilem MiB. Gracz widzi wyniki po oddaniu głosu i może go zmienić, dopóki ankieta trwa.'),
+      h('div', { class: 'pform' }, h('label', { class: 'sr' }, h('span', {}, 'Pytanie'), q), h('div', { class: 'sr' }, h('span', {}, 'Odpowiedzi'), h('span', { class: 'fld' }, opts, more)),
+        h('label', { class: 'sr' }, h('span', {}, 'Koniec'), h('span', { class: 'fld' }, until, h('small', { class: 'mut' }, 'Do końca tego dnia; puste = do zakończenia ręcznie'))), e, h('div', { class: 'row' }, save)),
+      h('div', { class: 'sec' }, h('h3', {}, 'Ankiety'), list));
+    load();
+  }
+
   async function viewAnn(box) {
     const title = h('input', { maxlength: 80, id: 'ad-title', placeholder: 'np. Nowa peleryna w Kosmetykach' });
     const body = h('textarea', { maxlength: 1000, id: 'ad-body', placeholder: 'Treść (opcjonalnie)' });
@@ -684,6 +725,9 @@
         h('h3', {}, p.nick + ' (' + window.MibProfile.formatMibId(p.num) + ')'),
         h('div', { class: 'sr' }, h('span', {}, 'E-mail'), h('b', {}, p.email)),
         h('div', { class: 'sr' }, h('span', {}, 'Czas gry'), h('b', {}, window.MibProfile.formatPlaytime(p.playtime_min || 0) + ', uruchomień: ' + (p.launches || 0))),
+        h('div', { class: 'sr', id: 'ap-card' }, h('span', {}, 'Wizytówka'), h('span', { class: 'row' }, h('span', { class: 'mut' }, p.bio || p.fav_server ? [p.bio ? '„' + p.bio + '”' : null, p.fav_server].filter(Boolean).join(' · ') : '—'),
+          p.bio || p.fav_server ? h('button', { class: 'b ghost', type: 'button', on: { click: async () => { if (!(await mibConfirm('Wyczyścić opis i ulubiony serwer gracza ' + p.nick + '?', { danger: true, ok: 'Wyczyść' }))) return;
+            const r = await call('admin_clear_card', { p_user: p.id }); if (failed(r)) return toast(err(r), 1); toast('Wizytówka wyczyszczona.'); show({ ...p, bio: null, fav_server: null }); } } }, 'Wyczyść') : null)),
         h('div', { class: 'sr' }, h('span', {}, 'Przedmioty'), ownedBox(p, owned, cos)),
         h('div', { class: 'sr' }, h('span', {}, 'Daj przedmiot'), h('span', { class: 'row' }, pick,
           h('button', { class: 'b', on: { click: async () => { if (!pick.value) return; const r = await call('admin_grant', { p_user: p.id, p_cosmetic: pick.value }); if (failed(r)) return toast(err(r), 1); toast('Przedmiot dodany.'); show(p); } } }, 'Daj'), pickPreview(pick, cos))),
@@ -1083,7 +1127,7 @@
   }
   const coins_ = n => Number(n || 0).toLocaleString('pl-PL');
 
-  const TABS = [['ann', 'Aktualności', viewAnn], ['ideas', 'Pomysły', viewIdeas], ['reports', 'Zgłoszenia', viewReports], ['errors', 'Błędy', viewErrors], ['cos', 'Kosmetyki', viewCos], ['themes', 'Motywy', viewThemes], ['codes', 'Kody', viewCodes], ['players', 'Gracze', viewPlayers], ['stats', 'Statystyki', viewStats]];
+  const TABS = [['ann', 'Aktualności', viewAnn], ['polls', 'Ankiety', viewPolls], ['ideas', 'Pomysły', viewIdeas], ['reports', 'Zgłoszenia', viewReports], ['errors', 'Błędy', viewErrors], ['cos', 'Kosmetyki', viewCos], ['themes', 'Motywy', viewThemes], ['codes', 'Kody', viewCodes], ['players', 'Gracze', viewPlayers], ['stats', 'Statystyki', viewStats]];
   function render() {
     const box = $('admin-box'), body = h('div', { id: 'admin-tab' });
     box.replaceChildren(h('h2', {}, 'Panel admina'),
