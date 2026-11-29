@@ -5,12 +5,8 @@ const { app, BrowserWindow, ipcMain, safeStorage, dialog, screen, clipboard, nat
 const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'win']);
 for (const k of ['handle', 'on']) {
   const reg = ipcMain[k].bind(ipcMain);
-  ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null
-    : DEMO_BLOCK.has(ch) && isDemo() ? { error: 'demo' } : fn(e, ...a)));
+  ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null : fn(e, ...a)));
 }
-// Demo Minecrafta (od 1.1.0, konto Microsoft bez kupionej gry): bez profilu MiB — nie da się go założyć ani zalogować e-mailem
-const DEMO_BLOCK = new Set(['prof:signup', 'prof:login', 'prof:createProfile', 'profile:mc']);
-const isDemo = () => !!(auth && auth.profile && auth.profile.demo);
 const { spawn } = require('child_process'), crypto = require('crypto');
 const path = require('path'), fs = require('fs');
 const { Client } = require('minecraft-launcher-core');
@@ -389,7 +385,7 @@ function trialInfo() {
   })());
 }
 ipcMain.handle('trial:info', async () => { const t = await trialInfo(); return trialState(t.start, Date.now() + t.skew); });
-// „Kup Minecraft” (okres próbny i demo): oficjalna strona Minecrafta
+// „Kup Minecraft” (okno logowania, konto bez kupionej gry): oficjalna strona Minecrafta
 ipcMain.handle('buy:minecraft', () => { shell.openExternal('https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc'); return true; });
 
 // Logowanie przez oficjalny mechanizm Microsoft (okno logowania Microsoftu, bez własnego formularza haseł)
@@ -405,24 +401,15 @@ function seal(s) {
   try { return vault.isEncryptionAvailable() ? vault.encryptString(s).toString('base64') : null; }
   catch (e) { send('log', 'Konto nie zostało zapamiętane (systemowy schowek haseł): ' + e.message); return null; }
 }
-// Konto Microsoft bez kupionego Minecrafta (od 1.1.0): msmc zgłasza brak profilu gry — wtedy oficjalne demo Mojanga
-// (gra z --demo przez MCLC: świat demo z limitem czasu, bez serwerów), tak jak w oficjalnym launcherze. Bez profilu MiB,
-// obecności, kosmetyków i MiB Coins. Nazwa w grze = gamertag Xbox, UUID z identyfikatora konta Minecraft.
+// Konto Microsoft bez kupionego Minecrafta (od 1.1.0): msmc zgłasza brak profilu gry — czytelny komunikat zamiast błędu msmc
 async function mcOf(xbox) {
   try { return await xbox.getMinecraft(); } catch (e) {
-    if (!e || e.ts !== 'error.auth.minecraft.profile') throw e;
-    const r = await fetch('https://api.minecraftservices.com/authentication/login_with_xbox', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ identityToken: await xbox.xAuth('rp://api.minecraftservices.com/') }) });
-    if (!r.ok) throw e;
-    const t = await r.json(), raw = String(t.username || '').replace(/-/g, '').toLowerCase();
-    if (!t.access_token) throw e;
-    let name = 'Gracz'; try { name = (await (await xbox.getSocial()).getProfile()).gamerTag || name; } catch {}
-    const id = /^[0-9a-f]{32}$/.test(raw) ? raw : crypto.createHash('md5').update('mib-demo:' + raw).digest('hex');
-    return new (require('msmc').Minecraft)(t.access_token, { id, name: String(name).replace(/[^\w]/g, '').slice(0, 16) || 'Gracz', demo: true, capes: [], skins: [] }, xbox);
+    if (e && e.ts === 'error.auth.minecraft.profile') throw Object.assign(new Error('To konto Microsoft nie ma kupionego Minecrafta.'), { code: 'no_game' });
+    throw e;
   }
 }
 async function profile(xbox, o = {}) {
-  const mc = await mcOf(xbox), demo = !!(mc.profile && mc.profile.demo);
+  const mc = await mcOf(xbox);
   auth = mc; const p = mc.profile || {}, id = String(p.id || p.name || 'unknown'), name = p.name || 'Gracz';
   // profil MiB od razu po zalogowaniu (od 0.47.0 przed zapisem konta: błąd systemowego schowka haseł — na Macu pęk kluczy,
   // na Linuksie brak keyringa — nie zatrzymuje zakładania profilu)
@@ -430,18 +417,18 @@ async function profile(xbox, o = {}) {
   setTimeout(() => mibFromMinecraft(), 0);
   const a = accLoad();
   if (o.temp) {
-    tempAcc = { id, name, t: xbox.save(), demo };
+    tempAcc = { id, name, t: xbox.save() };
     // to konto mogło być wcześniej zapamiętane: na tym komputerze już go nie ma
     a.list = a.list.filter(x => x.id !== id); a.active = null; accSave(a);
   } else {
     tempAcc = null;
     const t = seal(xbox.save());
     if (t) {
-      const rec = { id, name, t, ...(demo ? { demo } : {}) }, i = a.list.findIndex(x => x.id === id);
+      const rec = { id, name, t }, i = a.list.findIndex(x => x.id === id);
       if (i >= 0) a.list[i] = rec; else a.list.push(rec); a.active = id; accSave(a);
     }
   }
-  return { name, id, temp: !!o.temp, demo };
+  return { name, id, temp: !!o.temp };
 }
 // Profil MiB z konta Minecraft (od 0.26.0): po zalogowaniu kontem Microsoft (także przy starcie z zapisanym kontem)
 // launcher potwierdza konto u Mojanga (token tylko do Mojanga) i loguje do profilu MiB połączonego z tym kontem albo
@@ -471,11 +458,6 @@ function mibIdle() { mibTries = 0; clearTimeout(mibRetryT); setMibStatus({ state
 function mibFromMinecraft() {
   if (mibLinking) { mibAgain = true; return mibLinking; }
   if (!auth) { mibIdle(); return null; }
-  if (isDemo()) {
-    mibTries = 0; clearTimeout(mibRetryT); setMibStatus({ state: 'demo' });
-    prof.state().then(st => st.loggedIn && prof.logout().then(() => send('profile:changed', { loggedOut: true }))).catch(() => {});
-    return null;
-  }
   const mc = auth.mclc();
   const verified = async () => {
     const serverId = crypto.randomBytes(16).toString('hex');
@@ -549,8 +531,8 @@ ipcMain.handle('restore', async () => {
 });
 ipcMain.handle('logout', () => { auth = null; return true; });
 ipcMain.handle('accounts:list', () => {
-  const a = accLoad(), l = a.list.map(x => ({ id: x.id, name: x.name, active: !tempAcc && x.id === a.active, demo: !!x.demo }));
-  return tempAcc ? [{ id: tempAcc.id, name: tempAcc.name, active: true, temp: true, demo: !!tempAcc.demo }, ...l] : l;
+  const a = accLoad(), l = a.list.map(x => ({ id: x.id, name: x.name, active: !tempAcc && x.id === a.active }));
+  return tempAcc ? [{ id: tempAcc.id, name: tempAcc.name, active: true, temp: true }, ...l] : l;
 });
 ipcMain.handle('accounts:switch', async (_, id) => { try { return await switchAccount(id); } catch { return { error: 'Sesja wygasła — dodaj to konto ponownie.' }; } });
 // Usunięcie konta: okno logowania Microsoftu zapomina zapisane konta; usunięcie aktywnego konta (wylogowanie z launchera)
@@ -592,8 +574,6 @@ async function doLaunch(version, server, once = {}) {
   lastVersion = version;
   if (launching) return 'Już trwa uruchamianie.';
   if (!auth) return 'Najpierw zaloguj się kontem Microsoft (kliknij konto u góry).';
-  // demo Minecrafta: tylko świat demo (gra sama nie wpuszcza na serwery)
-  if (isDemo() && server) return 'W demo Minecrafta nie da się grać na serwerach — kup Minecrafta, żeby dołączać do znajomych.';
   const s = { ...defaults(), ...rd('settings.json', {}) };
   const root = path.join(s.root, 'instances', version); fs.mkdirSync(root, { recursive: true });
   // lista serwerów wspólna dla wszystkich wersji gry, z kopią w folderze launchera (nie ginie po aktualizacji ani zmianie wersji)
@@ -658,7 +638,7 @@ async function doLaunch(version, server, once = {}) {
     }
     if (loader === 'forge') { send('log', 'Przygotowywanie Forge…'); opts.forge = await ensureForge(root, version); }
     // logo MiB przed nickiem: zgłoszenie konta przed startem gry (gra w tym czasie nie łączy się jeszcze z żadnym serwerem)
-    if (mibDir && !isDemo()) {
+    if (mibDir) {
       presenceOn = true;
       try { const ok = await Promise.race([mibPresence.start(auth.mclc()), new Promise((_, rej) => setTimeout(() => rej(new Error('brak odpowiedzi')), 6000))]); if (launching) send('log', helloMessage(ok)); }
       catch (e) { send('log', helloMessage(false, san(e.message))); }

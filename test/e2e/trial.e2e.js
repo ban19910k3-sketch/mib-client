@@ -1,5 +1,5 @@
-// Okres próbny i demo Minecrafta (od 1.1.0): uruchamia launcher z atrapą Supabase i atrapą logowania Microsoftu (MIB_TEST_HOOKS).
-// 1) pierwsze uruchomienie: 7 dni bez logowania, „Później”, plakietka w górnym pasku; konto bez kupionej gry = demo bez profilu MiB
+// Okres próbny (od 1.1.0): uruchamia launcher z atrapą Supabase i atrapą logowania Microsoftu (MIB_TEST_HOOKS).
+// 1) pierwsze uruchomienie: 7 dni bez logowania, „Później”, plakietka w górnym pasku; konto bez kupionej gry — czytelny komunikat
 // 2) po 8 dniach (czas serwera): okno logowania bez „Później”, Esc go nie zamyka
 // 3) „ponowna instalacja” (nowy folder ustawień, ten sam komputer): okres dalej skończony
 // Uruchom: xvfb-run -a node test/e2e/trial.e2e.js [katalog_na_zrzuty]
@@ -39,47 +39,24 @@ const ok = m => console.log('PASS', m);
     await w.waitForSelector('#tb-trial:has-text("Okres próbny: 7 dni")');
     ok('pierwsze uruchomienie: 7 dni bez logowania, „Później”, plakietka w górnym pasku, skrót komputera w bazie');
 
-    // konto Microsoft bez kupionego Minecrafta: msmc zgłasza brak profilu gry → oficjalne demo (login_with_xbox), bez profilu MiB
+    // konto Microsoft bez kupionego Minecrafta: czytelny komunikat w oknie logowania, „Kup Minecraft” otwiera minecraft.net
     await app.evaluate(({ ipcMain }) => {
-      const msmc = globalThis.__mibRequire('msmc'), b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-      const xbox = { getMinecraft: async () => { throw { ts: 'error.auth.minecraft.profile' }; }, xAuth: async () => 'XBL3.0 x=1;xsts',
-        getSocial: async () => ({ getProfile: async () => ({ gamerTag: 'Demo Gracz' }) }), save: () => 'msmc-refresh-demo' };
+      const msmc = globalThis.__mibRequire('msmc'), xbox = { getMinecraft: async () => { throw { ts: 'error.auth.minecraft.profile' }; }, save: () => 'x' };
       msmc.Auth.prototype.launch = async function () { return xbox; };
-      msmc.Auth.prototype.refresh = async function () { return xbox; };
-      const f = globalThis.fetch;
-      globalThis.fetch = (u, o) => (String(u) === 'https://api.minecraftservices.com/authentication/login_with_xbox'
-        ? Promise.resolve(new Response(JSON.stringify({ access_token: 'h.' + b64({ xuid: '2535' }) + '.s', username: '0123abcd-0123-abcd-0123-abcd0123abcd' }), { status: 200 })) : f(u, o));
       global.bought = 0; ipcMain.removeHandler('buy:minecraft'); ipcMain.handle('buy:minecraft', () => { global.bought++; return true; });
     });
     await w.click('#tb-trial');
     await w.waitForSelector('#gate.on #g-go');
     await w.click('#g-go');
-    await w.waitForSelector('.toast:has-text("zagrasz w oficjalne demo")');
-    await w.waitForFunction(() => document.documentElement.classList.contains('demo') && !document.documentElement.classList.contains('nolog'));
-    assert.equal(await w.textContent('#accn'), 'DemoGracz (demo)');
-    await w.waitForSelector('#tb-trial.demo:has-text("Demo Minecrafta")');
-    assert.equal(await w.textContent('#plname'), 'Demo Minecrafta');
-    assert.deepEqual((await w.evaluate(() => mib.call('accounts:list'))).map(a => [a.name, a.demo]), [['DemoGracz', true]]);
-    assert.equal((await w.evaluate(() => mib.call('profile:status'))).state, 'demo', 'bez profilu MiB');
-    assert.deepEqual(await w.evaluate(() => mib.call('prof:login', { email: 'a@b.pl', password: 'tajnehaslo1' })), { error: 'demo' }, 'logowanie e-mailem do profilu MiB zablokowane');
-    assert.deepEqual(await w.evaluate(() => mib.call('prof:signup', { email: 'a@b.pl', password: 'tajnehaslo1' })), { error: 'demo' });
-    assert.match(await w.evaluate(() => mib.call('launch', { version: '1.21.11', server: 'play.example.pl' })), /W demo Minecrafta nie da się grać na serwerach/);
-    assert.ok(!fake.st.calls.some(c => /mc-login|link_minecraft|mib_hello/.test(c.path)), 'demo nie zakłada profilu MiB ani nie zgłasza gracza');
-    for (const p of ['friends', 'ideas', 'prof']) {
-      await w.click(`.nav[data-p="${p}"]`);
-      await w.waitForSelector(`#p-${p}.on .democard`, { state: 'visible' });
-      assert.equal(await w.$$eval(`#p-${p} > :not(.democard)`, l => l.filter(e => e.offsetParent).length), 0, 'strona MiB schowana w demo: ' + p);
-    }
-    assert.ok(await w.isVisible('.nav[data-p="friends"] .lki'), 'kłódka w pasku bocznym');
-    await w.screenshot({ path: path.join(OUT, 'demo-prof.png') });
-    await w.click('#side .nav[data-tab="shop"]');
-    await w.waitForSelector('#cos-cta:has-text("dla graczy z kupionym Minecraftem")');
-    await w.click('#cos-cta .b');
+    await w.waitForFunction(() => /Logowanie nieudane: To konto Microsoft nie ma kupionego Minecrafta\./.test(document.getElementById('g-st').textContent));
+    assert.equal(await w.evaluate(() => document.documentElement.classList.contains('nolog')), true, 'bez gry nie ma logowania');
+    assert.ok(!fake.st.calls.some(c => /mc-login|link_minecraft|mib_hello/.test(c.path)), 'bez profilu MiB');
+    await w.click('#g-buy');
     await w.waitForFunction(() => true);
     assert.equal(await app.evaluate(() => global.bought), 1, '„Kup Minecraft” otwiera minecraft.net');
-    await w.screenshot({ path: path.join(OUT, 'demo-shop.png') });
+    await w.screenshot({ path: path.join(OUT, 'no-game.png') });
     assert.deepEqual(errors, []);
-    ok('demo Minecrafta: konto bez gry loguje się, bez profilu MiB i coinsów, strony MiB z „Kup Minecraft”, bez serwerów');
+    ok('konto bez kupionego Minecrafta: czytelny komunikat, bez profilu MiB, „Kup Minecraft”');
     await app.close();
 
     // po 8 dniach (zegar serwera): okno logowania bez „Później”; konto usunięte — gracz bez logowania
