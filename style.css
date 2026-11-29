@@ -918,6 +918,7 @@ label.srow{cursor:pointer}
 .g-safe svg{width:24px;height:24px;flex:none;color:#4ade80}
 .g-later{border:0;background:none;color:var(--m);font:inherit;font-size:13px;padding:6px 12px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .g-later:hover{color:var(--t)}
+.crash-sum{display:block;font:12px/1.45 Consolas,"Cascadia Mono",Menlo,monospace;color:var(--t2);background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r-sm);padding:8px 10px;word-break:break-word;white-space:pre-wrap}
 /* konto bez kupionej gry (od 1.1.0): „Nie masz Minecrafta? Kup Minecraft” */
 .g-nogame{font-size:12px;line-height:1.45;color:var(--m);max-width:44ch;margin:0;text-wrap:pretty}
 .g-buy{border:0;background:none;color:var(--am-hi);font:inherit;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
@@ -1143,6 +1144,12 @@ body:has(#ted.on) #toasts{bottom:96px}
 .preview #toasts{bottom:78px}
 /* Statystyki sklepu w panelu admina (od 0.47.3) */
 .ass-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
+/* panel admina od 1.1.0: powroty graczy i używane funkcje */
+.ar-weeks{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:12px;font-variant-numeric:tabular-nums}
+.af-list{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.af-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(80px,1fr) 84px;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--edge);font-size:13px}
+.af-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.af-row>b{white-space:nowrap;font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
+.af-bar{display:block;height:8px;border-radius:999px;background:var(--slab2);overflow:hidden}.af-bar>i{display:block;height:100%;border-radius:inherit;background:var(--am)}
 .ass-block{min-width:0}.ass-block h4{font-size:14px;font-weight:700;margin-bottom:6px}
 .ass-block .sr{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;border-bottom:1px solid var(--edge)}
 .ass-block .sr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ass-block .sr b{white-space:nowrap;font-size:12.5px}

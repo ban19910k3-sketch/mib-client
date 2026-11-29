@@ -882,12 +882,58 @@
     box.append(h('div', { class: 'sec' }, h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' }, h('h3', {}, 'Gracze dziennie'), days),
       h('p', { class: 'mut' }, 'Profile MiB z otwartym launcherem, z nich w grze, i nowe profile (czas polski). Liczy od wersji 0.20.0.'), chartBox));
     chart();
+    box.append(retentionStats(), featureStats());
     box.append(h('div', { class: 'sec' }, h('h3', {}, 'Gracze'), h('div', { class: 'stats' },
       tile('Profile MiB', r.profiles), tile('Nowe w ostatnich 7 dniach', r.new7), tile('Grali w ostatnich 7 dniach', r.active7), tile('Wolne miejsca Założyciela', r.foundersLeft))),
     h('div', { class: 'sec' }, h('h3', {}, 'Kosmetyki'), h('div', { class: 'stats' }, tile('Przedmioty w katalogu', r.cosmetics), tile('Przedmioty u graczy', r.owned))),
     h('div', { class: 'sec' }, h('h3', {}, 'Najpopularniejsze wersje'),
       ...(r.versions.length ? r.versions.map(v => row(v.version, window.MibProfile.formatPlaytime(v.min) + ', uruchomień: ' + v.runs)) : [h('p', { class: 'empty' }, 'Brak danych o grze.')])));
     box.append(shopStats());
+  }
+
+  // Powroty graczy (od 1.1.0): ilu z nowych profili MiB wróciło do launchera po 1, 7 i 30 dniach, grupy tygodniowe, aktywni
+  const pct = (a, b) => (b ? Math.round(a / b * 100) + '%' : '—');
+  function retentionStats() {
+    const body = h('div', {}, h('p', { class: 'mut' }, 'Wczytywanie…'));
+    const tile = (l, v, hint) => h('div', { class: 'stat', title: hint || null }, h('b', {}, v), h('span', {}, l));
+    (async () => {
+      const r = await call('admin_retention');
+      if (failed(r)) return body.replaceChildren(h('p', { class: 'err' }, err(r)));
+      const back = (k, l) => tile(l, pct(r[k].back, r[k].base), r[k].back + ' z ' + r[k].base + ' profili założonych co najmniej tyle dni temu');
+      const day = d => new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' });
+      const cell = (n, all, ready) => h('td', {}, ready ? pct(n, all) + (all ? ' (' + n + ')' : '') : '—');
+      body.replaceChildren(
+        h('div', { class: 'stats', id: 'ar-tiles' }, back('d1', 'Wróciło po 1 dniu'), back('d7', 'Wróciło po 7 dniach'), back('d30', 'Wróciło po 30 dniach'),
+          tile('Aktywni dziś', String(r.active.day)), tile('Aktywni w 7 dni', String(r.active.week)), tile('Aktywni w 30 dni', String(r.active.month), 'Stosunek dziś / 30 dni: ' + pct(r.active.day, r.active.month))),
+        r.weeks.length ? h('table', { class: 'ac-table ar-weeks', id: 'ar-weeks' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Tydzień założenia'), h('th', {}, 'Nowe profile'), h('th', {}, 'Wrócili po 1 dniu'), h('th', {}, 'Wrócili po 7 dniach'))),
+          h('tbody', {}, ...r.weeks.map(w => h('tr', {}, h('td', {}, 'od ' + day(w.week)), h('td', {}, String(w.new)), cell(w.back1, w.new, w.ready1), cell(w.back7, w.new, w.ready7)))))
+          : h('p', { class: 'empty' }, 'Brak nowych profili w ostatnich 90 dniach.'));
+    })();
+    return h('div', { class: 'sec', id: 'ar' }, h('h3', {}, 'Powroty graczy'),
+      h('p', { class: 'mut' }, 'Profile MiB założone w ostatnich 90 dniach. „Wrócił po 7 dniach” = otworzył launcher co najmniej tydzień po założeniu profilu. „—” = za wcześnie, żeby to ocenić.'), body);
+  }
+  // Używane funkcje (od 1.1.0): ilu graczy z profilem MiB czegoś użyło w okresie — na tle aktywnych (byli w launcherze)
+  const FEATURES = { game: 'Grali w Minecrafta', friends: 'Mają znajomych', messages: 'Pisali do znajomych', party: 'Dołączyli do party', invites: 'Zapraszali do gry',
+    daily: 'Odbierali nagrodę dzienną', shop: 'Kupowali w sklepie', codes: 'Wpisali kod', outfits: 'Zapisali zestaw', ideas: 'Wysłali pomysł', bugs: 'Zgłosili błąd',
+    cosmetics: 'Noszą kosmetyki', style: 'Mają własny motyw launchera', parts: 'Zmienili wygląd przycisków i pasków' };
+  function featureStats() {
+    const period = h('select', { id: 'af-days', 'aria-label': 'Okres' }, h('option', { value: '7' }, 'Ostatnie 7 dni'), h('option', { value: '30', selected: true }, 'Ostatnie 30 dni'), h('option', { value: '90' }, 'Ostatnie 90 dni'));
+    const body = h('div', {}, h('p', { class: 'mut' }, 'Wczytywanie…'));
+    async function load() {
+      const f = await call('admin_features', { p_days: +period.value });
+      if (failed(f)) return body.replaceChildren(h('p', { class: 'err' }, err(f)));
+      const rows = [...f.rows].sort((a, b) => b.users - a.users), max = Math.max(1, f.active, ...rows.map(x => x.users));
+      body.replaceChildren(h('p', { class: 'mut' }, 'Aktywni w tym okresie: ' + f.active + (f.active === 1 ? ' gracz' : ' graczy') + '.'),
+        h('div', { class: 'af-list', id: 'af-list' }, ...rows.map(x => h('div', { class: 'af-row', 'data-id': x.id },
+          h('span', {}, FEATURES[x.id] || x.id, x.count ? h('small', { class: 'mut' }, ' · ' + coins_(x.count) + ' wiadomości') : null),
+          h('i', { class: 'af-bar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(x.users / max * 100) + '%' })),
+          h('b', {}, x.users + (f.active ? ' · ' + pct(x.users, f.active) : ''))))));
+    }
+    period.onchange = load;
+    load();
+    return h('div', { class: 'sec', id: 'af' }, h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' }, h('h3', {}, 'Używane funkcje'), period),
+      h('p', { class: 'mut' }, 'Ilu graczy z profilem MiB użyło danej funkcji w wybranym okresie. Procent liczony od aktywnych (otwierali launcher).'), body);
   }
 
   // Sklep (od 0.47.3): wydane coinsy, ile zakupów i kupujących, co się sprzedaje, pakiety, kolekcje świąt i wykres dzienny

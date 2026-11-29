@@ -7,3 +7,4 @@
 ## Zmienione
 - Kod motywu przenosi teraz też wygląd przycisków, pasków i kart, a ustawienia zapisują się na profilu MiB.
 - Logowanie kontem Microsoft bez kupionego Minecrafta pokazuje teraz czytelny komunikat, a w oknie logowania jest link do zakupu gry.
+- Okno awarii gry pokazuje zrozumiały kod (np. −1 zamiast 4294967295) z wyjaśnieniem i przyczynę błędu, a zgłoszenie do twórcy zawiera najważniejszą część raportu awarii.

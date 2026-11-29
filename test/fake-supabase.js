@@ -217,6 +217,14 @@ function createFake() {
             admin_fix_launcher_error: () => { const e = st.launcherErrors.find(x => x.id === body.p_id); if (e) { e.fixed_at = body.p_fixed ? new Date().toISOString() : null; e.fixed_ver = body.p_fixed ? e.versions[e.versions.length - 1] || null : null; } return null; },
             admin_delete_launcher_error: () => { st.launcherErrors = st.launcherErrors.filter(x => x.id !== body.p_id); return null; },
             // statystyki sklepu (0.47.3): jak admin_shop_stats w schema.sql
+            // powroty i używane funkcje (1.1.0): proste liczby jak admin_retention / admin_features w schema.sql
+            admin_retention: () => ({ d1: { base: 10, back: 6 }, d7: { base: 8, back: 3 }, d30: { base: 4, back: 1 }, active: { day: 3, week: 7, month: 12 },
+              weeks: [{ week: '2026-11-23', new: 4, back1: 1, back7: 0, ready1: true, ready7: false }, { week: '2026-11-16', new: 6, back1: 5, back7: 3, ready1: true, ready7: true }] }),
+            admin_features: () => ({ days: Math.min(Math.max(body.p_days || 30, 7), 90), active: 12, rows: [
+              { id: 'game', users: 9 }, { id: 'friends', users: st.friends.length ? 2 : 0 }, { id: 'messages', users: 2, count: st.messages.length }, { id: 'party', users: 1 },
+              { id: 'invites', users: 0 }, { id: 'daily', users: 5 }, { id: 'shop', users: new Set(st.coinLog.filter(l => ['buy', 'gift', 'offer'].includes(l.kind)).map(l => l.user)).size },
+              { id: 'codes', users: st.redemptions.length }, { id: 'outfits', users: 1 }, { id: 'ideas', users: 1 }, { id: 'bugs', users: 0 }, { id: 'cosmetics', users: 4 },
+              { id: 'style', users: 3 }, { id: 'parts', users: 1 }] }),
             admin_shop_stats: () => {
               const from = body.p_days == null ? 0 : Date.now() - body.p_days * 864e5, L = st.coinLog.filter(l => Date.parse(l.at) >= from);
               const sold = L.filter(l => ['buy', 'gift', 'offer'].includes(l.kind)), sum = (a, f) => a.reduce((n, x) => n + f(x), 0);

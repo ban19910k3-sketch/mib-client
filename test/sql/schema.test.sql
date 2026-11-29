@@ -1767,3 +1767,37 @@ do $$ begin
   assert to_regclass('private.trials') is null, 'bez tabeli okresu próbnego';
   assert not exists (select 1 from pg_proc where proname = 'trial_start'), 'bez funkcji trial_start';
 end $$;
+
+-- ===== Powroty graczy i używane funkcje (1.1.0): admin_retention, admin_features =====
+reset role;
+update public.profiles set created_at = now() - interval '40 days' where id = '88888888-8888-8888-8888-888888888888';
+update public.profiles set created_at = now() - interval '10 days' where id = '99999999-9999-9999-9999-999999999999';
+delete from private.activity where user_id in ('88888888-8888-8888-8888-888888888888', '99999999-9999-9999-9999-999999999999');
+insert into private.activity (day, user_id, played) values
+  (private.today() - 39, '88888888-8888-8888-8888-888888888888', true),
+  (private.today() - 32, '88888888-8888-8888-8888-888888888888', false),
+  (private.today() - 9, '88888888-8888-8888-8888-888888888888', true);
+update public.profiles set settings = '{"style":{"p":"ocean"},"parts":{"bs":"outline"}}'::jsonb where id = '88888888-8888-8888-8888-888888888888';
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000ad';
+do $$
+declare r json := public.admin_retention(); f json := public.admin_features(30);
+begin
+  -- dwa profile starsze niż dzień: sprzed 40 dni wracał (dzień, 8 i 31 dni później), sprzed 10 dni nie wrócił
+  assert (r -> 'd1')::text = '{"base" : 2, "back" : 1}' and (r -> 'd7')::text = '{"base" : 2, "back" : 1}', 'powroty po 1 i 7 dniach: ' || r::text;
+  assert (r -> 'd30')::text = '{"base" : 1, "back" : 1}', 'po 30 dniach liczy tylko profil sprzed 40 dni';
+  assert (select (w ->> 'back7')::int from json_array_elements(r -> 'weeks') w where (w ->> 'week')::date <= current_date - 39 and (w ->> 'week')::date > current_date - 48) = 1, 'grupa tygodnia sprzed 40 dni';
+  assert json_array_length(r -> 'weeks') between 1 and 8, 'grupy tygodniowe';
+  assert (select bool_and((w ->> 'new')::int >= (w ->> 'back1')::int and (w ->> 'back1')::int >= (w ->> 'back7')::int) from json_array_elements(r -> 'weeks') w), 'wrócili ≤ nowi';
+  assert (r -> 'active' ->> 'month')::int >= 1 and (r -> 'active' ->> 'week')::int <= (r -> 'active' ->> 'month')::int, 'aktywni';
+  assert (f ->> 'days')::int = 30 and json_array_length(f -> 'rows') = 14, 'funkcje: ' || f::text;
+  assert (select (x ->> 'users')::int from json_array_elements(f -> 'rows') x where x ->> 'id' = 'style') >= 1, 'własny motyw u aktywnego gracza';
+  assert (select (x ->> 'users')::int from json_array_elements(f -> 'rows') x where x ->> 'id' = 'parts') >= 1, 'wygląd elementów';
+  assert (select (x ->> 'users')::int from json_array_elements(f -> 'rows') x where x ->> 'id' = 'codes') >= 1, 'kody odebrane';
+  assert (public.admin_features(1000) ->> 'days')::int = 90 and (public.admin_features(null) ->> 'days')::int = 30, 'okres 7–90 dni';
+end $$;
+set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
+select pg_temp.expect_error($q$select public.admin_retention()$q$, 'not_admin');
+select pg_temp.expect_error($q$select public.admin_features(30)$q$, 'not_admin');
+reset role;

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net'), path = require('node:path'), os = require('node:os'), fs = require('node:fs');
-const { diagnoseCrash, crashMods, cleanErr, errReport } = require('../lib/crash');
+const { diagnoseCrash, crashMods, cleanErr, errReport, exitCode, exitInfo, crashSummary, crashExcerpt } = require('../lib/crash');
 const { buildActivity, createPresence, encode } = require('../lib/discord');
 const { pngInfo, validCapeSize, capeFrames, CAPE_FRAME_MS } = require('../lib/profile');
 
@@ -206,4 +206,41 @@ test('cleanErr i errReport: błąd launchera bez danych osobowych, ten sam błą
   assert.equal(errReport('zly', 'x'), null);
   assert.equal(errReport('ui', '   '), null);
   assert.equal(errReport('ui', 'x'.repeat(900)).message.length, 500);
+});
+
+test('kod wyjścia gry: −1 zamiast 4294967295 i co znaczy', () => {
+  assert.equal(exitCode(4294967295), -1);
+  assert.equal(exitCode(4294967294), -2);
+  assert.equal(exitCode(3221225477), -1073741819);
+  assert.equal(exitCode(1), 1);
+  assert.equal(exitCode(-1), -1);
+  assert.equal(exitCode(null), null);
+  assert.equal(exitInfo(4294967295), 'crash');
+  assert.equal(exitInfo(-2), 'crash_nosave');
+  assert.equal(exitInfo(1), 'error');
+  assert.equal(exitInfo(3221225477), 'native', '0xC0000005 — awaria poza Javą');
+  assert.equal(exitInfo(-1073740791), 'native', '0xC0000409');
+  assert.equal(exitInfo(137), 'killed');
+  assert.equal(exitInfo(255), null);
+});
+
+test('crashSummary: wyjątek z raportu awarii, winny mod, bez danych osobowych', () => {
+  const report = ['---- Minecraft Crash Report ----', '// Daisy, daisy...', '', 'Time: 2026-11-30 12:00:00', 'Description: Rendering screen', '',
+    'java.lang.NullPointerException: Cannot invoke "net.minecraft.class_310.method_1551()" because "this.client" is null',
+    '\tat net.minecraft.class_437.method_25394(class_437.java:120)', '', 'A detailed walkthrough of the error...', '',
+    'Suspected Mods: Zoomify (zoomify)', 'C:\\Users\\Jan Kowalski\\AppData\\Roaming\\.minecraft'].join('\n');
+  assert.equal(crashSummary(report, ''), 'NullPointerException: Cannot invoke "net.minecraft.class_310.method_1551()" because "this.client" is null — mod: Zoomify');
+  // bez raportu: ostatni wyjątek z logu, ścieżka z nazwą użytkownika wycięta
+  const log = '[12:00:01] [Render thread/ERROR]: oops\njava.lang.IllegalStateException: first\nCaused by: java.io.FileNotFoundException: C:\\Users\\Jan Kowalski\\x.json';
+  assert.equal(crashSummary('', log), 'FileNotFoundException: ~\\x.json');
+  assert.equal(crashSummary('Description: Unexpected error\n', ''), 'Unexpected error');
+  assert.equal(crashSummary('', 'zwykły log'), null);
+  assert.ok(crashSummary('java.lang.RuntimeException: ' + 'x'.repeat(400), '').length <= 180);
+});
+
+test('crashExcerpt: początek i koniec raportu, środek pominięty', () => {
+  assert.equal(crashExcerpt('krótki'), 'krótki');
+  const long = 'A'.repeat(5000) + 'B'.repeat(10000) + 'C'.repeat(3000);
+  const ex = crashExcerpt(long);
+  assert.ok(ex.startsWith('A'.repeat(4500)) && ex.endsWith('C'.repeat(2500)) && /pominięto 11000 znaków/.test(ex));
 });

@@ -10,7 +10,7 @@ const ADMIN_FNS = new Set(['admin_stats', 'admin_find_players', 'admin_player_co
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
   'admin_idea_details', 'admin_list_reports', 'admin_count_new_reports', 'admin_warn', 'admin_ban', 'admin_unban', 'admin_dismiss_report', 'admin_activity',
-  'admin_give_coins', 'admin_set_config', 'admin_set_price', 'admin_list_offers', 'admin_save_offer', 'admin_delete_offer', 'admin_coin_log', 'admin_shop_stats', 'admin_launcher_errors', 'admin_count_launcher_errors', 'admin_fix_launcher_error', 'admin_delete_launcher_error',
+  'admin_give_coins', 'admin_set_config', 'admin_set_price', 'admin_list_offers', 'admin_save_offer', 'admin_delete_offer', 'admin_coin_log', 'admin_shop_stats', 'admin_retention', 'admin_features', 'admin_launcher_errors', 'admin_count_launcher_errors', 'admin_fix_launcher_error', 'admin_delete_launcher_error',
   'admin_list_themes', 'admin_save_theme', 'admin_advent', 'admin_set_advent_day']);
 const CRASH_MAX = 20000;
 
@@ -396,7 +396,8 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       const b = String(body || '').trim();
       if (b.length < 10) return { error: 'idea_short' };
       let d = String(details || '');
-      if (d.length > CRASH_MAX) d = d.slice(0, 4000) + '\n[…]\n' + d.slice(-(CRASH_MAX - 4010));
+      // od 1.1.0 na początku raportu jest awaria (przyczyna i fragment raportu Minecrafta), na końcu log — zostają oba
+      if (d.length > CRASH_MAX) d = d.slice(0, 10000) + '\n[…]\n' + d.slice(-(CRASH_MAX - 10010));
       return { ok: true, id: await authed(t => supa.rpc('submit_crash', { p_body: b.slice(0, 1000), p_details: d }, t)) };
     },
     // Prezenty od MiB: do odebrania (kosmetyk trafia na profil dopiero po „Odbierz”)

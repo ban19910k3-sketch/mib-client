@@ -1104,6 +1104,19 @@ function png(w, h, px) {
     await w.waitForFunction(() => !document.querySelector('#as-chart .ac-tip').hidden && /W launcherze: \d+.*W grze: \d+.*Nowe profile: \d+/s.test(document.querySelector('#as-chart .ac-tip').textContent));
     await w.locator('#as-chart').scrollIntoViewIfNeeded();
     await shot('admin-stats.png');
+    // powroty graczy i używane funkcje (1.1.0)
+    await w.waitForSelector('#ar-tiles');
+    assert.match(await w.textContent('#ar-tiles'), /60%.*Wróciło po 1 dniu.*38%.*Wróciło po 7 dniach.*25%.*Wróciło po 30 dniach.*3.*Aktywni dziś/s);
+    assert.match(await w.textContent('#ar-weeks'), /od 23\.11.*4.*25% \(1\).*—.*od 16\.11.*6.*83% \(5\).*50% \(3\)/s, 'grupy tygodniowe, „—” gdy za wcześnie');
+    await w.waitForSelector('#af-list .af-row');
+    assert.equal(await w.$$eval('#af-list .af-row', l => l.length), 14);
+    assert.match(await w.textContent('#af-list .af-row:first-child'), /Grali w Minecrafta.*9 · 75%/s, 'najczęściej używane na górze');
+    await w.selectOption('#af-days', '7');
+    await until(() => fake.st.calls.some(c => c.path === '/rest/v1/rpc/admin_features' && c.body.p_days === 7));
+    await w.locator('#ar').scrollIntoViewIfNeeded();
+    await shot('admin-retention.png');
+    await w.locator('#af').scrollIntoViewIfNeeded();
+    await shot('admin-features.png');
     // Sklep (0.47.3): wydane coinsy, najczęściej kupowane, pakiety i wykres dzienny (zakupy z testu (an))
     await w.waitForSelector('#ass-tiles');
     const spent = fake.st.coinLog.filter(l => ['buy', 'gift', 'offer'].includes(l.kind)).reduce((n, l) => n - l.delta, 0);

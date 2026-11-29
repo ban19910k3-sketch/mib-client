@@ -2311,6 +2311,79 @@ begin
       from generate_series(private.today() - (v_chart - 1), private.today(), interval '1 day') d) x));
 end $$;
 
+-- ===== Powroty graczy i używane funkcje (od 1.1.0, panel admina → Statystyki) =====
+-- Powroty: z profili założonych w ostatnich 90 dniach — ilu było w launcherze (private.activity, trzymana 120 dni) dzień,
+-- 7 i 30 dni po założeniu albo później (liczone tylko profile, które są już na tyle stare); grupy tygodniowe (od poniedziałku,
+-- czas polski) z powrotami po 1 i 7 dniach; aktywni dziś, w 7 i w 30 dniach.
+create or replace function public.admin_retention()
+returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare t date := private.today(); v json;
+begin
+  perform private.need_admin();
+  with p as (
+    select pr.id, (pr.created_at at time zone 'Europe/Warsaw')::date as d0 from public.profiles pr
+    where (pr.created_at at time zone 'Europe/Warsaw')::date >= t - 90
+  ), r as (
+    select p.d0,
+      exists (select 1 from private.activity a where a.user_id = p.id and a.day >= p.d0 + 1) as r1,
+      exists (select 1 from private.activity a where a.user_id = p.id and a.day >= p.d0 + 7) as r7,
+      exists (select 1 from private.activity a where a.user_id = p.id and a.day >= p.d0 + 30) as r30
+    from p
+  ), w as (
+    select (r.d0 - (extract(isodow from r.d0)::integer - 1)) as week, count(*)::integer as new,
+      (count(*) filter (where r.r1))::integer as back1, (count(*) filter (where r.r7))::integer as back7
+    from r group by 1
+  )
+  select json_build_object(
+    'd1', json_build_object('base', (select count(*) from r where r.d0 <= t - 1), 'back', (select count(*) from r where r.d0 <= t - 1 and r.r1)),
+    'd7', json_build_object('base', (select count(*) from r where r.d0 <= t - 7), 'back', (select count(*) from r where r.d0 <= t - 7 and r.r7)),
+    'd30', json_build_object('base', (select count(*) from r where r.d0 <= t - 30), 'back', (select count(*) from r where r.d0 <= t - 30 and r.r30)),
+    'active', json_build_object(
+      'day', (select count(*) from private.activity a where a.day = t),
+      'week', (select count(distinct a.user_id) from private.activity a where a.day > t - 7),
+      'month', (select count(distinct a.user_id) from private.activity a where a.day > t - 30)),
+    'weeks', coalesce((select json_agg(json_build_object('week', w.week, 'new', w.new, 'back1', w.back1, 'back7', w.back7,
+      'ready1', w.week + 7 <= t, 'ready7', w.week + 13 <= t) order by w.week desc) from (select * from w order by week desc limit 8) w), '[]'::json))
+  into v;
+  return v;
+end $$;
+
+-- Używane funkcje w okresie (7–90 dni): ilu graczy z profilem MiB czegoś użyło; „active” = byli w launcherze w tym okresie,
+-- ustawienia wyglądu i założone kosmetyki liczone wśród aktywnych
+create or replace function public.admin_features(p_days integer)
+returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_days integer := least(greatest(coalesce(p_days, 30), 7), 90);
+  v_day date := private.today() - (v_days - 1);
+  v_from timestamptz := now() - make_interval(days => v_days);
+begin
+  perform private.need_admin();
+  return json_build_object('days', v_days,
+    'active', (select count(distinct a.user_id) from private.activity a where a.day >= v_day),
+    'rows', json_build_array(
+      json_build_object('id', 'game', 'users', (select count(distinct a.user_id) from private.activity a where a.day >= v_day and a.played)),
+      json_build_object('id', 'friends', 'users', (select count(distinct x.u) from (select f.from_id as u from private.friends f where f.accepted union all select f.to_id from private.friends f where f.accepted) x
+        where exists (select 1 from private.activity a where a.user_id = x.u and a.day >= v_day))),
+      json_build_object('id', 'messages', 'users', (select count(distinct m.from_id) from private.friend_messages m where m.created_at >= v_from),
+        'count', (select count(*) from private.friend_messages m where m.created_at >= v_from)),
+      json_build_object('id', 'party', 'users', (select count(*) from private.party_members pm where pm.joined_at >= v_from)),
+      json_build_object('id', 'invites', 'users', (select count(distinct g.from_id) from private.game_invites g where g.created_at >= v_from)),
+      json_build_object('id', 'daily', 'users', (select count(distinct c.user_id) from private.coin_log c where c.kind = 'daily' and c.created_at >= v_from)),
+      json_build_object('id', 'shop', 'users', (select count(distinct c.user_id) from private.coin_log c where c.kind in ('buy', 'gift', 'offer') and c.created_at >= v_from)),
+      json_build_object('id', 'codes', 'users', (select count(distinct r.user_id) from private.redemptions r where r.redeemed_at >= v_from)),
+      json_build_object('id', 'outfits', 'users', (select count(distinct o.user_id) from private.outfits o where o.created_at >= v_from)),
+      json_build_object('id', 'ideas', 'users', (select count(distinct i.user_id) from public.ideas i where i.created_at >= v_from and i.category <> 'bug')),
+      json_build_object('id', 'bugs', 'users', (select count(distinct i.user_id) from public.ideas i where i.created_at >= v_from and i.category = 'bug')),
+      json_build_object('id', 'cosmetics', 'users', (select count(*) from public.profiles pr where pr.equipped <> '{}'::jsonb
+        and exists (select 1 from private.activity a where a.user_id = pr.id and a.day >= v_day))),
+      json_build_object('id', 'style', 'users', (select count(*) from public.profiles pr where coalesce(pr.settings->'style'->>'p', 'mib') <> 'mib'
+        and exists (select 1 from private.activity a where a.user_id = pr.id and a.day >= v_day))),
+      json_build_object('id', 'parts', 'users', (select count(*) from public.profiles pr where coalesce(pr.settings->'parts', '{}'::jsonb) <> '{}'::jsonb
+        and exists (select 1 from private.activity a where a.user_id = pr.id and a.day >= v_day)))));
+end $$;
+
 -- ===== Zestawy kosmetyków (od 0.47.3): założone przedmioty zapisane pod nazwą, zakładane jednym kliknięciem =====
 -- W launcherze (Kosmetyki → Zestawy) i w grze (menu Kosmetyki, most cosmetics.json → cosmetic-request.json z polem outfit).
 -- Najwyżej 10 zestawów na gracza, nazwa 1–24 znaki; ta sama nazwa zapisuje od nowa. Zakładanie bierze tylko przedmioty,

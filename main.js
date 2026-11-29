@@ -16,7 +16,7 @@ const { Auth } = require('msmc');
 if (process.env.MIB_TEST_HOOKS === '1') globalThis.__mibRequire = require;
 const { createSupa } = require('./lib/supa');
 const profileMain = require('./profile-main');
-const { diagnoseCrash, crashMods, errReport } = require('./lib/crash');
+const { diagnoseCrash, crashMods, errReport, exitCode, exitInfo, EXIT_INFO, crashSummary, crashExcerpt } = require('./lib/crash');
 const { buildActivity, createPresence } = require('./lib/discord');
 const { versionLabel, pngInfo, validCapeSize, friendsStarted, newInvites, newMessages, freshKeys, friendNotice, cleanText, THEME_IDS, mcProfileAction, partyPlay, partyEntry, partyChatRows } = require('./lib/profile');
 const mibmod = require('./lib/mibmod');
@@ -622,7 +622,7 @@ async function doLaunch(version, server, once = {}) {
         if (m.t === 'log') send('log', m.d); else if (m.t === 'progress') send('progress', m.d);
         else if (m.t === 'spawned') { spawned = true; gamePid = m.pid; prof.gameStarted(version); gameInfo = { version, since: Date.now(), root, logFrom: logCount }; setPresence(gameInfo); startHud(m.pid, mibDir, gameAcc); try { if (s.priority !== false) require('os').setPriority(m.pid, require('os').constants.priority.PRIORITY_HIGH); } catch {}
           send('started'); notify('MiB Client', 'Pobieranie zakończone — gra się uruchamia.'); win.minimize(); fin('ok'); }
-        else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', m.c); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
+        else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', exitCode(m.c)); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
           if (pendingRelaunch) { const v = pendingRelaunch; pendingRelaunch = null; send('relaunch'); setTimeout(() => doLaunch(v).then(r => { if (r !== 'ok') { send('log', r); notify('MiB Client', String(r).slice(0, 120)); send('closed', 1); } }), 600); } }
         else if (m.t === 'error') { launching = false; endPresence(); safeEnd(); notify('MiB Client — błąd', String(m.d).slice(0, 120)); fin('Błąd: ' + m.d); }
       });
@@ -919,25 +919,33 @@ ipcMain.handle('repair', (_, gv) => {
 // ---- Raport błędu (bez tokenów i haseł) ----
 function buildReport(ver) {
   const s = { ...defaults(), ...rd('settings.json', {}) }, os = require('os'); let mods = []; try { mods = fs.readdirSync(modsDir(ver)); } catch {}
-  const t = ['MiB Client ' + app.getVersion(), 'System: ' + process.platform + ' ' + os.release() + ' ' + process.arch, 'Wersja gry: ' + ver, 'Loader: ' + (instGet(ver).loader || 'brak'), 'RAM: ' + s.ram + ' MB', 'Java: ' + (s.java || 'automatyczna'), 'JVM: ' + s.jvm, 'Mody (' + mods.length + '): ' + mods.join(', '), ...(lastCrash ? ['', '--- ostatnia awaria (kod ' + lastCrash.code + ') ---', lastCrash.report || '(brak raportu Minecrafta)'] : []), '', '--- logi ---', ...logBuf].join('\n');
+  const crash = lastCrash ? ['', '--- ostatnia awaria (kod ' + lastCrash.code + (EXIT_INFO[lastCrash.info] ? ' — ' + EXIT_INFO[lastCrash.info] : '') + ') ---',
+    ...(lastCrash.summary ? ['Przyczyna: ' + lastCrash.summary] : []), ...(lastCrash.mods && lastCrash.mods.length ? ['Winne mody: ' + lastCrash.mods.map(m => m.name).join(', ')] : []),
+    '', lastCrash.report || '(brak raportu Minecrafta)'] : [];
+  const t = ['MiB Client ' + app.getVersion(), 'System: ' + process.platform + ' ' + os.release() + ' ' + process.arch, 'Wersja gry: ' + ver, 'Loader: ' + (instGet(ver).loader || 'brak'), 'RAM: ' + s.ram + ' MB', 'Java: ' + (s.java || 'automatyczna'), 'JVM: ' + s.jvm,
+    ...crash, '', 'Mody (' + mods.length + '): ' + mods.join(', '), '', '--- logi ---', ...logBuf].join('\n');
   return san(t.split(os.homedir()).join('~'));
 }
 ipcMain.handle('report:build', (_, ver) => buildReport(ver));
 // „Wyślij do twórcy”: ten sam raport (bez haseł i tokenów) jako zgłoszenie błędu w Pomysłach; note = opis gracza
 ipcMain.handle('report:send', async (_, { ver, note } = {}) => {
   const why = { memory: 'brak pamięci RAM', java: 'zła wersja Javy', jvm: 'złe argumenty JVM', mods: 'mody się nie zgadzają', gpu: 'sterownik grafiki' }[lastCrash && lastCrash.cause];
-  const body = [lastCrash ? 'Awaria gry (Minecraft ' + ver + ', kod ' + lastCrash.code + (why ? ', ' + why : '') + ')' : 'Problem z grą (Minecraft ' + ver + ')',
-    String(note || '').trim().slice(0, 800)].filter(Boolean).join(': ');
+  // od 1.1.0 kod ze znakiem (−1 zamiast 4294967295) i krótka przyczyna od razu w tytule zgłoszenia (lista Pomysłów w panelu admina)
+  const title = lastCrash ? 'Awaria gry (Minecraft ' + ver + ', kod ' + lastCrash.code + (why ? ', ' + why : '') + ')' + (lastCrash.summary ? ': ' + lastCrash.summary : '') : 'Problem z grą (Minecraft ' + ver + ')';
+  const n = String(note || '').trim().slice(0, 700);
+  const body = n ? title + (lastCrash && lastCrash.summary ? ' — opis gracza: ' : ': ') + n : title;
   return prof.submitCrash({ body, details: buildReport(ver) });
 });
 ipcMain.handle('report:save', async (_, txt) => { const r = await dialog.showSaveDialog(win, { defaultPath: 'mib-raport.txt' }); if (r.canceled) return false; fs.writeFileSync(r.filePath, String(txt)); return true; });
 // ===== Awaria gry: przyczyna z logu i najnowszego raportu awarii =====
 let lastCrash = null;
-// Koniec pliku (najwyżej max bajtów) — raport awarii bywa duży
-function readTail(file, max) {
+// Raport awarii bywa duży: cały do 128 KB, większy — początek (opis i wyjątek) i koniec (system, mody), po 64 KB
+function readHeadTail(file, max = 64 * 1024) {
   const fd = fs.openSync(file, 'r');
-  try { const size = fs.fstatSync(fd).size, n = Math.min(size, max), b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, size - n); return b.toString('utf8'); }
-  finally { fs.closeSync(fd); }
+  try {
+    const size = fs.fstatSync(fd).size, part = (pos, n) => { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, pos); return b.toString('utf8'); };
+    return size <= 2 * max ? part(0, size) : part(0, max) + '\n…\n' + part(size - max, max);
+  } finally { fs.closeSync(fd); }
 }
 // Awarie z rzędu w pierwszych 2 minutach gry (od 0.47.3, mib-state.json crashStreak): po drugiej okno awarii proponuje
 // bezpieczny start; udana gra albo awaria później w grze zeruje licznik. Zwraca liczbę awarii z rzędu tej wersji.
@@ -947,22 +955,23 @@ function crashStreak(version, early) {
   wr('mib-state.json', { ...st, crashStreak: all });
   return all[version];
 }
-function reportCrash(code, game, opt = {}) {
+function reportCrash(raw, game, opt = {}) {
+  const code = exitCode(raw);
   let report = '';
   try {
     const d = path.join(game.root, 'crash-reports');
     const newest = fs.readdirSync(d).map(n => ({ f: path.join(d, n), t: fs.statSync(path.join(d, n)).mtimeMs })).filter(x => x.t >= game.since).sort((a, b) => b.t - a.t)[0];
-    if (newest) report = readTail(newest.f, 64 * 1024);
+    if (newest) report = readHeadTail(newest.f);
   } catch {}
   // tylko linie logu z tej sesji gry (nie z poprzednich uruchomień)
   const log = logBuf.slice(-Math.min(200, Math.max(0, logCount - game.logFrom))).join('\n');
   // winne mody (od 0.47.0): te dodane przez gracza można wyłączyć jednym kliknięciem w oknie awarii (bez moda MiB i jego bibliotek)
   const inDir = mibmod.modFiles(modsDir(game.version)).filter(m => m.on), mods = crashMods(report + '\n' + log)
     .map(m => ({ ...m, off: !!m.id && !mibmod.MANAGED_IDS.includes(m.id) && inDir.some(f => f.id === m.id) }));
-  lastCrash = { code, report: report.slice(-6000), cause: diagnoseCrash(report + '\n' + log), mods };
+  lastCrash = { code, info: exitInfo(code), summary: crashSummary(report, log), report: crashExcerpt(report), cause: diagnoseCrash(report + '\n' + log), mods };
   const streak = crashStreak(game.version, Date.now() - game.since < 120e3);
   const safe = !opt.safeRun && streak >= 2 && mibmod.playerMods(modsDir(game.version), instGet(game.version).mibDeps || []).length > 0;
-  send('crashed', { code, cause: lastCrash.cause, report: !!report, mods, gv: game.version, safe, safeRun: !!opt.safeRun });
+  send('crashed', { code, info: lastCrash.info, infoText: EXIT_INFO[lastCrash.info] || null, summary: lastCrash.summary, cause: lastCrash.cause, report: !!report, mods, gv: game.version, safe, safeRun: !!opt.safeRun });
   notify('MiB Client', 'Gra zamknęła się z błędem.');
   if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 }

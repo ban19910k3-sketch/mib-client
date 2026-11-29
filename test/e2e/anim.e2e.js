@@ -85,8 +85,16 @@ const ok = m => console.log('PASS', m);
     await w.waitForSelector('#crash.on');
     assert.match(await w.textContent('#crash-c'), /nawet bez Twoich modów/);
     assert.equal(await w.isVisible('#crash-safe'), false);
+    assert.equal(await w.isVisible('#crash-sum'), false, 'bez przyczyny z raportu');
     await w.click('#crash-x');
-    ok('8 okno awarii gry z przyczyną i bezpiecznym startem');
+    // kod −1 zamiast 4294967295 (main.js exitCode) z opisem i przyczyna z raportu awarii (1.1.0)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('crashed', { code: -1, info: 'crash', infoText: 'Minecraft się wysypał i zapisał raport awarii', summary: 'NullPointerException: x — mod: Zoomify', cause: 'unknown', report: true }));
+    await w.waitForSelector('#crash.on #crash-sum:not([hidden])');
+    assert.match(await w.textContent('#crash-c'), /Kod wyjścia gry: -1 \(Minecraft się wysypał i zapisał raport awarii\)\./);
+    assert.equal(await w.textContent('#crash-sum'), 'Błąd: NullPointerException: x — mod: Zoomify');
+    await w.screenshot({ path: path.join(OUT, 'crash-summary.png') });
+    await w.click('#crash-x');
+    ok('8 okno awarii gry z przyczyną, kodem −1 i bezpiecznym startem');
 
     await w.evaluate(() => window.mibUnlock({ name: 'Peleryna Start', type: 'cape' }));
     await w.waitForTimeout(250);
