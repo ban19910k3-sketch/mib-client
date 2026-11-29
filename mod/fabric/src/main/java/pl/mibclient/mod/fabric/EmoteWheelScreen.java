@@ -38,10 +38,12 @@ public final class EmoteWheelScreen extends Screen {
 		draw(g, mouseX, mouseY);
 	}
 	//#else
+	//#if MC >= 1.20.2
 	@Override
 	public void renderBackground(MibGraphics g, int mouseX, int mouseY, float delta) {
 		// bez rozmycia: postać i świat widać przez koło
 	}
+	//#endif
 
 	@Override
 	public void render(MibGraphics g, int mouseX, int mouseY, float delta) {

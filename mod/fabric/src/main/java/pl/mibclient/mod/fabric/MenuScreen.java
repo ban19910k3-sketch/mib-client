@@ -159,11 +159,19 @@ public final class MenuScreen extends Screen {
 	}
 	//#endif
 
+	//#if MC >= 1.20.2
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
 		float f = factor();
 		return view.mouseScrolled(mouseX / f, mouseY / f, vertical) || super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
 	}
+	//#else
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double vertical) {
+		float f = factor();
+		return view.mouseScrolled(mouseX / f, mouseY / f, vertical) || super.mouseScrolled(mouseX, mouseY, vertical);
+	}
+	//#endif
 
 	@Override
 	public boolean isPauseScreen() {

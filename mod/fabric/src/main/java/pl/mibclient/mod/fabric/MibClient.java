@@ -219,17 +219,37 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof DisconnectedScreen) addReconnect(client, screen, width);
 		});
+		//#if MC >= 1.20.5
 		ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+		//#else
+		ItemTooltipCallback.EVENT.register((stack, type, lines) -> {
+		//#endif
 			// Tooltips: głód i nasycenie jedzenia
+			//#if MC >= 1.20.5
 			net.minecraft.world.food.FoodProperties food = modules.isOn("tooltips") && boolOpt("tooltips", "food")
 					? stack.get(net.minecraft.core.component.DataComponents.FOOD) : null;
+			//#else
+			net.minecraft.world.food.FoodProperties food = modules.isOn("tooltips") && boolOpt("tooltips", "food")
+					? stack.getItem().getFoodProperties() : null;
+			//#endif
 			if (food != null) {
 				hooks.add("food_info");
-				lines.add(Component.literal(Lang.t("food.info", food.nutrition(), String.format(java.util.Locale.ROOT, "%.1f", food.saturation())))
+				//#if MC >= 1.20.5
+				int nutrition = food.nutrition();
+				float saturation = food.saturation();
+				//#else
+				int nutrition = food.getNutrition();
+				float saturation = food.getNutrition() * food.getSaturationModifier() * 2f;
+				//#endif
+				lines.add(Component.literal(Lang.t("food.info", nutrition, String.format(java.util.Locale.ROOT, "%.1f", saturation)))
 						.withStyle(ChatFormatting.GOLD));
 			}
 		});
+		//#if MC >= 1.20.5
 		ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
+		//#else
+		ItemTooltipCallback.EVENT.register((stack, type, lines) -> {
+		//#endif
 			if (!modules.isOn("item_info") || !stack.isDamageableItem() || type.isAdvanced()) return;
 			hooks.add("item_info");
 			int max = stack.getMaxDamage();
@@ -596,7 +616,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 
 	private static void reconnect(Minecraft c, ServerData server) {
 		if (server == null) return;
+		//#if MC >= 1.20.5
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false, null);
+		//#else
+		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false);
+		//#endif
 	}
 
 	/** Custom chat: godzina przed wiadomością. */
@@ -1119,7 +1143,13 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	 * i edytor HUD, wczytuje klasy z wstawkami (błąd wstawki = awaria), wypisuje [MIB-SMOKE] ok i zamyka grę.
 	 */
 	private final class SmokeTest {
-		private int ticks, step;
+		private int ticks, step, wait;
+		// od 1.1.0 (-Dmib.smokeworld, wersje bez testu klienta Fabric): potem płaski świat, gra, menu i edytor HUD w świecie
+		//#if MC < 1.21.4
+		private final boolean world = System.getProperty("mib.smokeworld") != null;
+		//#else
+		private final boolean world = false;
+		//#endif
 
 		void tick(Minecraft c) {
 			//#if MC >= 26.2
@@ -1128,7 +1158,19 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 			boolean loading = c.getOverlay() != null;
 			//#endif
 			if (step == 0 && (loading || Input.screen(c) == null)) return;
-			if (++ticks < 40) return;
+			if (step == 4) {
+				// czekanie na świat (ekran wczytywania znika, gracz stoi w świecie), najwyżej 5 minut
+				boolean in = c.level != null && c.player != null && Input.screen(c) == null;
+				if (!in && ++wait < 6000) return;
+				if (!in) {
+					System.out.println("[MIB-SMOKE] world false");
+					System.out.println("[MIB-SMOKE] ok");
+					c.stop();
+					step = 99;
+					return;
+				}
+				if (++ticks < 100) return;
+			} else if (++ticks < 40) return;
 			ticks = 0;
 			switch (step++) {
 				case 0:
@@ -1144,16 +1186,87 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					break;
 				case 1:
 					System.out.println("[MIB-SMOKE] menu " + (Input.screen(c) instanceof MenuScreen m && m.frames() > 0));
-					openHudEditor(null);
+					shot(c, "01-menu");
+					if (Input.screen(c) instanceof MenuScreen m) m.view().openSettings("fps");
 					break;
 				case 2:
+					shot(c, "02-settings");
+					openHudEditor(null);
+					break;
+				case 3:
 					System.out.println("[MIB-SMOKE] hud " + (Input.screen(c) instanceof HudEditorScreen h && h.frames() > 0));
+					shot(c, "03-hud");
+					// od 1.1.0: wczytanie wszystkich klas gry z wstawkami (także świata i postaci, których menu nie
+					// otwiera) — wstawka bez miejsca w tej wersji gry = błąd już w teście uruchomienia
+					try {
+						org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+						System.out.println("[MIB-SMOKE] audit true");
+					} catch (Throwable e) {
+						System.out.println("[MIB-SMOKE] audit false " + e);
+						e.printStackTrace();
+					}
+					if (world) {
+						Input.open(c, null);
+						createWorld(c);
+						break;
+					}
+					System.out.println("[MIB-SMOKE] ok");
+					c.stop();
+					break;
+				case 4:
+					System.out.println("[MIB-SMOKE] world true");
+					shot(c, "04-game");
+					Input.open(c, new MenuScreen(MibClient.this, null));
+					break;
+				case 5:
+					System.out.println("[MIB-SMOKE] menu-game " + (Input.screen(c) instanceof MenuScreen m && m.frames() > 0));
+					shot(c, "05-menu-game");
+					openHudEditor(null);
+					break;
+				case 6:
+					System.out.println("[MIB-SMOKE] hud-game " + (Input.screen(c) instanceof HudEditorScreen h && h.frames() > 0));
+					shot(c, "06-hud-game");
+					Input.open(c, null);
+					break;
+				case 7:
+					shot(c, "07-game");
 					System.out.println("[MIB-SMOKE] ok");
 					c.stop();
 					break;
 				default:
 					break;
 			}
+		}
+
+		/** Nowy płaski świat w trybie kreatywnym (jak „Utwórz nowy świat” w grze). */
+		private void createWorld(Minecraft c) {
+			//#if MC < 1.21.4
+			//#if MC >= 1.21.2
+			net.minecraft.world.level.GameRules rules = new net.minecraft.world.level.GameRules(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
+			//#else
+			net.minecraft.world.level.GameRules rules = new net.minecraft.world.level.GameRules();
+			//#endif
+			net.minecraft.world.level.LevelSettings ls = new net.minecraft.world.level.LevelSettings("MiB test", net.minecraft.world.level.GameType.CREATIVE,
+					false, net.minecraft.world.Difficulty.PEACEFUL, true, rules, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+			c.createWorldOpenFlows().createFreshLevel("mib-smoke-" + System.currentTimeMillis(), ls, new net.minecraft.world.level.levelgen.WorldOptions(1L, false, false),
+					//#if MC >= 1.21.2
+					ra -> ra.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions()
+					//#else
+					ra -> ra.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions()
+					//#endif
+					//#if MC >= 1.20.3
+					, new TitleScreen());
+					//#else
+					);
+					//#endif
+			//#endif
+		}
+
+		// zrzuty ekranu w <gra>/screenshots (CI dołącza je do artefaktu) — tylko wersje bez testu klienta Fabric ze zrzutami
+		private void shot(Minecraft c, String name) {
+			//#if MC < 1.21.4
+			net.minecraft.client.Screenshot.grab(c.gameDirectory, "mib-" + name + ".png", c.getMainRenderTarget(), msg -> System.out.println("[MIB-SMOKE] shot " + name));
+			//#endif
 		}
 	}
 }

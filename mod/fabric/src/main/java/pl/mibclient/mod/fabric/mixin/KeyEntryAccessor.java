@@ -1,7 +1,11 @@
 package pl.mibclient.mod.fabric.mixin;
 
 import net.minecraft.client.KeyMapping;
+//#if MC >= 1.21
 import net.minecraft.client.gui.screens.options.controls.KeyBindsList;
+//#else
+import net.minecraft.client.gui.screens.controls.KeyBindsList;
+//#endif
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;

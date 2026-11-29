@@ -109,7 +109,12 @@ public abstract class ItemEntityRendererMixin {
 		long time = c.level == null ? 0 : c.level.getGameTime();
 		pose.pushPose();
 		pose.translate(-0.5f, 0f, -0.5f);
+		//#if MC >= 1.21
 		BeaconRenderer.renderBeaconBeam(pose, buffers, BeaconRenderer.BEAM_LOCATION, partialTick, 1f, time, 0, Looks.beamHeight(), beam, 0.04f, 0.07f);
+		//#else
+		float[] rgb = {((beam >> 16) & 0xFF) / 255f, ((beam >> 8) & 0xFF) / 255f, (beam & 0xFF) / 255f};
+		BeaconRenderer.renderBeaconBeam(pose, buffers, BeaconRenderer.BEAM_LOCATION, partialTick, 1f, time, 0, Looks.beamHeight(), rgb, 0.04f, 0.07f);
+		//#endif
 		pose.popPose();
 	}
 	//#endif

@@ -124,7 +124,11 @@ public final class AuraLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
 
 	private static void emit(VertexConsumer vc, float[] v) {
 		for (int i = 0; i < v.length; i += V) {
+			//#if MC >= 1.21
 			vc.addVertex(v[i], v[i + 1], v[i + 2]).setColor(1f, 1f, 1f, v[i + 5]).setUv(v[i + 3], v[i + 4]).setOverlay(NO_OVERLAY).setLight(FULL_BRIGHT).setNormal(0f, 1f, 0f);
+			//#else
+			vc.vertex(v[i], v[i + 1], v[i + 2]).color(1f, 1f, 1f, v[i + 5]).uv(v[i + 3], v[i + 4]).overlayCoords(NO_OVERLAY).uv2(FULL_BRIGHT).normal(0f, 1f, 0f).endVertex();
+			//#endif
 		}
 	}
 

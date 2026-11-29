@@ -4,11 +4,16 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.core.NonNullList;
+//#if MC >= 1.20.5
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemContainerContents;
+//#else
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.ContainerHelper;
+//#endif
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
 import pl.mibclient.mod.core.Theme;
 
 /** Shulker tooltips: podgląd zawartości shulkera (siatka 9×3 przedmiotów) w opisie przedmiotu. */
@@ -24,10 +29,17 @@ public final class ShulkerPreview implements TooltipComponent {
 		MibClient m = MibClient.get();
 		if (m == null || stack == null || !m.modules.isOn("shulker_tooltips")) return null;
 		if (!BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("shulker_box")) return null;
+		NonNullList<ItemStack> l = NonNullList.withSize(27, ItemStack.EMPTY);
+		//#if MC >= 1.20.5
 		ItemContainerContents c = stack.get(DataComponents.CONTAINER);
 		if (c == null) return null;
-		NonNullList<ItemStack> l = NonNullList.withSize(27, ItemStack.EMPTY);
 		c.copyInto(l);
+		//#else
+		// do 1.20.4 zawartość shulkera jest w NBT BlockEntityTag.Items
+		CompoundTag tag = stack.getTagElement("BlockEntityTag");
+		if (tag == null || !tag.contains("Items", 9)) return null;
+		ContainerHelper.loadAllItems(tag, l);
+		//#endif
 		boolean any = false;
 		for (ItemStack s : l) any |= !s.isEmpty();
 		if (!any) return null;

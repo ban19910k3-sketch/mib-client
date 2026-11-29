@@ -626,6 +626,7 @@ input[type=range]{accent-color:var(--am);padding:0;border:0;background:none;heig
 .vinfo{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .vinfo>b{font-size:21px;font-weight:700;letter-spacing:-.02em}
 .vinfo .vchg{padding:7px 12px;font-size:13px}
+.vinfo .nomib{margin-top:-4px;font-size:12px;color:var(--m)}
 .vcard .meta{margin-left:auto;display:flex;gap:22px}
 .vcard .meta span{display:flex;flex-direction:column;gap:2px}.vcard .meta b{margin:0;font-size:14px}
 .play{filter:none!important;align-items:center;gap:8px}
@@ -1196,3 +1197,38 @@ body:has(#ted.on) #toasts{bottom:96px}
 .of-x{padding:0 9px;color:var(--faint);border-left:1px solid var(--edge)!important;font-size:15px}.of-x:hover{color:var(--t)}
 .of-new{gap:6px;flex-wrap:wrap}.of-new input{flex:1 1 130px;min-width:0}
 .of-err{font-size:12.5px;color:#ff9fb0;line-height:1.4;margin:0}.of-err:empty{display:none}
+
+/* Wybór wersji gry (od 1.1.0): okno #vp zamiast systemowej listy (lista #sel zostaje ukryta jako źródło wyboru) */
+.vchg select{display:none}
+#vp{z-index:26}
+#vp .m.vp{width:min(700px,94vw);height:min(620px,86vh);padding:20px 20px 16px;gap:14px}
+.vp-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.vp-head h3{margin:0 0 6px}
+.vp-leg{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.4;color:var(--m)}
+.vp-x{padding:6px;line-height:0;flex:none}.vp-x svg{width:24px;height:24px;display:block}
+.vp-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#vp .vp-q{flex:1 1 240px;flex-direction:row;align-items:center;gap:8px;background:var(--slab2);border:1px solid var(--edge2);border-radius:var(--r-sm);padding:0 10px;color:var(--m);transition:border-color .15s}
+#vp .vp-q:focus-within{border-color:var(--am)}
+.vp-q svg{width:24px;height:24px;flex:none}
+.vp-q input{flex:1;min-width:0;border:0;background:none;outline:0;padding:10px 0;color:var(--t);font:inherit;font-size:14px;box-shadow:none}
+.vp-q input::-webkit-search-cancel-button{display:none}
+#vp-only[aria-pressed=true]{background:var(--tint);border-color:var(--am);color:var(--t)}
+.vp-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:18px;padding:2px 6px 4px 2px;margin-right:-6px;scrollbar-gutter:stable}
+.vp-sec h4{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
+.vp-tag{font-style:normal;font-size:10px;font-weight:600;letter-spacing:.02em;text-transform:none;line-height:1;padding:3px 7px;border-radius:999px;border:1px solid var(--edge2);color:var(--m)}
+.vp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.vp-v{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0;min-height:48px;text-align:left;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r-sm);padding:9px 12px;color:var(--t);font:inherit;cursor:pointer;transition:border-color .15s,background-color .15s,transform .15s}
+.vp-row{display:flex;align-items:center;gap:6px;width:100%}
+.vp-v b{font-size:15px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.vp-v small{font-size:11px;line-height:1.2;color:var(--m)}
+.vp-v:hover{border-color:var(--am);background:var(--tint)}
+.vp-v:focus-visible{outline:2px solid var(--am);outline-offset:2px}
+.vp-v:active{transform:translateY(1px)}
+.vp-v.nomib{background:transparent}.vp-v.nomib b{color:var(--t2);font-weight:600}
+.vp-v.on{border-color:var(--am);background:var(--tint);box-shadow:inset 0 0 0 1px var(--am)}
+.vp-v.on small{color:var(--am-hi);font-weight:600}
+.vp-badge{display:inline-flex;align-items:center;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;line-height:1;padding:3px 6px;border-radius:999px;background:var(--am);color:#fff;flex:none}
+.vp-v .vp-badge{margin-left:auto}
+.vp-empty{text-align:center;color:var(--m);padding:40px 0}
+:root[data-mode=light]:not(.t-halloween):not(.themed) .vp-v.on small{color:var(--am-lo)}
+@media (max-width:560px){.vp-grid{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}#vp .m.vp{padding:16px 14px 12px}}
+@media (prefers-reduced-motion:reduce){.vp-v{transition:none}}

@@ -20,8 +20,13 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+//#if MC >= 1.21
 import net.minecraft.client.gui.screens.options.controls.KeyBindsList;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+//#else
+import net.minecraft.client.gui.screens.controls.KeyBindsList;
+import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
+//#endif
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -343,7 +348,11 @@ public final class Extras {
 	private void emit(PoseStack.Pose pose, VertexConsumer out) {
 		float[] v = quads.xyz;
 		int[] col = quads.color;
+		//#if MC >= 1.21
 		for (int i = 0, n = quads.count * 4; i < n; i++) out.addVertex(pose, v[i * 3], v[i * 3 + 1], v[i * 3 + 2]).setColor(col[i]);
+		//#else
+		for (int i = 0, n = quads.count * 4; i < n; i++) out.vertex(pose.pose(), v[i * 3], v[i * 3 + 1], v[i * 3 + 2]).color(col[i]).endVertex();
+		//#endif
 		if (quads.count > 0) MibClient.hooks.add("world_marks");
 	}
 

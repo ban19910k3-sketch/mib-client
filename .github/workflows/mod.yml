@@ -1,6 +1,7 @@
-# Buduje mod MiB dla każdej wersji gry (1.21–26.3, osobne zadania równolegle) i sprawdza go w prawdziwym kliencie:
+# Buduje mod MiB dla każdej wersji gry (1.20–26.3, osobne zadania równolegle) i sprawdza go w prawdziwym kliencie:
 # od 1.21.4 automatyczny test Fabric ze zrzutami (artefakt "zrzuty-<wersja>"), starsze: test uruchomienia
-# (gra otwiera menu i edytor HUD, potem sama się zamyka). Przy błędzie najważniejsze linie logu trafiają do adnotacji.
+# (gra otwiera menu i edytor HUD, sprawdza wszystkie wstawki, od 1.1.0 wchodzi do płaskiego świata z menu i edytorem HUD,
+# robi zrzuty screenshots/mib-*.png, potem sama się zamyka). Przy błędzie najważniejsze linie logu trafiają do adnotacji.
 name: Mod MiB
 
 on:
@@ -73,13 +74,15 @@ jobs:
           # każda wersja w innym motywie świątecznym (od 0.25.0), żeby test sprawdził ozdoby wszystkich świąt w prawdziwej grze;
           # najpierw wersje z pełnym testem gry (od 1.21.4), żeby każde święto trafiło na któryś z nich
           THEMES=(halloween boze sylwester walentynki wielkanoc primaaprilis urodzinymc dziendziecka wakacje urodzinymib niepodleglosc none)
-          SMOKE='^1\.21(\.[123])?$'
+          SMOKE='^1\.(20(\.[1-6])?|21(\.[123])?)$'
           IDX=$( (ls versions | grep -vE "$SMOKE"; ls versions | grep -E "$SMOKE") | grep -nxF "${{ matrix.mc }}" | cut -d: -f1)
           THEME=${THEMES[$(( (IDX - 1) % ${#THEMES[@]} ))]}
           echo "Motyw w teście: $THEME"
-          if [[ "${{ matrix.mc }}" =~ ^1\.21(\.[123])?$ ]]; then
+          if [[ "${{ matrix.mc }}" =~ $SMOKE ]]; then
             timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Pmc=${{ matrix.mc }} -PmibTheme=$THEME -Psmoke -PwithMods -PwithoutMods="${{ github.event.inputs.without }}" :mc-${{ matrix.mc }}:runClient --stacktrace 2>&1 | tee test.log
-            grep -q "\[MIB-SMOKE\] menu true" test.log && grep -q "\[MIB-SMOKE\] hud true" test.log && grep -q "\[MIB-SMOKE\] ok" test.log \
+            grep -q "\[MIB-SMOKE\] menu true" test.log && grep -q "\[MIB-SMOKE\] hud true" test.log && grep -q "\[MIB-SMOKE\] audit true" test.log \
+              && grep -q "\[MIB-SMOKE\] world true" test.log && grep -q "\[MIB-SMOKE\] menu-game true" test.log && grep -q "\[MIB-SMOKE\] hud-game true" test.log \
+              && grep -q "\[MIB-SMOKE\] ok" test.log \
               || { echo "::error::Test uruchomienia nie przeszedł"; exit 1; }
           elif [[ "${{ matrix.mc }}" =~ ^26\.([3-9]|[1-9][0-9]) ]]; then
             # od 26.3 gra używa SDL: test bez xvfb, jak w CI samego Fabric
@@ -104,7 +107,7 @@ jobs:
 
   # Gra z popularnymi modami z Modrinth (od 0.47.0) tak jak u gracza: instalacja kodem launchera (mod MiB z bibliotekami,
   # mody na FPS, potem ok. 20 najpopularniejszych modów z wymaganymi bibliotekami, bez duplikatów), Fabric i MCLC jak w
-  # launcherze; mod MiB z tego przebiegu (artefakt). 1.20.1 bez moda MiB. Wynik i przyczyny awarii w adnotacjach.
+  # launcherze; mod MiB z tego przebiegu (artefakt). Wynik i przyczyny awarii w adnotacjach.
   popular:
     needs: [versions, version]
     if: always()
@@ -115,8 +118,6 @@ jobs:
       fail-fast: false
       matrix:
         mc: ${{ fromJson(needs.versions.outputs.list) }}
-        include:
-          - mc: '1.20.1'
     name: mody ${{ matrix.mc }}
     steps:
       - uses: actions/checkout@v6

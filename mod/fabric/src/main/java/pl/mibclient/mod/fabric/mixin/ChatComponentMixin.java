@@ -25,7 +25,12 @@ public abstract class ChatComponentMixin {
 	}
 
 	// gra trzyma 100 wiadomości; z Custom chat więcej (stała może zniknąć w nowszej wersji — wtedy bez zmian)
+	//#if MC >= 1.20.5
 	@ModifyConstant(method = {"addMessageToQueue", "addMessageToDisplayQueue"}, constant = @Constant(intValue = 100), require = 0)
+	//#else
+	@ModifyConstant(method = "addMessage(Lnet/minecraft/network/chat/Component;Lnet/minecraft/network/chat/MessageSignature;ILnet/minecraft/client/GuiMessageTag;Z)V",
+			constant = @Constant(intValue = 100), require = 0)
+	//#endif
 	private int mib$history(int max) {
 		MibClient m = MibClient.get();
 		return m == null ? max : m.chatHistory(max);

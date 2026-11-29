@@ -90,7 +90,11 @@ public final class FabricGameInfo implements GameInfo {
 	public String biome() {
 		Minecraft c = mc();
 		if (c.level == null || c.player == null) return null;
+		//#if MC >= 1.21
 		String id = c.level.getBiome(c.player.blockPosition()).getRegisteredName();
+		//#else
+		String id = c.level.getBiome(c.player.blockPosition()).unwrapKey().map(k -> k.location().toString()).orElse("minecraft:plains");
+		//#endif
 		return Component.translatable("biome." + id.replace(':', '.')).getString();
 	}
 

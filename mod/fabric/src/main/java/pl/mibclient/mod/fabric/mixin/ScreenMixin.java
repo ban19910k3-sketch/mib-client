@@ -13,8 +13,10 @@ import pl.mibclient.mod.fabric.VanillaHud;
 public abstract class ScreenMixin {
 	//#if MC >= 26.1
 	@Inject(method = "extractTransparentBackground", at = @At("HEAD"), cancellable = true)
-	//#else
+	//#elif MC >= 1.20.2
 	@Inject(method = "renderTransparentBackground", at = @At("HEAD"), cancellable = true)
+	//#else
+	@Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
 	//#endif
 	private void mib$noDim(MibGraphics g, CallbackInfo ci) {
 		if (VanillaHud.noContainerDim(this)) ci.cancel();

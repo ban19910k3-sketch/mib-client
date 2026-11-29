@@ -3,7 +3,7 @@
 // kompiluje się razem z nim.
 def mc = project.minecraft_version
 def unobf = MibPp.cmp(mc, '26.1') >= 0          // od 26.1: bez remapowania, Java 25
-def javaVer = unobf ? 25 : 21
+def javaVer = unobf ? 25 : MibPp.cmp(mc, '1.20.5') >= 0 ? 21 : 17   // 1.20–1.20.4: Java 17
 def hasGametest = MibPp.cmp(mc, '1.21.4') >= 0  // Fabric API ma test klienta od 1.21.4
 
 base {
@@ -117,12 +117,14 @@ if (project.hasProperty('mibTheme')) {
 	}
 }
 
-// Starsze wersje bez testu klienta: -Psmoke uruchamia grę, mod sam otwiera menu i edytor HUD, wypisuje [MIB-SMOKE] i zamyka grę
+// Starsze wersje bez testu klienta: -Psmoke uruchamia grę, mod sam otwiera menu i edytor HUD, wypisuje [MIB-SMOKE] i zamyka grę;
+// od 1.1.0 także płaski świat z menu i edytorem HUD w grze i zrzuty ekranu (screenshots/mib-*.png)
 if (project.hasProperty('smoke')) {
 	loom {
 		runs {
 			client {
 				vmArg '-Dmib.smoketest=true'
+				vmArg '-Dmib.smokeworld=true'
 			}
 		}
 	}

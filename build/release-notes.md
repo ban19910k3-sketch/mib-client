@@ -1,5 +1,6 @@
 <!-- 1.1.0 -->
 ## Dodane
+- Mod MiB działa teraz także na Minecrafcie 1.20–1.20.6: menu pod prawym Shiftem, HUD, edytor HUD, moduły i kosmetyki.
 - Edytor motywu zmienia teraz każdy element launchera: przyciski (styl, kolor, rogi, rozmiar, cień, efekt po najechaniu), przycisk GRAJ (własny napis, kolory z przejściem, kształt, wielkość, poświata, pulsowanie), pasek boczny (tylko ikony, po prawej stronie, wygląd wybranej strony), górny pasek, karty, napisy, przełączniki i pola, stronę główną, okna i kursor myszy.
 - Kliknij dowolny element w podglądzie edytora, a od razu przejdziesz do jego ustawień.
 - Własny CSS dla zaawansowanych, działa tylko na Twoim komputerze. Gdy coś się zepsuje, Ctrl+Shift+Backspace od razu go wyłącza.
@@ -10,6 +11,8 @@
 - Emotki w podglądzie postaci w Kosmetykach: stój, chodź, biegnij, machaj, taniec, dab i radość.
 
 ## Zmienione
+- Nowe okno wyboru wersji gry: wyszukiwarka, wersje pogrupowane (26, 1.21, 1.20…), polecane na górze, znaczek MiB przy wersjach z modem MiB i przycisk „Tylko z modem MiB”.
+- Lista wersji gry zaczyna się od 1.8.9.
 - Kod motywu przenosi teraz też wygląd przycisków, pasków i kart, a ustawienia zapisują się na profilu MiB.
 - Logowanie kontem Microsoft bez kupionego Minecrafta pokazuje teraz czytelny komunikat, a w oknie logowania jest link do zakupu gry.
 - Okno awarii gry pokazuje zrozumiały kod (np. −1 zamiast 4294967295) z wyjaśnieniem i przyczynę błędu, a zgłoszenie do twórcy zawiera najważniejszą część raportu awarii.

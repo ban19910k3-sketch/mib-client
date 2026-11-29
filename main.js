@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, safeStorage, dialog, screen, clipboard, nat
 // Podgląd motywu (od 0.47.3, panel admina): drugie okno launchera tylko do oglądania. Z niego przechodzą wyłącznie odczyty
 // z PREVIEW_OK i przyciski okna; reszta (konto, gra, zapisy, profil MiB, motyw dla gry) dostaje null, więc podgląd niczego
 // nie zmienia. Strażnik owija ipcMain przed rejestracją kanałów (też tych z profile-main.js).
-const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'win']);
+const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'mib:versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'win']);
 for (const k of ['handle', 'on']) {
   const reg = ipcMain[k].bind(ipcMain);
   ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null : fn(e, ...a)));
@@ -354,8 +354,12 @@ ipcMain.handle('pickdir', async () => { const r = await dialog.showOpenDialog(wi
 
 ipcMain.handle('versions', async () => {
   const m = await (await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json();
-  return m.versions.filter(v => v.type === 'release').map(v => v.id);
+  // od 1.1.0 do wyboru tylko wersje od 1.8.9 (starsze bez modów PvP i bez moda MiB)
+  return m.versions.filter(v => v.type === 'release' && mibmod.cmpVersion(v.id, MIN_GAME) >= 0).map(v => v.id);
 });
+const MIN_GAME = '1.8.9';
+// Wersje gry z modem MiB (lib/mibmod.js VERSIONS): pozostałe lista wersji oznacza „bez moda MiB”
+ipcMain.handle('mib:versions', () => mibmod.VERSIONS);
 
 // Logowanie przez oficjalny mechanizm Microsoft (okno logowania Microsoftu, bez własnego formularza haseł)
 const accLoad = () => rd('accounts.json', { active: null, list: [] });

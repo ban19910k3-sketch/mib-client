@@ -141,7 +141,11 @@ public final class FairyWingsLayer extends RenderLayer<AbstractClientPlayer, Pla
 		MibClient.hooks.add("fairy_drawn");
 		getParentModel().copyPropertiesTo(model);
 		model.flap(age);
+		//#if MC >= 1.21
 		model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutout(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f));
+		//#else
+		model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutout(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f), 1f, 1f, 1f, 1f);
+		//#endif
 	}
 	//#endif
 }

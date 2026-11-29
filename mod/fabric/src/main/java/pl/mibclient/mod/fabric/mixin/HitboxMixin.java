@@ -62,7 +62,7 @@ public abstract class HitboxMixin {
 	private static HitboxRenderState mib$color(HitboxRenderState s) {
 		return recolor(s);
 	}
-	//#else
+	//#elif MC >= 1.21
 	@Inject(method = "renderHitbox", at = @At("HEAD"), cancellable = true)
 	private static void mib$players(PoseStack pose, VertexConsumer out, Entity entity, float partialTick, float r, float g, float b, CallbackInfo ci) {
 		if (Looks.hideHitbox(entity)) ci.cancel();
@@ -81,6 +81,12 @@ public abstract class HitboxMixin {
 	@ModifyVariable(method = "renderHitbox", at = @At("HEAD"), argsOnly = true, ordinal = 3)
 	private static float mib$blue(float b) {
 		return Looks.hitboxChannel(b, 0);
+	}
+	//#else
+	// do 1.20.6 ramka bez koloru w argumentach (biała w środku metody): tylko gracze, bez własnego koloru
+	@Inject(method = "renderHitbox", at = @At("HEAD"), cancellable = true)
+	private static void mib$players(PoseStack pose, VertexConsumer out, Entity entity, float partialTick, CallbackInfo ci) {
+		if (Looks.hideHitbox(entity)) ci.cancel();
 	}
 	//#endif
 

@@ -26,8 +26,15 @@ public abstract class CameraMixin {
 	}
 
 	@ModifyVariable(method = "getMaxZoom", at = @At("HEAD"), argsOnly = true)
+	//#if MC >= 1.21
 	private float mib$distance(float distance) {
 		MibClient m = MibClient.get();
 		return m == null ? distance : m.cameraDistance(distance);
 	}
+	//#else
+	private double mib$distance(double distance) {
+		MibClient m = MibClient.get();
+		return m == null ? distance : m.cameraDistance((float) distance);
+	}
+	//#endif
 }

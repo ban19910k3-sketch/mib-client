@@ -83,17 +83,17 @@ public final class WorldTweaks {
 		for (Entity e : c.level.getEntities(c.player, c.player.getBoundingBox().inflate(range), x -> true)) {
 			double d = e.distanceToSqr(c.player);
 			if (tnt && e instanceof PrimedTnt t) {
-				out.put(e, Component.literal(Labels.fuse(t.getFuse())).withColor(Labels.fuseColor(t.getFuse())));
+				out.put(e, Component.literal(Labels.fuse(t.getFuse())).withStyle(st -> st.withColor(Labels.fuseColor(t.getFuse()))));
 			} else if (items && e instanceof ItemEntity it && d <= itemR * itemR) {
 				String left = Labels.despawn(it.getAge());
 				if (left == null) continue;
 				ItemStack s = it.getItem();
 				Component name = s.getCount() > 1 ? Component.empty().append(s.getHoverName()).append(" ×" + s.getCount()) : s.getHoverName();
-				out.put(e, Component.empty().append(name).append(Component.literal("  " + left).withColor(Labels.despawnColor(it.getAge()))));
+				out.put(e, Component.empty().append(name).append(Component.literal("  " + left).withStyle(st -> st.withColor(Labels.despawnColor(it.getAge())))));
 			} else if (mobs && e instanceof Mob m && d <= mobR * mobR && !m.isInvisible()) {
 				float hp = m.getHealth();
 				out.put(e, Component.empty().append(m.getName())
-						.append(Component.literal(" ❤ " + Labels.health(hp)).withColor(Labels.healthColor(hp, m.getMaxHealth()))));
+						.append(Component.literal(" ❤ " + Labels.health(hp)).withStyle(st -> st.withColor(Labels.healthColor(hp, m.getMaxHealth())))));
 			}
 		}
 		if (!out.isEmpty()) MibClient.hooks.add("labels");
@@ -109,8 +109,8 @@ public final class WorldTweaks {
 		if (p != c.player && p.distanceToSqr(c.player) > (double) r * r) return null;
 		MibClient.hooks.add("player_overlay");
 		float hp = p.getHealth(), abs = p.getAbsorptionAmount();
-		Component out = Component.literal(" ❤ " + Labels.health(hp)).withColor(Labels.healthColor(hp, p.getMaxHealth()));
-		return abs > 0 ? Component.empty().append(out).append(Component.literal(" +" + Labels.health(abs)).withColor(0xFFFFAA00)) : out;
+		Component out = Component.literal(" ❤ " + Labels.health(hp)).withStyle(st -> st.withColor(Labels.healthColor(hp, p.getMaxHealth())));
+		return abs > 0 ? Component.empty().append(out).append(Component.literal(" +" + Labels.health(abs)).withStyle(st -> st.withColor(0xFFFFAA00))) : out;
 	}
 
 	/** Napis zamiast nazwy istoty albo null (EntityMixin). */

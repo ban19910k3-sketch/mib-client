@@ -35,13 +35,19 @@ public final class HudEditorScreen extends Screen {
 		draw(g, mouseX, mouseY);
 	}
 	//#else
+	//#if MC >= 1.20.2
 	@Override
 	public void renderBackground(MibGraphics g, int mouseX, int mouseY, float delta) {
 		// bez rozmycia i przyciemnienia: HUD ma być widoczny na tle gry
 	}
+	//#endif
 
 	@Override
 	public void render(MibGraphics g, int mouseX, int mouseY, float delta) {
+		//#if MC < 1.20.2
+		// do 1.20.1 ekran bez świata nie czyści obrazu: tło gry (ziemia) zamiast resztek poprzedniego ekranu
+		if (minecraft.level == null) renderBackground(g);
+		//#endif
 		super.render(g, mouseX, mouseY, delta);
 		draw(g, mouseX, mouseY);
 	}
@@ -113,10 +119,17 @@ public final class HudEditorScreen extends Screen {
 	}
 	//#endif
 
+	//#if MC >= 1.20.2
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
 		return mib.editor.scroll(Input.guiX(minecraft), Input.guiY(minecraft), vertical) || super.mouseScrolled(mouseX, mouseY, horizontal, vertical);
 	}
+	//#else
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double vertical) {
+		return mib.editor.scroll(Input.guiX(minecraft), Input.guiY(minecraft), vertical) || super.mouseScrolled(mouseX, mouseY, vertical);
+	}
+	//#endif
 
 	/** Esc i „Gotowe” wracają do menu, nie do gry. */
 	@Override

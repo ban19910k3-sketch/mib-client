@@ -303,7 +303,11 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 		MibClient.hooks.add(hook(model));
 		getParentModel().copyPropertiesTo(model);
 		if (model instanceof ModelHat) ((ModelHat) model).pose(age / 20f, p.isSprinting(), false, p.isCrouching(), Math.min(1f, walk), phase, 0, 1);
+		//#if MC >= 1.21
 		model.renderToBuffer(pose, buffers.getBuffer(RenderType.armorCutoutNoCull(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f));
+		//#else
+		model.renderToBuffer(pose, buffers.getBuffer(RenderType.armorCutoutNoCull(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f), 1f, 1f, 1f, 1f);
+		//#endif
 	}
 	//#endif
 

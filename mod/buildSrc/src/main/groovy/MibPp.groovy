@@ -44,8 +44,16 @@ class MibPp {
 		]
 	}
 
+	/** Wywołania, które w starszych wersjach mają inną postać (dosłowny tekst → zamiennik), przed zamianą słów. */
+	static Map<String, String> calls(String mc) {
+		if (cmp(mc, '1.21') >= 0) return [:]
+		// do 1.20.6 identyfikator tworzy konstruktor (fromNamespaceAndPath/parse są od 1.21)
+		return ['MibId.fromNamespaceAndPath(': 'new MibId(', 'MibId.parse(': 'new MibId(']
+	}
+
 	static String run(String text, String mc, String where) {
 		Map<String, String> nm = names(mc)
+		Map<String, String> cl = calls(mc)
 		def word = ~/\b(${nm.keySet().join('|')})\b/
 		StringBuilder out = new StringBuilder()
 		List<boolean[]> stack = []   // [aktywny zewnętrzny blok, któraś gałąź już wzięta]
@@ -80,6 +88,7 @@ class MibPp {
 			} else if (!active) {
 				line = ''
 			} else {
+				cl.each { k, v -> line = line.replace(k, v) }
 				line = line.replaceAll(word) { all, name -> nm[name] }
 			}
 			out.append(line)

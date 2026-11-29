@@ -5,7 +5,7 @@ import net.minecraft.resources.MibId;
 //#if MC >= 1.21.9
 import net.minecraft.core.ClientAsset;
 import net.minecraft.world.entity.player.PlayerSkin;
-//#else
+//#elif MC >= 1.20.2
 import net.minecraft.client.resources.PlayerSkin;
 //#endif
 import org.spongepowered.asm.mixin.Mixin;
@@ -37,6 +37,7 @@ public abstract class AbstractClientPlayerMixin {
 		if (!((AbstractClientPlayer) (Object) this).isUsingItem() && MibClient.get().fixedFovMultiplier()) cir.setReturnValue(1.0f);
 	}
 
+	//#if MC >= 1.20.2
 	@Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
 	private void mib$cape(CallbackInfoReturnable<PlayerSkin> cir) {
 		AbstractClientPlayer p = (AbstractClientPlayer) (Object) this;
@@ -53,4 +54,20 @@ public abstract class AbstractClientPlayerMixin {
 		cir.setReturnValue(new PlayerSkin(s.texture(), s.textureUrl(), cape == null ? s.capeTexture() : cape, elytra == null ? s.elytraTexture() : elytra, s.model(), s.secure()));
 		//#endif
 	}
+	//#else
+	// 1.20–1.20.1: peleryna i elytra mają osobne metody (bez PlayerSkin)
+	@Inject(method = "getCloakTextureLocation", at = @At("RETURN"), cancellable = true)
+	private void mib$cape(CallbackInfoReturnable<MibId> cir) {
+		MibId cape = MibClient.get().capeFor((AbstractClientPlayer) (Object) this);
+		if (cape != null) cir.setReturnValue(cape);
+	}
+
+	@Inject(method = "getElytraTextureLocation", at = @At("RETURN"), cancellable = true)
+	private void mib$elytra(CallbackInfoReturnable<MibId> cir) {
+		AbstractClientPlayer p = (AbstractClientPlayer) (Object) this;
+		MibId cape = MibClient.get().capeFor(p), wings = MibClient.get().elytraWingsFor(p);
+		MibId elytra = wings != null ? wings : cape != null && pl.mibclient.mod.fabric.Looks.capeOnElytra() ? cape : null;
+		if (elytra != null) cir.setReturnValue(elytra);
+	}
+	//#endif
 }

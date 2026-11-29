@@ -118,6 +118,55 @@ function png(w, h, px) {
     assert.equal(await w.textContent('#accn'), 'Steve');
     ok('(at) logowanie z okna: kółko, „Witaj, Steve!”, okno znika, strony odblokowane');
     await w.click('.nav[data-p="home"]');
+    // wersje bez moda MiB (1.1.0): dopisek na liście wersji i w karcie wersji, wersja z modem bez dopisku
+    {
+      const vs = await w.$$eval('#sel option', os => os.map(o => [o.value, o.textContent]));
+      const mibV = require('../../lib/mibmod').VERSIONS;
+      const no = vs.find(([v]) => !mibV.includes(v)), yes = vs.find(([v]) => mibV.includes(v));
+      assert.ok(no && yes, 'na liście są wersje z modem MiB i bez niego: ' + JSON.stringify(vs.slice(0, 6)));
+      assert.equal(no[1], no[0] + ' · bez moda MiB');
+      assert.equal(yes[1], yes[0]);
+      const pick = async v => { await w.evaluate(x => { const s = document.getElementById('sel'); s.value = x; s.dispatchEvent(new Event('change')); }, v); await w.waitForTimeout(100); return w.$eval('#c-nomib', e => !e.hidden && e.getBoundingClientRect().height > 0); };
+      const was = await w.inputValue('#sel');
+      assert.equal(await pick(no[0]), true, 'karta wersji: „Bez moda MiB w grze”');
+      await shot('ver-nomib.png');
+      assert.equal(await pick(yes[0]), false);
+      await pick(was);
+      // okno wyboru wersji (1.1.0) zamiast systemowej listy: rodziny, znaczek MiB, szukanie, „Tylko z modem MiB”, klawiatura
+      await w.click('.vchg');
+      await w.waitForSelector('#vp.on .vp-v');
+      assert.equal(await w.evaluate(() => document.activeElement.id), 'vp-q', 'kursor w wyszukiwarce');
+      assert.ok(await w.$eval('#vp-list', l => l.querySelector('.vp-v.on') !== null), 'wybrana wersja zaznaczona');
+      // znaczek MiB przy rodzinie wersji z modem, „bez moda MiB” przy rodzinie bez niego
+      assert.equal(await w.$eval(`#vp .vp-sec:not(:first-child) .vp-v[data-v="${yes[0]}"]`, b => !!b.closest('.vp-sec').querySelector('h4 .vp-badge')), true, 'znaczek MiB przy wersji z modem');
+      assert.equal(await w.$eval(`#vp .vp-sec:not(:first-child) .vp-v[data-v="${no[0]}"]`, b => b.classList.contains('nomib') && !!b.closest('.vp-sec').querySelector('h4 .vp-tag')), true);
+      await w.waitForTimeout(300);
+      await shot('ver-picker.png');
+      await w.$eval('#vp-list', l => { l.scrollTop = 0; });
+      await w.mouse.move(5, 5);
+      await shot('ver-picker-top.png');
+      await w.click('#vp-only');
+      assert.equal(await w.$$eval('#vp .vp-v', bs => bs.every(b => !b.classList.contains('nomib'))), true, '„Tylko z modem MiB” chowa wersje bez moda');
+      await w.click('#vp-only');
+      await w.fill('#vp-q', yes[0]);
+      await w.waitForFunction(v => [...document.querySelectorAll('#vp .vp-v')].every(b => b.dataset.v.includes(v)), yes[0]);
+      await shot('ver-picker-search.png');
+      await w.press('#vp-q', 'Enter');
+      await w.waitForFunction(() => !document.getElementById('vp').classList.contains('on'));
+      assert.equal(await w.inputValue('#sel'), yes[0], 'Enter wybiera pierwszą znalezioną wersję');
+      assert.equal(await w.textContent('#c-ver'), yes[0]);
+      assert.equal(await w.textContent('#ver'), 'MiB ' + yes[0], 'napis pod GRAJ idzie za wybraną wersją');
+      await w.click('.vchg');
+      await w.waitForSelector('#vp.on');
+      await w.fill('#vp-q', 'zzz');
+      await w.waitForSelector('#vp .vp-empty');
+      await w.press('#vp-q', 'Escape');
+      await w.waitForFunction(() => !document.getElementById('vp').classList.contains('on'));
+      await w.click('.vchg');
+      await w.click(`#vp .vp-v[data-v="${was}"]`);
+      await w.waitForFunction(v => document.getElementById('sel').value === v && !document.getElementById('vp').classList.contains('on'), was);
+    }
+    ok('(bh) wersje bez moda MiB oznaczone na liście i w karcie wersji; okno wyboru wersji');
     // po zalogowaniu kontem Microsoft profil MiB loguje się sam (0.37.0): dolny blok „Logowanie…”
     await w.waitForFunction(() => document.getElementById('plname').textContent === 'Profil MiB' && document.getElementById('plsub').textContent === 'Logowanie…');
     ok('(a) dolny blok zachęca do założenia profilu');

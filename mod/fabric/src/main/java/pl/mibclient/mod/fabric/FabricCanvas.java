@@ -155,8 +155,12 @@ public final class FabricCanvas implements Canvas {
 	@Override
 	@SuppressWarnings("unchecked")
 	public void effectIcon(Object handle, int x, int y) {
+		//#if MC >= 1.20.5
 		if (!(handle instanceof Holder<?> h)) return;
 		Holder<MobEffect> e = (Holder<MobEffect>) h;
+		//#else
+		if (!(handle instanceof MobEffect e)) return;
+		//#endif
 		//#if MC >= 1.21.6
 		g.blitSprite(RenderPipelines.GUI_TEXTURED, MibHud.getMobEffectSprite(e), x, y, 18, 18);
 		//#else
@@ -210,8 +214,11 @@ public final class FabricCanvas implements Canvas {
 		float cx = (x1 + x2) / 2f, cy = (y1 + y2) / 2f;
 		//#if MC >= 26.1
 		InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, size, 0.0625f, cx, cy, p);
-		//#else
+		//#elif MC >= 1.20.2
 		InventoryScreen.renderEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, size, 0.0625f, cx, cy, p);
+		//#else
+		// 1.20–1.20.1: stopy postaci w (x, y), mysz względem nich — postać na środku prostokąta, patrzy prosto
+		InventoryScreen.renderEntityInInventoryFollowsMouse(g, Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p);
 		//#endif
 	}
 

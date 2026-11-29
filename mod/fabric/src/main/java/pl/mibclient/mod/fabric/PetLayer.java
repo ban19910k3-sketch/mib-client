@@ -88,7 +88,11 @@ public final class PetLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 		getParentModel().copyPropertiesTo(m);
 		int[] set = mc.petSettings(p);
 		m.pose(age / 20f, p.isSprinting(), mc.petSleeping(p), p.isCrouching(), Math.min(1f, limbSwingAmount), limbSwing * 0.6662f, set[0], set[1]);
+		//#if MC >= 1.21
 		m.renderToBuffer(pose, buffers.getBuffer(RenderType.armorCutoutNoCull(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f));
+		//#else
+		m.renderToBuffer(pose, buffers.getBuffer(RenderType.armorCutoutNoCull(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f), 1f, 1f, 1f, 1f);
+		//#endif
 	}
 	//#endif
 }

@@ -135,7 +135,7 @@ public final class Players {
 			String t = tiers.tier(id, mode);
 			if (t != null) {
 				MibClient.hooks.add("tier");
-				out = Component.empty().append(out).append(Component.literal(" " + t).withColor(pl.mibclient.mod.core.modules.Tiers.color(t)));
+				out = Component.empty().append(out).append(Component.literal(" " + t).withStyle(st -> st.withColor(pl.mibclient.mod.core.modules.Tiers.color(t))));
 			}
 		}
 		return out;

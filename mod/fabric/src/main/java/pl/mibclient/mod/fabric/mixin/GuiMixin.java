@@ -4,10 +4,14 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.gui.MibGraphics;
+//#if MC >= 1.21
 import net.minecraft.client.DeltaTracker;
+//#endif
 import net.minecraft.client.gui.MibHud;
+//#if MC >= 1.20.3
 import net.minecraft.network.chat.numbers.BlankFormat;
 import net.minecraft.network.chat.numbers.NumberFormat;
+//#endif
 import net.minecraft.resources.MibId;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.scores.Objective;
@@ -56,11 +60,18 @@ public abstract class GuiMixin {
 	private void mib$crosshair(MibGraphics g, Function<MibId, RenderType> type, MibId id, int x, int y, int w, int h, Operation<Void> original) {
 		if (!isCrosshair(id) || !MibClient.get().drawCrosshair(g)) original.call(g, type, id, x, y, w, h);
 	}
-	//#else
+	//#elif MC >= 1.20.2
 	@WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blitSprite(Lnet/minecraft/resources/MibId;IIII)V"))
 	private void mib$crosshair(MibGraphics g, MibId id, int x, int y, int w, int h, Operation<Void> original) {
 		if (!isCrosshair(id) || !MibClient.get().drawCrosshair(g)) original.call(g, id, x, y, w, h);
+	}
+	//#else
+	// 1.20–1.20.1: celownik to wycinek 15×15 z lewego górnego rogu icons.png (wskaźnik ataku obok ma inne współrzędne)
+	@WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Lnet/minecraft/resources/MibId;IIIIII)V"))
+	private void mib$crosshair(MibGraphics g, MibId id, int x, int y, int u, int v, int w, int h, Operation<Void> original) {
+		if (u != 0 || v != 0 || w != 15 || h != 15 || !MibClient.get().drawCrosshair(g)) original.call(g, id, x, y, u, v, w, h);
 	}
 	//#endif
 
@@ -71,12 +82,22 @@ public abstract class GuiMixin {
 	// Saturation: nakładka na ikony jedzenia (top, right jak w grze)
 	//#if MC >= 26.1
 	@Inject(method = "extractFood", at = @At("RETURN"))
-	//#else
+	//#elif MC >= 1.20.5
 	@Inject(method = "renderFood", at = @At("RETURN"))
 	//#endif
+	//#if MC >= 1.20.5
 	private void mib$saturation(MibGraphics g, Player player, int top, int right, CallbackInfo ci) {
 		VanillaHud.saturation(g, player, top, right);
 	}
+	//#else
+	// do 1.20.4 jedzenie rysuje renderPlayerHealth (bez osobnej metody): to samo miejsce co w grze, bez zwierzęcia pod graczem
+	@Inject(method = "renderPlayerHealth", at = @At("RETURN"))
+	private void mib$saturation(MibGraphics g, CallbackInfo ci) {
+		net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
+		if (c.player != null && !(c.player.getVehicle() instanceof net.minecraft.world.entity.LivingEntity))
+			VanillaHud.saturation(g, c.player, g.guiHeight() - 39, g.guiWidth() / 2 + 91);
+	}
+	//#endif
 
 	// Scoreboard: ukrycie, skala i przesunięcie tabeli wyników
 	@Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true)
@@ -90,28 +111,50 @@ public abstract class GuiMixin {
 	}
 
 	// Scoreboard: puste liczby zamiast czerwonych (format liczb z gry)
+	//#if MC >= 1.20.3
 	@ModifyExpressionValue(method = "displayScoreboardSidebar", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/world/scores/Objective;numberFormatOrDefault(Lnet/minecraft/network/chat/numbers/NumberFormat;)Lnet/minecraft/network/chat/numbers/NumberFormat;"))
 	private NumberFormat mib$scoreNumbers(NumberFormat original) {
 		return VanillaHud.hideScoreNumbers() ? BlankFormat.INSTANCE : original;
 	}
+	//#else
+	// do 1.20.2 liczba to napis „§c<wynik>” rysowany drawString
+	@WrapOperation(method = "displayScoreboardSidebar", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/MibGraphics;drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;IIIZ)I"))
+	private int mib$scoreNumbers(MibGraphics g, net.minecraft.client.gui.Font font, String text, int x, int y, int color, boolean shadow, Operation<Integer> original) {
+		if (VanillaHud.hideScoreNumbers() && text != null && text.matches("\u00a7c-?\\d+")) return 0;
+		return original.call(g, font, text, x, y, color, shadow);
+	}
+	//#endif
 
-	// Title tweaker: ukrycie, skala i położenie tytułów
+	// Title tweaker: ukrycie, skala i położenie tytułów (do 1.20.4 tytuły są w środku render — bez Title tweaker)
 	//#if MC >= 26.1
 	@Inject(method = "extractTitle", at = @At("HEAD"), cancellable = true)
-	//#else
+	//#elif MC >= 1.20.5
 	@Inject(method = "renderTitle", at = @At("HEAD"), cancellable = true)
 	//#endif
+	//#if MC >= 1.21
 	private void mib$title(MibGraphics g, DeltaTracker delta, CallbackInfo ci) {
 		if (!VanillaHud.titleStart(g)) ci.cancel();
 	}
+	//#elif MC >= 1.20.5
+	private void mib$title(MibGraphics g, float delta, CallbackInfo ci) {
+		if (!VanillaHud.titleStart(g)) ci.cancel();
+	}
+	//#endif
 
 	//#if MC >= 26.1
 	@Inject(method = "extractTitle", at = @At("RETURN"))
-	//#else
+	//#elif MC >= 1.20.5
 	@Inject(method = "renderTitle", at = @At("RETURN"))
 	//#endif
+	//#if MC >= 1.21
 	private void mib$titleEnd(MibGraphics g, DeltaTracker delta, CallbackInfo ci) {
 		VanillaHud.titleEnd(g);
 	}
+	//#elif MC >= 1.20.5
+	private void mib$titleEnd(MibGraphics g, float delta, CallbackInfo ci) {
+		VanillaHud.titleEnd(g);
+	}
+	//#endif
 }
