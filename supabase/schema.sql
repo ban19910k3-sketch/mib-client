@@ -2456,6 +2456,31 @@ end $$;
 revoke all on function public.report_launcher_error(text, text, text, text, text, text, text) from public;
 grant execute on function public.report_launcher_error(text, text, text, text, text, text, text) to anon, authenticated;
 
+-- Okres próbny launchera (od 1.1.0): 7 dni bez logowania od pierwszego uruchomienia na komputerze. Launcher wysyła tylko
+-- skrót (sha256) identyfikatora komputera, więc ponowna instalacja nie zaczyna okresu od nowa. Bez logowania (anon);
+-- przy milionie komputerów nowe nie są już zapisywane (okres liczy wtedy sam launcher).
+create table if not exists private.trials (
+  device text primary key check (device ~ '^[0-9a-f]{64}$'),
+  started_at timestamptz not null default now(),
+  seen_at timestamptz not null default now()
+);
+-- zwraca też czas serwera, żeby cofnięty zegar komputera nie wydłużał okresu
+create or replace function public.trial_start(p_device text)
+returns json
+language plpgsql security definer set search_path = '' as $$
+declare v timestamptz;
+begin
+  if p_device is null or p_device !~ '^[0-9a-f]{64}$' then raise exception 'device_invalid'; end if;
+  update private.trials t set seen_at = now() where t.device = p_device returning t.started_at into v;
+  if v is null and (select c.reltuples from pg_catalog.pg_class c where c.oid = 'private.trials'::regclass) < 1000000 then
+    insert into private.trials as t (device) values (p_device)
+    on conflict (device) do update set seen_at = now() returning t.started_at into v;
+  end if;
+  return json_build_object('start', v, 'now', now());
+end $$;
+revoke all on function public.trial_start(text) from public;
+grant execute on function public.trial_start(text) to anon, authenticated;
+
 -- p_fixed: false = do naprawy (najczęstsze i najświeższe na górze), true = naprawione
 create or replace function public.admin_launcher_errors(p_fixed boolean)
 returns table (id bigint, kind text, message text, stack text, versions text[], systems text[], players integer, count integer,

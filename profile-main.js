@@ -386,6 +386,11 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     ideaUpdates: () => authed(t => supa.rpc('ideas_updates', {}, t)),
     async ideasSeen() { await authed(t => supa.rpc('ideas_seen', {}, t)); return { ok: true }; },
     // Raport awarii jako zgłoszenie błędu (raport składa main.js bez tokenów); za długi: początek i koniec
+    // okres próbny (od 1.1.0, main.js trialInfo): bez logowania, tylko skrót identyfikatora komputera; {start, now} z serwera
+    async trialStart(device) {
+      const r = await supa.rpc('trial_start', { p_device: device });
+      return r && r.start ? { start: r.start, now: r.now } : null;
+    },
     // błąd launchera (od 0.47.3, main.js reportError): bez logowania, już bez danych osobowych
     async reportError(x) {
       await supa.rpc('report_launcher_error', { p_hash: x.hash, p_kind: x.kind, p_message: x.message, p_stack: x.stack || null,

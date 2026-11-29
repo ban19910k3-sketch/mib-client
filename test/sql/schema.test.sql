@@ -1761,3 +1761,20 @@ do $$ begin
   assert (select used_count from public.admin_list_codes() where code = 'COINS500') = 1;
 end $$;
 reset role;
+
+-- ===== Okres próbny launchera (1.1.0): trial_start bez logowania, ten sam komputer = ta sama data =====
+do $$
+declare d text := repeat('ab', 32); a json; b json;
+begin
+  a := public.trial_start(d);
+  update private.trials set started_at = now() - interval '9 days' where device = d;
+  b := public.trial_start(d);
+  assert (a->>'start') is not null and (a->>'now') is not null;
+  assert (b->>'start')::timestamptz < now() - interval '8 days', 'ten sam komputer: data pierwszego uruchomienia z bazy';
+  assert (select count(*) from private.trials where device = d) = 1;
+  begin perform public.trial_start('nie-hash'); assert false, 'zły skrót'; exception when others then assert sqlerrm = 'device_invalid', sqlerrm; end;
+  begin perform public.trial_start(null); assert false; exception when others then assert sqlerrm = 'device_invalid'; end;
+  assert has_function_privilege('anon', 'public.trial_start(text)', 'execute'), 'bez logowania';
+  assert not has_table_privilege('anon', 'private.trials', 'select'), 'tabela niewidoczna';
+  raise notice 'OK okres próbny';
+end $$;

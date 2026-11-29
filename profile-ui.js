@@ -130,13 +130,16 @@
   // ===== Dolny blok paska bocznego =====
   // bez konta Microsoft (klasa nolog z ui.js, od 0.35.0) dolny blok otwiera okno logowania
   const noAcc = () => document.documentElement.classList.contains('nolog');
+  // demo Minecrafta (od 1.1.0, konto Microsoft bez kupionej gry): bez profilu MiB, Sklep tylko do oglądania
+  const isDemo = () => document.documentElement.classList.contains('demo');
   function sidebar() {
     if (!st.loggedIn && noAcc()) { $('plname').textContent = T('Zaloguj się'); $('plsub').textContent = T('Konto Microsoft'); return; }
+    if (isDemo()) { $('plname').textContent = T('Demo Minecrafta'); $('plsub').textContent = T('Bez profilu MiB'); return; }
     if (!st.loggedIn && !st.needsProfile && !st.offline && !st.loading && mibSt.state !== 'error') { $('plname').textContent = T('Profil MiB'); $('plsub').textContent = T('Logowanie…'); return; }
     $('plname').textContent = st.loggedIn ? st.nick : st.needsProfile ? T('Dokończ profil MiB') : st.offline || st.loading ? T('Profil MiB') : T('Załóż profil MiB');
     $('plsub').textContent = st.loggedIn ? st.mibId : st.needsProfile ? T('Wybierz nick') : st.loading ? T('Wczytywanie…') : st.offline ? T('Brak połączenia') : T('Kosmetyki i ustawienia');
   }
-  const plGo = () => (noAcc() && !st.loggedIn && window.mibGate ? window.mibGate.open() : go('prof'));
+  const plGo = () => (noAcc() && !st.loggedIn && window.mibGate ? window.mibGate.open() : isDemo() ? mib.call('buy:minecraft') : go('prof'));
   $('plbox').addEventListener('click', plGo);
   $('plbox').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); plGo(); } });
 
@@ -991,7 +994,7 @@
     const box = $('cos-box');
     cosNav();
     if (st.loading) return box.replaceChildren(h('h2', {}, T('Kosmetyki')), h('p', { class: 'mut' }, T('Wczytywanie…')));
-    const skin = await skinSection();
+    const skin = isDemo() ? null : await skinSection();
     if (!st.loggedIn) return renderBrowse(skin);
     const [list, pc, ofs] = await Promise.all([mib.call('prof:cosmetics'), mib.call('prof:pet'), mib.call('prof:outfits')]);
     outfitList = Array.isArray(ofs) ? ofs : [];
@@ -1024,11 +1027,11 @@
     kindSrc = list;
     for (const t of Object.keys(trying)) if (!list.some(c => c.id === trying[t].id)) delete trying[t];
     dressPage([]);
-    const go2 = () => (noAcc ? window.mibGate && window.mibGate.open() : (tab = 'signup', go('prof')));
+    const demo = isDemo(), go2 = () => (noAcc ? window.mibGate && window.mibGate.open() : demo ? mib.call('buy:minecraft') : (tab = 'signup', go('prof')));
     const cta = h('div', { class: 'card browse-cta', id: 'cos-cta' },
-      h('div', {}, h('b', {}, T(noAcc ? 'Zaloguj się, żeby zbierać kosmetyki' : st.offline ? 'Brak połączenia z serwerem MiB' : 'Załóż profil MiB, żeby zbierać kosmetyki')),
-        h('p', { class: 'mut' }, T(st.offline && !noAcc ? 'Kosmetyki pokażą się, gdy połączenie wróci. Sklep możesz dalej oglądać.' : 'Możesz oglądać Sklep i przymierzać przedmioty na postaci. Kupowanie i zakładanie po zalogowaniu.'))),
-      st.offline && !noAcc ? null : h('button', { class: 'b', type: 'button', on: { click: go2 } }, T(noAcc ? 'Zaloguj się' : st.needsProfile ? 'Dokończ profil MiB' : 'Załóż profil MiB')));
+      h('div', {}, h('b', {}, T(noAcc ? 'Zaloguj się, żeby zbierać kosmetyki' : demo ? 'Kosmetyki i MiB Coins są dla graczy z kupionym Minecraftem' : st.offline ? 'Brak połączenia z serwerem MiB' : 'Załóż profil MiB, żeby zbierać kosmetyki')),
+        h('p', { class: 'mut' }, T(demo ? 'Grasz w demo Minecrafta: Sklep możesz oglądać i przymierzać przedmioty na postaci.' : st.offline && !noAcc ? 'Kosmetyki pokażą się, gdy połączenie wróci. Sklep możesz dalej oglądać.' : 'Możesz oglądać Sklep i przymierzać przedmioty na postaci. Kupowanie i zakładanie po zalogowaniu.'))),
+      st.offline && !noAcc && !demo ? null : h('button', { class: 'b', type: 'button', on: { click: go2 } }, T(noAcc ? 'Zaloguj się' : demo ? 'Kup Minecraft' : st.needsProfile ? 'Dokończ profil MiB' : 'Załóż profil MiB')));
     const shown = list.filter(ofKind);
     const card = c => h('div', { class: 'cosi shopi' + (trying[c.type] && trying[c.type].id === c.id ? ' try' : ''), 'data-id': c.id, title: T('Kliknij, żeby przymierzyć'),
       on: { click: () => tryToggle(c, []) } },
@@ -1038,7 +1041,7 @@
       : !shown.length ? h('p', { class: 'empty' }, T('Brak przedmiotów tego rodzaju w Sklepie.'))
       : h('div', { class: 'cos-grid' }, ...shown.map(card));
     box.replaceChildren(h('div', { class: 'cosw' }, cosLeft([]), h('div', { class: 'cosr' }, cosTitle(), cta,
-      h('div', { class: 'sec' }, h('h3', {}, T('Sklep')), kindChips(), grid), noAcc ? null : skin)));
+      h('div', { class: 'sec' }, h('h3', {}, T('Sklep')), kindChips(), grid), noAcc || demo ? null : skin)));
   }
   // Przymiarka: klik w przedmiot zakłada go na postać na górze strony (bez zakładania w grze); drugi klik zdejmuje
   function tryToggle(c, owned) {

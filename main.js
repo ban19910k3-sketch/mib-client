@@ -5,8 +5,12 @@ const { app, BrowserWindow, ipcMain, safeStorage, dialog, screen, clipboard, nat
 const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'win']);
 for (const k of ['handle', 'on']) {
   const reg = ipcMain[k].bind(ipcMain);
-  ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null : fn(e, ...a)));
+  ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null
+    : DEMO_BLOCK.has(ch) && isDemo() ? { error: 'demo' } : fn(e, ...a)));
 }
+// Demo Minecrafta (od 1.1.0, konto Microsoft bez kupionej gry): bez profilu MiB — nie da się go założyć ani zalogować e-mailem
+const DEMO_BLOCK = new Set(['prof:signup', 'prof:login', 'prof:createProfile', 'profile:mc']);
+const isDemo = () => !!(auth && auth.profile && auth.profile.demo);
 const { spawn } = require('child_process'), crypto = require('crypto');
 const path = require('path'), fs = require('fs');
 const { Client } = require('minecraft-launcher-core');
@@ -18,7 +22,7 @@ const { createSupa } = require('./lib/supa');
 const profileMain = require('./profile-main');
 const { diagnoseCrash, crashMods, errReport } = require('./lib/crash');
 const { buildActivity, createPresence } = require('./lib/discord');
-const { versionLabel, pngInfo, validCapeSize, friendsStarted, newInvites, newMessages, freshKeys, friendNotice, cleanText, THEME_IDS, mcProfileAction, partyPlay, partyEntry, partyChatRows } = require('./lib/profile');
+const { versionLabel, trialStart, trialState, pngInfo, validCapeSize, friendsStarted, newInvites, newMessages, freshKeys, friendNotice, cleanText, THEME_IDS, mcProfileAction, partyPlay, partyEntry, partyChatRows } = require('./lib/profile');
 const mibmod = require('./lib/mibmod');
 const serverList = require('./lib/servers');
 const { createMibPresence, joinMojang, helloMessage } = require('./lib/presence');
@@ -357,6 +361,37 @@ ipcMain.handle('versions', async () => {
   return m.versions.filter(v => v.type === 'release').map(v => v.id);
 });
 
+// ===== Okres próbny bez logowania (od 1.1.0): 7 dni od pierwszego uruchomienia na tym komputerze (trialState w lib/profile.js).
+// Początek to najwcześniejsza data z mib-state.json (trialAt) i z bazy MiB (trial_start po skrócie sha256 identyfikatora
+// komputera — sam identyfikator nie wychodzi z komputera), więc ponowna instalacja nie odnawia okresu; czas z serwera,
+// więc cofnięty zegar też nie. Bez internetu liczy sam launcher. =====
+const TRIAL_SALT = 'mib-client-trial:';
+function machineId() {
+  const run = (cmd, args) => new Promise(ok => require('child_process').execFile(cmd, args, { timeout: 5000, windowsHide: true }, (e, out) => ok(e ? '' : String(out))));
+  if (process.platform === 'win32') return run('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64']).then(o => ((/MachineGuid\s+REG_SZ\s+([0-9a-f-]{36})/i.exec(o) || [])[1] || '').toLowerCase());
+  if (process.platform === 'darwin') return run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']).then(o => ((/"IOPlatformUUID" = "([0-9A-F-]{36})"/i.exec(o) || [])[1] || '').toLowerCase());
+  for (const f of ['/etc/machine-id', '/var/lib/dbus/machine-id']) { try { const v = fs.readFileSync(f, 'utf8').trim().toLowerCase(); if (/^[0-9a-f]{32}$/.test(v)) return Promise.resolve(v); } catch {} }
+  return Promise.resolve('');
+}
+let trialP = null;
+function trialInfo() {
+  return trialP || (trialP = (async () => {
+    const st = rd('mib-state.json', {}) || {}, sys = await machineId();
+    // bez identyfikatora systemu: losowy, zapamiętany (wtedy chroni tylko zapis w launcherze)
+    const dev = sys || st.trialDev || crypto.randomBytes(16).toString('hex');
+    let start = trialStart(st.trialAt) || Date.now(), skew = 0;
+    try {
+      const r = await Promise.race([prof.trialStart(crypto.createHash('sha256').update(TRIAL_SALT + dev).digest('hex')), new Promise(ok => setTimeout(() => ok(null), 6000))]);
+      if (r && r.start) { start = trialStart(start, r.start); const n = Date.parse(r.now); if (Number.isFinite(n) && Math.abs(n - Date.now()) > 120e3) skew = n - Date.now(); }
+    } catch {}
+    wr('mib-state.json', { ...(rd('mib-state.json', {}) || {}), trialAt: start, ...(sys ? {} : { trialDev: dev }) });
+    return { start, skew };
+  })());
+}
+ipcMain.handle('trial:info', async () => { const t = await trialInfo(); return trialState(t.start, Date.now() + t.skew); });
+// „Kup Minecraft” (okres próbny i demo): oficjalna strona Minecrafta
+ipcMain.handle('buy:minecraft', () => { shell.openExternal('https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc'); return true; });
+
 // Logowanie przez oficjalny mechanizm Microsoft (okno logowania Microsoftu, bez własnego formularza haseł)
 const accLoad = () => rd('accounts.json', { active: null, list: [] });
 const accSave = a => wr('accounts.json', a);
@@ -370,8 +405,24 @@ function seal(s) {
   try { return vault.isEncryptionAvailable() ? vault.encryptString(s).toString('base64') : null; }
   catch (e) { send('log', 'Konto nie zostało zapamiętane (systemowy schowek haseł): ' + e.message); return null; }
 }
+// Konto Microsoft bez kupionego Minecrafta (od 1.1.0): msmc zgłasza brak profilu gry — wtedy oficjalne demo Mojanga
+// (gra z --demo przez MCLC: świat demo z limitem czasu, bez serwerów), tak jak w oficjalnym launcherze. Bez profilu MiB,
+// obecności, kosmetyków i MiB Coins. Nazwa w grze = gamertag Xbox, UUID z identyfikatora konta Minecraft.
+async function mcOf(xbox) {
+  try { return await xbox.getMinecraft(); } catch (e) {
+    if (!e || e.ts !== 'error.auth.minecraft.profile') throw e;
+    const r = await fetch('https://api.minecraftservices.com/authentication/login_with_xbox', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ identityToken: await xbox.xAuth('rp://api.minecraftservices.com/') }) });
+    if (!r.ok) throw e;
+    const t = await r.json(), raw = String(t.username || '').replace(/-/g, '').toLowerCase();
+    if (!t.access_token) throw e;
+    let name = 'Gracz'; try { name = (await (await xbox.getSocial()).getProfile()).gamerTag || name; } catch {}
+    const id = /^[0-9a-f]{32}$/.test(raw) ? raw : crypto.createHash('md5').update('mib-demo:' + raw).digest('hex');
+    return new (require('msmc').Minecraft)(t.access_token, { id, name: String(name).replace(/[^\w]/g, '').slice(0, 16) || 'Gracz', demo: true, capes: [], skins: [] }, xbox);
+  }
+}
 async function profile(xbox, o = {}) {
-  const mc = await xbox.getMinecraft();
+  const mc = await mcOf(xbox), demo = !!(mc.profile && mc.profile.demo);
   auth = mc; const p = mc.profile || {}, id = String(p.id || p.name || 'unknown'), name = p.name || 'Gracz';
   // profil MiB od razu po zalogowaniu (od 0.47.0 przed zapisem konta: błąd systemowego schowka haseł — na Macu pęk kluczy,
   // na Linuksie brak keyringa — nie zatrzymuje zakładania profilu)
@@ -379,18 +430,18 @@ async function profile(xbox, o = {}) {
   setTimeout(() => mibFromMinecraft(), 0);
   const a = accLoad();
   if (o.temp) {
-    tempAcc = { id, name, t: xbox.save() };
+    tempAcc = { id, name, t: xbox.save(), demo };
     // to konto mogło być wcześniej zapamiętane: na tym komputerze już go nie ma
     a.list = a.list.filter(x => x.id !== id); a.active = null; accSave(a);
   } else {
     tempAcc = null;
     const t = seal(xbox.save());
     if (t) {
-      const rec = { id, name, t }, i = a.list.findIndex(x => x.id === id);
+      const rec = { id, name, t, ...(demo ? { demo } : {}) }, i = a.list.findIndex(x => x.id === id);
       if (i >= 0) a.list[i] = rec; else a.list.push(rec); a.active = id; accSave(a);
     }
   }
-  return { name, id, temp: !!o.temp };
+  return { name, id, temp: !!o.temp, demo };
 }
 // Profil MiB z konta Minecraft (od 0.26.0): po zalogowaniu kontem Microsoft (także przy starcie z zapisanym kontem)
 // launcher potwierdza konto u Mojanga (token tylko do Mojanga) i loguje do profilu MiB połączonego z tym kontem albo
@@ -420,6 +471,11 @@ function mibIdle() { mibTries = 0; clearTimeout(mibRetryT); setMibStatus({ state
 function mibFromMinecraft() {
   if (mibLinking) { mibAgain = true; return mibLinking; }
   if (!auth) { mibIdle(); return null; }
+  if (isDemo()) {
+    mibTries = 0; clearTimeout(mibRetryT); setMibStatus({ state: 'demo' });
+    prof.state().then(st => st.loggedIn && prof.logout().then(() => send('profile:changed', { loggedOut: true }))).catch(() => {});
+    return null;
+  }
   const mc = auth.mclc();
   const verified = async () => {
     const serverId = crypto.randomBytes(16).toString('hex');
@@ -493,8 +549,8 @@ ipcMain.handle('restore', async () => {
 });
 ipcMain.handle('logout', () => { auth = null; return true; });
 ipcMain.handle('accounts:list', () => {
-  const a = accLoad(), l = a.list.map(x => ({ id: x.id, name: x.name, active: !tempAcc && x.id === a.active }));
-  return tempAcc ? [{ id: tempAcc.id, name: tempAcc.name, active: true, temp: true }, ...l] : l;
+  const a = accLoad(), l = a.list.map(x => ({ id: x.id, name: x.name, active: !tempAcc && x.id === a.active, demo: !!x.demo }));
+  return tempAcc ? [{ id: tempAcc.id, name: tempAcc.name, active: true, temp: true, demo: !!tempAcc.demo }, ...l] : l;
 });
 ipcMain.handle('accounts:switch', async (_, id) => { try { return await switchAccount(id); } catch { return { error: 'Sesja wygasła — dodaj to konto ponownie.' }; } });
 // Usunięcie konta: okno logowania Microsoftu zapomina zapisane konta; usunięcie aktywnego konta (wylogowanie z launchera)
@@ -536,6 +592,8 @@ async function doLaunch(version, server, once = {}) {
   lastVersion = version;
   if (launching) return 'Już trwa uruchamianie.';
   if (!auth) return 'Najpierw zaloguj się kontem Microsoft (kliknij konto u góry).';
+  // demo Minecrafta: tylko świat demo (gra sama nie wpuszcza na serwery)
+  if (isDemo() && server) return 'W demo Minecrafta nie da się grać na serwerach — kup Minecrafta, żeby dołączać do znajomych.';
   const s = { ...defaults(), ...rd('settings.json', {}) };
   const root = path.join(s.root, 'instances', version); fs.mkdirSync(root, { recursive: true });
   // lista serwerów wspólna dla wszystkich wersji gry, z kopią w folderze launchera (nie ginie po aktualizacji ani zmianie wersji)
@@ -600,7 +658,7 @@ async function doLaunch(version, server, once = {}) {
     }
     if (loader === 'forge') { send('log', 'Przygotowywanie Forge…'); opts.forge = await ensureForge(root, version); }
     // logo MiB przed nickiem: zgłoszenie konta przed startem gry (gra w tym czasie nie łączy się jeszcze z żadnym serwerem)
-    if (mibDir) {
+    if (mibDir && !isDemo()) {
       presenceOn = true;
       try { const ok = await Promise.race([mibPresence.start(auth.mclc()), new Promise((_, rej) => setTimeout(() => rej(new Error('brak odpowiedzi')), 6000))]); if (launching) send('log', helloMessage(ok)); }
       catch (e) { send('log', helloMessage(false, san(e.message))); }
