@@ -215,21 +215,6 @@ test('kod motywu z ustawieniami elementów: partsCode i parseThemeCode', () => {
   assert.ok(P.SYNCED_KEYS.includes('parts'));
 });
 
-test('okres próbny: 7 dni od najwcześniejszej znanej daty, ponowna instalacja go nie odnawia', () => {
-  const D = 864e5, t0 = Date.parse('2026-11-20T10:00:00Z');
-  assert.equal(P.TRIAL_DAYS, 7);
-  assert.equal(P.trialStart(t0 + D, '2026-11-20T10:00:00Z', null, 'zle', 5), t0, 'najwcześniejsza poprawna data (launcher albo baza)');
-  assert.equal(P.trialStart(null, undefined), null);
-  assert.deepEqual(P.trialState(null, t0), { start: null, left: 7, expired: false });
-  assert.deepEqual(P.trialState(t0, t0), { start: t0, end: t0 + 7 * D, left: 7, expired: false });
-  assert.equal(P.trialState(t0, t0 + 1).left, 7);
-  assert.equal(P.trialState(t0, t0 + D).left, 6);
-  assert.equal(P.trialState(t0, t0 + 6.5 * D).left, 1);
-  assert.deepEqual([P.trialState(t0, t0 + 7 * D).left, P.trialState(t0, t0 + 7 * D).expired], [0, true]);
-  assert.equal(P.trialState(t0, t0 + 30 * D).expired, true);
-  assert.equal(P.trialState(t0 + 3 * D, t0).left, 7, 'data z przyszłości (zły zegar) liczy się od teraz');
-});
-
 test('versionLabel: Beta 1.0 od wersji 1.0.0, starsze numery bez zmian', () => {
   assert.equal(P.BETA, true);
   assert.equal(P.versionLabel('1.0.0'), 'Beta 1.0');

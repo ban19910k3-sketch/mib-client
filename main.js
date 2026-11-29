@@ -18,7 +18,7 @@ const { createSupa } = require('./lib/supa');
 const profileMain = require('./profile-main');
 const { diagnoseCrash, crashMods, errReport } = require('./lib/crash');
 const { buildActivity, createPresence } = require('./lib/discord');
-const { versionLabel, trialStart, trialState, pngInfo, validCapeSize, friendsStarted, newInvites, newMessages, freshKeys, friendNotice, cleanText, THEME_IDS, mcProfileAction, partyPlay, partyEntry, partyChatRows } = require('./lib/profile');
+const { versionLabel, pngInfo, validCapeSize, friendsStarted, newInvites, newMessages, freshKeys, friendNotice, cleanText, THEME_IDS, mcProfileAction, partyPlay, partyEntry, partyChatRows } = require('./lib/profile');
 const mibmod = require('./lib/mibmod');
 const serverList = require('./lib/servers');
 const { createMibPresence, joinMojang, helloMessage } = require('./lib/presence');
@@ -357,37 +357,6 @@ ipcMain.handle('versions', async () => {
   return m.versions.filter(v => v.type === 'release').map(v => v.id);
 });
 
-// ===== Okres próbny bez logowania (od 1.1.0): 7 dni od pierwszego uruchomienia na tym komputerze (trialState w lib/profile.js).
-// Początek to najwcześniejsza data z mib-state.json (trialAt) i z bazy MiB (trial_start po skrócie sha256 identyfikatora
-// komputera — sam identyfikator nie wychodzi z komputera), więc ponowna instalacja nie odnawia okresu; czas z serwera,
-// więc cofnięty zegar też nie. Bez internetu liczy sam launcher. =====
-const TRIAL_SALT = 'mib-client-trial:';
-function machineId() {
-  const run = (cmd, args) => new Promise(ok => require('child_process').execFile(cmd, args, { timeout: 5000, windowsHide: true }, (e, out) => ok(e ? '' : String(out))));
-  if (process.platform === 'win32') return run('reg', ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64']).then(o => ((/MachineGuid\s+REG_SZ\s+([0-9a-f-]{36})/i.exec(o) || [])[1] || '').toLowerCase());
-  if (process.platform === 'darwin') return run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']).then(o => ((/"IOPlatformUUID" = "([0-9A-F-]{36})"/i.exec(o) || [])[1] || '').toLowerCase());
-  for (const f of ['/etc/machine-id', '/var/lib/dbus/machine-id']) { try { const v = fs.readFileSync(f, 'utf8').trim().toLowerCase(); if (/^[0-9a-f]{32}$/.test(v)) return Promise.resolve(v); } catch {} }
-  return Promise.resolve('');
-}
-let trialP = null;
-function trialInfo() {
-  return trialP || (trialP = (async () => {
-    const st = rd('mib-state.json', {}) || {}, sys = await machineId();
-    // bez identyfikatora systemu: losowy, zapamiętany (wtedy chroni tylko zapis w launcherze)
-    const dev = sys || st.trialDev || crypto.randomBytes(16).toString('hex');
-    let start = trialStart(st.trialAt) || Date.now(), skew = 0;
-    try {
-      const r = await Promise.race([prof.trialStart(crypto.createHash('sha256').update(TRIAL_SALT + dev).digest('hex')), new Promise(ok => setTimeout(() => ok(null), 6000))]);
-      if (r && r.start) { start = trialStart(start, r.start); const n = Date.parse(r.now); if (Number.isFinite(n) && Math.abs(n - Date.now()) > 120e3) skew = n - Date.now(); }
-    } catch {}
-    wr('mib-state.json', { ...(rd('mib-state.json', {}) || {}), trialAt: start, ...(sys ? {} : { trialDev: dev }) });
-    return { start, skew };
-  })());
-}
-ipcMain.handle('trial:info', async () => { const t = await trialInfo(); return trialState(t.start, Date.now() + t.skew); });
-// „Kup Minecraft” (okno logowania, konto bez kupionej gry): oficjalna strona Minecrafta
-ipcMain.handle('buy:minecraft', () => { shell.openExternal('https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc'); return true; });
-
 // Logowanie przez oficjalny mechanizm Microsoft (okno logowania Microsoftu, bez własnego formularza haseł)
 const accLoad = () => rd('accounts.json', { active: null, list: [] });
 const accSave = a => wr('accounts.json', a);
@@ -408,6 +377,8 @@ async function mcOf(xbox) {
     throw e;
   }
 }
+// „Kup Minecraft” w oknie logowania: oficjalna strona Minecrafta
+ipcMain.handle('buy:minecraft', () => { shell.openExternal('https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc'); return true; });
 async function profile(xbox, o = {}) {
   const mc = await mcOf(xbox);
   auth = mc; const p = mc.profile || {}, id = String(p.id || p.name || 'unknown'), name = p.name || 'Gracz';

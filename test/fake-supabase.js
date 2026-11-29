@@ -92,13 +92,6 @@ function createFake() {
           u.password = body.p_new_password; delete st.recovery[u.id];
           return json(res, 200, true);
         }
-        // okres próbny (1.1.0): bez logowania, jak trial_start w schema.sql; st.trialNow podmienia czas serwera
-        if (fn === 'trial_start') {
-          if (!/^[0-9a-f]{64}$/.test(body.p_device || '')) return json(res, 400, { code: 'P0001', message: 'device_invalid' });
-          st.trials = st.trials || {};
-          if (!st.trials[body.p_device]) st.trials[body.p_device] = new Date().toISOString();
-          return json(res, 200, { start: st.trials[body.p_device], now: st.trialNow || new Date().toISOString() });
-        }
         // błędy launchera (0.47.3): bez logowania, jak report_launcher_error w schema.sql
         if (fn === 'report_launcher_error') {
           if (!/^[0-9a-f]{16}$/.test(body.p_hash || '') || !['ui', 'promise', 'main', 'gl'].includes(body.p_kind) || !String(body.p_message || '').trim()) return json(res, 400, { code: 'P0001', message: 'error_invalid' });

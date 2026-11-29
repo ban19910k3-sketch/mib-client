@@ -30,7 +30,7 @@ function png(w, h, px) {
   const url = 'http://127.0.0.1:' + fake.server.address().port;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-home-'));
   const app = await _electron.launch({ executablePath: path.join(ROOT, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', ROOT],
-    env: { ...process.env, MIB_SUPA_URL: url, XDG_CONFIG_HOME: home } });
+    env: { ...process.env, MIB_SUPA_URL: url, XDG_CONFIG_HOME: home, MIB_TEST_HOOKS: '1' } });
   const w = await app.firstWindow();
   const errors = [];
   w.on('pageerror', e => errors.push(e.message));
@@ -86,6 +86,22 @@ function png(w, h, px) {
     await shot('gate-later-shop.png');
     delete fake.cosmetics.cape_start.price; delete fake.cosmetics.cape_start.texture;
     ok('(as) bez logowania: zablokowane strony z kartą logowania, Sklep do oglądania i przymierzania');
+    // konto Microsoft bez kupionego Minecrafta (1.1.0): czytelny komunikat zamiast błędu msmc, „Kup Minecraft” otwiera minecraft.net
+    await app.evaluate(({ ipcMain }) => {
+      const msmc = globalThis.__mibRequire('msmc');
+      msmc.Auth.prototype.launch = async function () { return { getMinecraft: async () => { throw { ts: 'error.auth.minecraft.profile' }; }, save: () => 'x' }; };
+      global.bought = 0; ipcMain.removeHandler('buy:minecraft'); ipcMain.handle('buy:minecraft', () => { global.bought++; return true; });
+    });
+    await w.evaluate(() => mibGate.open());
+    await w.waitForSelector('#gate.on #g-go');
+    await w.click('#g-go');
+    await w.waitForFunction(() => /Logowanie nieudane: To konto Microsoft nie ma kupionego Minecrafta\./.test(document.getElementById('g-st').textContent));
+    assert.equal(await w.evaluate(() => document.documentElement.classList.contains('nolog')), true, 'konto bez gry nie zostaje dodane');
+    await w.click('#g-buy');
+    await until(async () => (await app.evaluate(() => global.bought)) === 1);
+    await w.click('#g-later');
+    await w.waitForFunction(() => document.getElementById('gate').hidden);
+    ok('(bd) konto bez kupionego Minecrafta: czytelny komunikat w oknie logowania i „Kup Minecraft”');
     // logowanie (atrapa okna Microsoftu w procesie głównym): „Nie zapamiętuj mnie” idzie do main.js, potem „Witaj, <nick>!”
     await app.evaluate(({ ipcMain }) => { global.loginArgs = []; ipcMain.removeHandler('login'); ipcMain.handle('login', async (_, o) => { global.loginArgs.push(o); await new Promise(r => setTimeout(r, 400)); return { name: 'Steve', id: 'acc0', temp: o && o.remember === false }; }); });
     await w.click('#p-cos #cos-cta .b');
