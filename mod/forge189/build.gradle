@@ -72,6 +72,8 @@ tasks.named('remapJar') {
 // gra 1.8.9 (LaunchWrapper, LWJGL 2) działa tylko na Javie 8
 tasks.matching { it.name == 'runClient' }.configureEach {
 	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+	// na CI loom sam owija grę w xvfb-run (i psuje przy tym argumenty) — test już działa pod xvfb-run
+	useXvfb = false
 	if (project.hasProperty('smoke')) {
 		jvmArgs '-Dmib.smoketest=true', '-Dmib.smokeworld=true', "-Dmib.smokecos=${rootProject.file('../fabric/smoke').absolutePath}"
 	}
