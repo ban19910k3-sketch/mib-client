@@ -8,7 +8,8 @@ import java.util.Set;
 
 /**
  * Stan modułów: ustawienie gracza (w pliku) i blokada serwera (tylko na czas gry na danym serwerze).
- * Moduł działa, gdy gracz go włączył i serwer go nie blokuje.
+ * Moduł działa, gdy gracz go włączył i serwer go nie blokuje. Moduły, których dana wersja gry nie ma
+ * ({@link #setUnavailable}, np. elytry na 1.8.9), znikają z menu i nie działają, a ustawienie gracza zostaje w pliku.
  */
 public final class ModuleManager {
 	public interface Listener {
@@ -19,23 +20,39 @@ public final class ModuleManager {
 	private final List<ModuleDef> modules;
 	private final List<Listener> listeners = new ArrayList<Listener>();
 	private Set<String> blocked = Collections.emptySet();
+	private Set<String> unavailable = Collections.emptySet();
+	private List<ModuleDef> shown;
 
 	public ModuleManager(Config config, List<ModuleDef> modules) {
 		this.config = config;
 		this.modules = modules;
+		this.shown = modules;
 	}
 
 	public Config config() {
 		return config;
 	}
 
+	/** Moduły tej wersji gry (bez niedostępnych). */
 	public List<ModuleDef> all() {
-		return modules;
+		return shown;
 	}
 
 	public ModuleDef def(String id) {
-		for (ModuleDef m : modules) if (m.id.equals(id)) return m;
+		for (ModuleDef m : shown) if (m.id.equals(id)) return m;
 		return null;
+	}
+
+	/** Moduły, których ta wersja gry nie ma: znikają z menu i HUD, ustawienie gracza zostaje (wraca w innej wersji). */
+	public void setUnavailable(Set<String> ids) {
+		unavailable = ids == null ? Collections.<String>emptySet() : Collections.unmodifiableSet(new HashSet<String>(ids));
+		List<ModuleDef> l = new ArrayList<ModuleDef>();
+		for (ModuleDef m : modules) if (!unavailable.contains(m.id)) l.add(m);
+		shown = Collections.unmodifiableList(l);
+	}
+
+	public boolean available(String id) {
+		return !unavailable.contains(id);
 	}
 
 	public ModuleState state(String id) {
@@ -72,14 +89,14 @@ public final class ModuleManager {
 
 	public void setBlocked(Set<String> ids) {
 		List<String> was = new ArrayList<String>();
-		for (ModuleDef m : modules) if (isOn(m.id)) was.add(m.id);
+		for (ModuleDef m : shown) if (isOn(m.id)) was.add(m.id);
 		blocked = ids == null ? Collections.<String>emptySet() : Collections.unmodifiableSet(new HashSet<String>(ids));
-		for (ModuleDef m : modules) if (was.contains(m.id) != isOn(m.id)) fire(m.id, isOn(m.id));
+		for (ModuleDef m : shown) if (was.contains(m.id) != isOn(m.id)) fire(m.id, isOn(m.id));
 	}
 
 	public int enabledCount() {
 		int n = 0;
-		for (ModuleDef m : modules) if (isOn(m.id)) n++;
+		for (ModuleDef m : shown) if (isOn(m.id)) n++;
 		return n;
 	}
 

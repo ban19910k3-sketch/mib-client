@@ -46,7 +46,7 @@ const fail = t => { console.log('::error::1.8.9: ' + String(t).replace(/\n/g, '%
   try { proc.kill('SIGKILL'); } catch {}
   const smoke = log.filter(l => /\[MIB-SMOKE\]/.test(l)).map(l => l.replace(/^.*\[MIB-SMOKE\]/, '[MIB-SMOKE]'));
   console.log(smoke.filter(l => !/ shot /.test(l)).join('\n'));
-  const need = ['menu true', 'hud true', 'world true', 'menu-game true', 'hud-game true', 'cosmetics true', 'ok'];
+  const need = ['menu true', 'hud true', 'world true', 'menu-game true', 'hud-game true', 'modules true', 'cosmetics true', 'ok'];
   const missing = need.filter(n => !smoke.some(l => l.includes('[MIB-SMOKE] ' + n)));
   if (!smoke.some(l => /\[MIB-SMOKE\] theme \S+ true/.test(l))) missing.push('theme true');
   const shots = path.join(INST, 'screenshots');

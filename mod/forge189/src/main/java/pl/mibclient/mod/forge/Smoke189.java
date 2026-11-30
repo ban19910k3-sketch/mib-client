@@ -4,8 +4,19 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityTNTPrimed;
+import net.minecraft.entity.monster.EntityZombie;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+import pl.mibclient.mod.core.ModuleState;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.util.ScreenShotHelper;
@@ -14,7 +25,8 @@ import net.minecraft.world.WorldType;
 
 /**
  * Test uruchomienia 1.8.9 (-Dmib.smoketest; jak SmokeTest w kopii Fabric): ekran tytułowy, menu, ustawienia modułu,
- * edytor HUD, płaski świat (-Dmib.smokeworld), menu i edytor HUD w grze, kosmetyki z -Dmib.smokecos, pauza, haki
+ * edytor HUD, płaski świat (-Dmib.smokeworld), menu i edytor HUD w grze, moduły świata (noc z deszczem, ramki, napisy nad
+ * TNT, przedmiotem i mobem, promień, obwódka bloku, kamera 360° z własnym nickiem), kosmetyki z -Dmib.smokecos, pauza, haki
  * motywu; wypisuje [MIB-SMOKE] i zamyka grę. Zrzuty w <gra>/screenshots/mib-*.png.
  */
 final class Smoke189 {
@@ -86,16 +98,32 @@ final class Smoke189 {
 				System.out.println("[MIB-SMOKE] hud-game " + (c.currentScreen instanceof HudEditorScreen189 && ((HudEditorScreen189) c.currentScreen).frames() > 0));
 				shot(c, "06-hud-game");
 				c.displayGuiScreen(null);
+				worldOn(c);
+				break;
+			case 8:
+				shot(c, "06b-world");
+				mib.camera.setFree(true);
+				break;
+			case 9: {
+				shot(c, "06c-freelook");
+				mib.camera.setFree(false);
+				List<String> miss = new ArrayList<String>();
+				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
+						"badge", "badge_drawn", "player_overlay", "tps"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
+				worldOff(c);
 				mib.applyCosmetic("cape", "test:cape", cos("cape_anim"));
 				mib.applyCosmetic("wings", "test:wings", cos("cape"));
 				mib.applyCosmetic("hat", "test:hat", cos("cape"));
 				c.gameSettings.thirdPersonView = 1;
 				break;
-			case 8:
+			}
+			case 10:
 				shot(c, "07-cape");
+				if (c.thePlayer.getLocationCape() != null) Mib189.hooks.add("cape_on_player");
 				c.gameSettings.thirdPersonView = 2;
 				break;
-			case 9:
+			case 11:
 				shot(c, "08-hat");
 				mib.applyCosmetic("wings", "test:fairy", cos("fairy"));
 				mib.applyCosmetic("aura", "test:halloween_aura_magic:1", cos("aura"));
@@ -103,29 +131,29 @@ final class Smoke189 {
 				mib.applyCosmetic("hat", "test:tall", cos("fairy"));
 				c.gameSettings.thirdPersonView = 1;
 				break;
-			case 10:
+			case 12:
 				shot(c, "09-fairy-aura");
 				mib.applyCosmetic("hat", "test:smiglo", cos("model_hat"));
 				mib.applyCosmetic("mask", "test:kotylion", cos("model_body"));
 				c.gameSettings.thirdPersonView = 2;
 				break;
-			case 11:
+			case 13:
 				shot(c, "10-hat3d");
 				mib.applyCosmetic("pet", "test:pet", cos("pet"));
 				mib.applyCosmetic("tail", "test:tail", cos("tail"));
 				mib.applyCosmetic("back", "test:back", cos("back"));
 				c.gameSettings.thirdPersonView = 1;
 				break;
-			case 12:
+			case 14:
 				shot(c, "11-pet");
 				c.gameSettings.thirdPersonView = 0;
 				c.displayGuiScreen(new GuiIngameMenu());
 				break;
-			case 13: {
+			case 15: {
 				shot(c, "12-pause");
 				c.displayGuiScreen(null);
 				List<String> miss = new ArrayList<String>();
-				for (String h : new String[] {"cape", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
+				for (String h : new String[] {"cape", "cape_on_player", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
 						"back_drawn", "fairy_drawn", "aura_drawn", "hud"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] cosmetics " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				miss.clear();
@@ -142,6 +170,68 @@ final class Smoke189 {
 			default:
 				break;
 		}
+	}
+
+	/** Moduły świata włączone na czas zrzutu 06b-world (stan gracza wraca w worldOff): noc z deszczem, ramki, napisy, promienie. */
+	private final Map<String, Object[]> saved = new HashMap<String, Object[]>();
+	private final List<Entity> spawned = new ArrayList<Entity>();
+	private boolean vanillaHitbox;
+
+	private void set(String id, Object... opts) {
+		ModuleState st = mib.modules.state(id);
+		Object[] old = new Object[opts.length + 1];
+		old[0] = st.enabled(mib.modules.def(id).defaultOn);
+		for (int i = 0; i < opts.length; i += 2) {
+			old[i + 1] = opts[i];
+			old[i + 2] = st.option((String) opts[i]);
+			st.setOption((String) opts[i], opts[i + 1]);
+		}
+		st.setEnabled(true);
+		saved.put(id, old);
+	}
+
+	private void worldOn(Minecraft c) {
+		set("time_changer", "time", "night");
+		set("weather_changer", "weather", "rain");
+		set("hitbox", "color", 0xFFFF55FF);
+		set("block_overlay");
+		set("tnt_timer");
+		set("item_despawn");
+		set("loot_beams");
+		set("player_overlay", "mobs", true);
+		set("custom_fog");
+		set("camera", "distance", 6);
+		set("perspective", "hold", false);
+		vanillaHitbox = c.getRenderManager().isDebugBoundingBox();
+		c.getRenderManager().setDebugBoundingBox(true);
+		EntityPlayerSP p = c.thePlayer;
+		p.rotationPitch = p.prevRotationPitch = 35f;
+		double yaw = Math.toRadians(p.rotationYaw), fx = -Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = Math.sin(yaw);
+		World w = c.theWorld;
+		EntityTNTPrimed tnt = new EntityTNTPrimed(w, p.posX + fx * 5 - sx * 1.5, p.posY, p.posZ + fz * 5 - sz * 1.5, null);
+		tnt.fuse = 2000;
+		EntityItem apple = new EntityItem(w, p.posX + fx * 4 + sx * 1.2, p.posY + 0.3, p.posZ + fz * 4 + sz * 1.2, new ItemStack(Items.golden_apple));
+		EntityZombie z = new EntityZombie(w);
+		z.setPosition(p.posX + fx * 7 + sx * 2.5, p.posY, p.posZ + fz * 7 + sz * 2.5);
+		for (Entity e : new Entity[] {tnt, apple, z}) {
+			w.spawnEntityInWorld(e);
+			spawned.add(e);
+		}
+	}
+
+	private void worldOff(Minecraft c) {
+		for (Entity e : spawned) c.theWorld.removeEntity(e);
+		spawned.clear();
+		c.getRenderManager().setDebugBoundingBox(vanillaHitbox);
+		for (Map.Entry<String, Object[]> en : saved.entrySet()) {
+			ModuleState st = mib.modules.state(en.getKey());
+			Object[] old = en.getValue();
+			st.setEnabled((Boolean) old[0]);
+			for (int i = 1; i < old.length; i += 2) st.setOption((String) old[i], old[i + 1]);
+		}
+		saved.clear();
+		mib.config.save();
+		c.thePlayer.rotationPitch = c.thePlayer.prevRotationPitch = 0f;
 	}
 
 	private void done(Minecraft c) {

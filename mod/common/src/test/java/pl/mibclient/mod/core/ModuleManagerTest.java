@@ -63,6 +63,21 @@ class ModuleManagerTest {
 	}
 
 	@Test
+	void unavailableModuleHiddenAndOffButSettingKept() {
+		ModuleManager m = manager();
+		m.config().module("hitbox").setEnabled(true);
+		m.setUnavailable(new java.util.HashSet<String>(java.util.Arrays.asList("hitbox", "elytras")));
+		assertFalse(m.isOn("hitbox"));
+		assertNull(m.def("elytras"));
+		assertEquals(82, m.all().size());
+		m.toggle("hitbox");
+		assertTrue(m.config().module("hitbox").enabled(false));
+		m.setUnavailable(null);
+		assertTrue(m.isOn("hitbox"));
+		assertEquals(84, m.all().size());
+	}
+
+	@Test
 	void unknownIdIsOff() {
 		assertFalse(manager().isOn("waypoints"));
 	}

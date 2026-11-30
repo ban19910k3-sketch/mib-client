@@ -88,7 +88,17 @@ public final class Mib189 implements MenuActions {
 	public final ZoomState zoom = new ZoomState();
 	public final CombatTracker combat = new CombatTracker();
 	public final Meters meters = new Meters();
-	public final KeyBinding menuKey, zoomKey, stopwatchKey;
+	public final KeyBinding menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey;
+
+	/**
+	 * Moduły, których 1.8.9 nie ma albo których mod MiB jeszcze tu nie robi (znikają z menu, ustawienie gracza zostaje):
+	 * gra nie ma elytr, totemów, wskaźnika ataku, napisów dźwięków, powiadomień, shulkerów, osiągnięć z wymaganiami ani
+	 * dokładnej skali interfejsu; reszta wymaga zmian w kodzie gry (następne etapy).
+	 */
+	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
+			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations", "emotes", "item_physic", "uhc_overlay",
+			"color_saturation", "motion_blur", "viewmodel", "inventory", "scoreboard", "title_tweaker", "dark_mode", "sound_filters", "light_level",
+			"waypoints"));
 
 	private final long sessionStart = System.currentTimeMillis();
 	private long lastFrameNanos;
@@ -99,6 +109,11 @@ public final class Mib189 implements MenuActions {
 	private final Notice.Board notices = new Notice.Board();
 	private long noticeReadAt;
 	final Smoke189 smoke = System.getProperty("mib.smoketest") != null ? new Smoke189(this) : null;
+	final Pvp189 pvp = new Pvp189(this);
+	final Names189 names = new Names189(this);
+	final Camera189 camera = new Camera189(this);
+	final Extras189 extras = new Extras189(this);
+	final World189 world;
 
 	Mib189() {
 		instance = this;
@@ -108,15 +123,21 @@ public final class Mib189 implements MenuActions {
 		config = Config.load(new File(base, Config.FILE_NAME));
 		Lang.choose(config.language());
 		modules = new ModuleManager(config, ModuleCatalog.ALL);
+		modules.setUnavailable(UNAVAILABLE);
 		hud = new HudView(modules);
 		editor = new HudEditorModel(modules);
 		info = new ForgeGameInfo(this, sessionStart);
 		bridge = dir != null ? new LauncherBridge(base) : null;
+		world = new World189(this, base);
 		String cat = "key.category.mibclient.main";
 		menuKey = new KeyBinding("key.mibclient.menu", Keyboard.KEY_RSHIFT, cat);
 		zoomKey = new KeyBinding("key.mibclient.zoom", Keyboard.KEY_C, cat);
 		stopwatchKey = new KeyBinding("key.mibclient.stopwatch", Keyboard.KEY_J, cat);
-		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey}) ClientRegistry.registerKeyBinding(k);
+		perspectiveKey = new KeyBinding("key.mibclient.perspective", Keyboard.KEY_LMENU, cat);
+		snaplookKey = new KeyBinding("key.mibclient.snaplook", Keyboard.KEY_Z, cat);
+		for (int i = 0; i < extras.autoText.length; i++) extras.autoText[i] = new KeyBinding("key.mibclient.autotext" + (i + 1), Keyboard.KEY_NONE, cat);
+		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey}) ClientRegistry.registerKeyBinding(k);
+		for (KeyBinding k : extras.autoText) ClientRegistry.registerKeyBinding(k);
 	}
 
 	public int intOpt(String id, String key) {
@@ -149,6 +170,10 @@ public final class Mib189 implements MenuActions {
 		tickDeath(c);
 		tickCosmetics();
 		players.tick(c);
+		pvp.tick(c);
+		names.tick(c);
+		camera.tick(c);
+		extras.tick(c);
 		long now = System.currentTimeMillis();
 		tickOutbox(now);
 		if (bridge != null && now - noticeReadAt >= 1000) {
@@ -239,14 +264,16 @@ public final class Mib189 implements MenuActions {
 	public void onJoin(FMLNetworkEvent.ClientConnectedToServerEvent e) {
 		ServerData s = Minecraft.getMinecraft().getCurrentServerData();
 		modules.setBlocked(ServerRules.builtIn().blockedFor(s == null ? null : s.serverIP));
-		combat.reset();
+		pvp.reset();
+		pvp.listen(e.manager);
+		extras.joined(s);
 	}
 
 	@SubscribeEvent
 	public void onLeave(FMLNetworkEvent.ClientDisconnectionFromServerEvent e) {
 		modules.setBlocked(Collections.<String>emptySet());
 		players.reset();
-		combat.reset();
+		pvp.reset();
 	}
 
 	/** Brightness: jasność gry (gamma 0..1, 15 = pełna); po wyłączeniu wraca ustawienie gracza. */
@@ -304,7 +331,12 @@ public final class Mib189 implements MenuActions {
 	}
 
 	EntityLivingBase lastTarget() {
-		return null;
+		return pvp.lastTarget();
+	}
+
+	/** Wszystkie obiekty ze zdarzeniami gry (MibForge zapisuje je na obu szynach zdarzeń). */
+	Object[] listeners() {
+		return new Object[] {this, pvp, names, camera, extras, world};
 	}
 
 	// ===== Kosmetyki =====
@@ -384,7 +416,7 @@ public final class Mib189 implements MenuActions {
 		}
 	}
 
-	private static ResourceLocation register(String path, BufferedImage img) {
+	static ResourceLocation register(String path, BufferedImage img) {
 		ResourceLocation id = new ResourceLocation("mibclient", "dyn/" + path.replaceAll("[^a-z0-9_/.-]", "_") + "_" + (++texCounter));
 		Minecraft.getMinecraft().getTextureManager().loadTexture(id, new DynamicTexture(img));
 		return id;

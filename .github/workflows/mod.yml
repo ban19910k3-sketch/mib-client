@@ -65,8 +65,8 @@ jobs:
           THEME=${THEMES[$(( $(date +%j | sed 's/^0*//') % ${#THEMES[@]} ))]}
           echo "Motyw w teście: $THEME"
           timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ../gradlew -Psmoke -PmibTheme=$THEME runClient --stacktrace 2>&1 | tee test.log
-          for n in "menu true" "hud true" "world true" "menu-game true" "hud-game true" "cosmetics true" "ok"; do
-            grep -q "\[MIB-SMOKE\] $n" test.log || { echo "::error::Test uruchomienia 1.8.9: brak „$n”"; exit 1; }
+          for n in "menu true" "hud true" "world true" "menu-game true" "hud-game true" "modules true" "cosmetics true" "ok"; do
+            grep -q "\[MIB-SMOKE\] $n" test.log || { echo "::error::Test uruchomienia 1.8.9: brak „$n” — $(grep -m1 '\[MIB-SMOKE\] '"${n%% *}" test.log | sed 's/.*\[MIB-SMOKE\]//')"; exit 1; }
           done
           grep -qE "\[MIB-SMOKE\] theme [a-z]+ true" test.log || { echo "::error::Test uruchomienia 1.8.9: motyw $THEME"; exit 1; }
       - name: Gra jak z launchera (Forge, MCLC)

@@ -2,6 +2,7 @@ package pl.mibclient.mod.forge;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,6 +27,11 @@ import pl.mibclient.mod.core.MibPlayers;
 final class Players189 {
 	/** NetworkPlayerInfo.locationCape (field_178862_f w grze, nazwa MCP w środowisku deweloperskim). */
 	private static final Field CAPE = ReflectionHelper.findField(NetworkPlayerInfo.class, "locationCape", "field_178862_f");
+	/**
+	 * AbstractClientPlayer.getPlayerInfo: postać pamięta swój wpis z listy graczy, a serwer przy wejściu wysyła go dwa razy —
+	 * wtedy lista ma już nowszy wpis niż ten, z którego gra rysuje pelerynę.
+	 */
+	private static final Method INFO = ReflectionHelper.findMethod(AbstractClientPlayer.class, null, new String[] {"getPlayerInfo", "func_175155_b"});
 
 	private final Mib189 mib;
 	private MibPlayers list = MibPlayers.NONE;
@@ -76,20 +82,30 @@ final class Players189 {
 		if (c.theWorld == null) return;
 		for (EntityPlayer e : c.theWorld.playerEntities) {
 			if (!(e instanceof AbstractClientPlayer)) continue;
-			NetworkPlayerInfo info = Mib189.infoOf(e.getUniqueID());
-			if (info == null) continue;
 			ResourceLocation cape = mib.cosmeticFor((AbstractClientPlayer) e, "cape");
+			NetworkPlayerInfo own = null;
 			try {
-				ResourceLocation now = (ResourceLocation) CAPE.get(info);
-				if (cape != null) {
-					if (!original.containsKey(info)) original.put(info, new ResourceLocation[] {now});
-					if (!cape.equals(now)) CAPE.set(info, cape);
-				} else if (original.containsKey(info)) {
-					CAPE.set(info, original.remove(info)[0]);
-				}
-			} catch (IllegalAccessException ex) {
-				// pole bez dostępu: peleryna MiB się nie pokaże, gra działa dalej
+				own = (NetworkPlayerInfo) INFO.invoke(e);
+			} catch (Exception ex) {
+				// bez dostępu: tylko wpis z listy graczy
 			}
+			NetworkPlayerInfo listed = Mib189.infoOf(e.getUniqueID());
+			if (own != null) setCape(own, cape);
+			if (listed != null && listed != own) setCape(listed, cape);
+		}
+	}
+
+	private void setCape(NetworkPlayerInfo info, ResourceLocation cape) {
+		try {
+			ResourceLocation now = (ResourceLocation) CAPE.get(info);
+			if (cape != null) {
+				if (!original.containsKey(info)) original.put(info, new ResourceLocation[] {now});
+				if (!cape.equals(now)) CAPE.set(info, cape);
+			} else if (original.containsKey(info)) {
+				CAPE.set(info, original.remove(info)[0]);
+			}
+		} catch (IllegalAccessException ex) {
+			// pole bez dostępu: peleryna MiB się nie pokaże, gra działa dalej
 		}
 	}
 
