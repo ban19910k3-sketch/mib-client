@@ -7,8 +7,8 @@ import json, os, shutil
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'fabric', 'shaders')
 SAT = {0: 1.0, 1: 0.0, 2: 0.5, 3: 1.6, 4: 2.3}   # brak, szarość, słabe, mocne, bardzo mocne
 BLUR = {0: 0.0, 1: 0.45, 2: 0.65, 3: 0.82}        # brak, słabe, średnie, mocne
-# rodzina: (od wersji, motion blur działa)
-FAMILIES = {'f1': True, 'f2': True, 'f3': True, 'f4': True, 'f5': True, 'f6': True}
+# rodzina: (od wersji, motion blur działa); f0 = 1.8.9 (Forge, GLSL 1.20 — mod/forge189 bierze ją do zasobów)
+FAMILIES = {'f0': True, 'f1': True, 'f2': True, 'f3': True, 'f4': True, 'f5': True, 'f6': True}
 # 1.21.2–1.21.5: efekty gry nie mają celów trwałych między klatkami — poprzednią klatkę trzyma mod (PostChainMixin)
 # i podaje ją efektowi jako cel z zewnątrz o tej nazwie
 EXTERNAL_PREV = ('f2', 'f3')
@@ -50,8 +50,11 @@ def glsl(fam, kind):
     loc = 'layout(location = 0) ' if fam == 'f6' else ''
     s += '\n' + loc + 'in vec2 texCoord;\n\n' + loc + 'out vec4 fragColor;\n'
     s += {'color': MAIN_COLOR, 'blur': MAIN_BLUR, 'copy': MAIN_COPY}[kind]
-    if fam == 'f1':  # stary format: sampler wejścia nazywa się DiffuseSampler
+    if fam in ('f0', 'f1'):  # stary format: sampler wejścia nazywa się DiffuseSampler
         s = s.replace('InSampler', 'DiffuseSampler')
+    if fam == 'f0':  # 1.8.9: GLSL 1.20 jak shadery gry (sobel.vsh z „varying”)
+        s = s.replace('#version 150', '#version 120').replace('in vec2 texCoord;', 'varying vec2 texCoord;')
+        s = s.replace('\nout vec4 fragColor;\n', '').replace('fragColor', 'gl_FragColor').replace('texture(', 'texture2D(')
     return s
 
 
@@ -73,8 +76,8 @@ def old_program(frag, samplers, extra):
 def gen(fam):
     base = os.path.join(ROOT, fam, 'assets')
     vertex = 'minecraft:core/screenquad' if fam in ('f5', 'f6') else 'minecraft:post/sobel'
-    if fam == 'f1':
-        # 1.21–1.21.1: programy w przestrzeni minecraft (gra szuka ich po samej nazwie), łańcuchy w mibclient
+    if fam in ('f0', 'f1'):
+        # 1.8.9 i 1.20–1.21.1: programy w przestrzeni minecraft (gra szuka ich po samej nazwie), łańcuchy w mibclient
         p = os.path.join(base, 'minecraft', 'shaders', 'program')
         write(os.path.join(p, 'mib_color.fsh'), glsl(fam, 'color'))
         write(os.path.join(p, 'mib_blur.fsh'), glsl(fam, 'blur'))
@@ -97,14 +100,14 @@ def gen(fam):
             write(os.path.join(p, 'mib_' + k + '.fsh'), glsl(fam, k))
 
     def uniforms(vals):
-        if fam == 'f1' or fam == 'f2':
+        if fam in ('f0', 'f1', 'f2'):
             return [{"name": n, "values": [v]} for n, v in vals]
         if fam == 'f3':
             return [{"name": n, "type": "float", "values": [v]} for n, v in vals]
         return {"MibConfig": [{"name": n, "type": "float", "value": v} for n, v in vals]}
 
     def pass_(frag, inputs, out, vals=None):
-        if fam == 'f1':
+        if fam in ('f0', 'f1'):
             d = {"name": frag, "intarget": inputs[0][1], "outtarget": out}
             if len(inputs) > 1:
                 d["auxtargets"] = [{"name": "PrevSampler", "id": inputs[1][1]}]
@@ -116,9 +119,9 @@ def gen(fam):
             d["uniforms"] = uniforms(vals)
         return d
 
-    copy = 'blit' if fam == 'f1' else 'minecraft:post/blit' if fam == 'f2' else 'mibclient:post/mib_copy'
-    color = 'mib_color' if fam == 'f1' else 'mibclient:post/mib_color'
-    blur = 'mib_blur' if fam == 'f1' else 'mibclient:post/mib_blur'
+    copy = 'blit' if fam in ('f0', 'f1') else 'minecraft:post/blit' if fam == 'f2' else 'mibclient:post/mib_copy'
+    color = 'mib_color' if fam in ('f0', 'f1') else 'mibclient:post/mib_color'
+    blur = 'mib_blur' if fam in ('f0', 'f1') else 'mibclient:post/mib_blur'
     for s in SAT:
         for b in BLUR:
             if (s == 0 and b == 0) or (b and not FAMILIES[fam]):
@@ -126,13 +129,13 @@ def gen(fam):
             if b == 0:
                 passes = [pass_(color, [("In", "minecraft:main")], "swap", [("Saturation", SAT[s])]),
                           pass_(copy, [("In", "swap")], "minecraft:main")]
-                targets = ["swap"] if fam == 'f1' else {"swap": {}}
+                targets = ["swap"] if fam in ('f0', 'f1') else {"swap": {}}
             else:
                 prev = 'mibclient:previous' if fam in EXTERNAL_PREV else 'previous'
                 passes = [pass_(blur, [("In", "minecraft:main"), ("Prev", prev)], "swap", [("Saturation", SAT[s]), ("Strength", BLUR[b])]),
                           pass_(copy, [("In", "swap")], prev),
                           pass_(copy, [("In", "swap")], "minecraft:main")]
-                if fam == 'f1':
+                if fam in ('f0', 'f1'):
                     targets = ["swap", "previous"]
                 elif fam in EXTERNAL_PREV:
                     targets = {"swap": {}}
@@ -140,7 +143,7 @@ def gen(fam):
                     targets = {"swap": {}, "previous": {"persistent": True}}
             chain = {"targets": targets, "passes": passes}
             name = 'mib_s%d_b%d.json' % (s, b)
-            if fam == 'f1':
+            if fam in ('f0', 'f1'):
                 write(os.path.join(base, 'mibclient', 'shaders', 'post', name), chain)
             else:
                 write(os.path.join(base, 'mibclient', 'post_effect', name), chain)

@@ -97,7 +97,7 @@ public final class Mib189 implements MenuActions {
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
 			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations",
-			"color_saturation", "motion_blur", "viewmodel", "inventory", "dark_mode", "sound_filters"));
+			"viewmodel", "inventory", "dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
 	private long lastFrameNanos;
@@ -115,6 +115,7 @@ public final class Mib189 implements MenuActions {
 	final Marks189 marks = new Marks189(this);
 	final Emotes189 emotes = new Emotes189(this);
 	final Hud189 vanillaHud = new Hud189(this);
+	final Effects189 effects = new Effects189(this);
 	final World189 world;
 
 	Mib189() {
@@ -180,6 +181,7 @@ public final class Mib189 implements MenuActions {
 		extras.tick(c);
 		marks.tick(c);
 		emotes.tick(c);
+		effects.tick(c);
 		long now = System.currentTimeMillis();
 		tickOutbox(now);
 		if (bridge != null && now - noticeReadAt >= 1000) {

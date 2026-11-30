@@ -60,6 +60,8 @@ processResources {
 		include 'assets/mibclient/textures/**', 'assets/mibclient/font/*.json', 'assets/mibclient/icon.png'
 	}
 	from(langDir)
+	// Color saturation i Motion blur: efekty pełnoekranowe w formacie 1.8.9 (GLSL 1.20, generuje mod/tools/shaders.py)
+	from(rootProject.file('../fabric/shaders/f0'))
 	inputs.property('version', project.version)
 	filesMatching('mcmod.info') { expand version: project.version }
 }
