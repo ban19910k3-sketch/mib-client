@@ -23,6 +23,7 @@ public class MibForge {
 		Layers189.register(mib);
 		Emotes189.install();
 		Items189.install(mib);
+		Hand189.install(mib);
 		Theme189.register(mib);
 		System.out.println("[MIB] mod MiB 1.8.9 gotowy");
 	}

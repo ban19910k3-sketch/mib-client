@@ -97,7 +97,7 @@ public final class Mib189 implements MenuActions {
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
 			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations",
-			"viewmodel", "dark_mode", "sound_filters"));
+			"dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
 	private long lastFrameNanos;
