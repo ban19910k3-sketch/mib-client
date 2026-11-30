@@ -26,7 +26,7 @@ import net.minecraft.world.WorldType;
 /**
  * Test uruchomienia 1.8.9 (-Dmib.smoketest; jak SmokeTest w kopii Fabric): ekran tytułowy, menu, ustawienia modułu,
  * edytor HUD, płaski świat (-Dmib.smokeworld), menu i edytor HUD w grze, moduły świata (noc z deszczem, ramki, napisy nad
- * TNT, przedmiotem i mobem, promień, obwódka bloku, kamera 360° z własnym nickiem), kosmetyki z -Dmib.smokecos, pauza, haki
+ * TNT, przedmiotem i mobem, promień, obwódka bloku, światło, punkt Waypoints, kamera 360° z własnym nickiem), kosmetyki z -Dmib.smokecos, pauza, haki
  * motywu; wypisuje [MIB-SMOKE] i zamyka grę. Zrzuty w <gra>/screenshots/mib-*.png.
  */
 final class Smoke189 {
@@ -109,7 +109,7 @@ final class Smoke189 {
 				mib.camera.setFree(false);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
 				mib.applyCosmetic("cape", "test:cape", cos("cape_anim"));
@@ -202,6 +202,8 @@ final class Smoke189 {
 		set("custom_fog");
 		set("camera", "distance", 6);
 		set("perspective", "hold", false);
+		set("light_level");
+		set("waypoints", pl.mibclient.mod.core.modules.Waypoints.KEY, null);
 		vanillaHitbox = c.getRenderManager().isDebugBoundingBox();
 		c.getRenderManager().setDebugBoundingBox(true);
 		EntityPlayerSP p = c.thePlayer;
@@ -217,6 +219,9 @@ final class Smoke189 {
 			w.spawnEntityInWorld(e);
 			spawned.add(e);
 		}
+		// punkt 6 bloków przed graczem (jak klawisz N w tym miejscu)
+		pl.mibclient.mod.core.modules.Waypoints.add(mib.modules.state("waypoints"), mib.worldKey(), mib.dimension(), (int) Math.floor(p.posX + fx * 6),
+				(int) Math.floor(p.posY), (int) Math.floor(p.posZ + fz * 6), "MiB");
 	}
 
 	private void worldOff(Minecraft c) {

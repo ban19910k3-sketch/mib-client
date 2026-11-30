@@ -88,7 +88,7 @@ public final class Mib189 implements MenuActions {
 	public final ZoomState zoom = new ZoomState();
 	public final CombatTracker combat = new CombatTracker();
 	public final Meters meters = new Meters();
-	public final KeyBinding menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey;
+	public final KeyBinding menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey;
 
 	/**
 	 * Moduły, których 1.8.9 nie ma albo których mod MiB jeszcze tu nie robi (znikają z menu, ustawienie gracza zostaje):
@@ -97,8 +97,7 @@ public final class Mib189 implements MenuActions {
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
 			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations", "emotes", "item_physic", "uhc_overlay",
-			"color_saturation", "motion_blur", "viewmodel", "inventory", "scoreboard", "title_tweaker", "dark_mode", "sound_filters", "light_level",
-			"waypoints"));
+			"color_saturation", "motion_blur", "viewmodel", "inventory", "scoreboard", "title_tweaker", "dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
 	private long lastFrameNanos;
@@ -113,6 +112,7 @@ public final class Mib189 implements MenuActions {
 	final Names189 names = new Names189(this);
 	final Camera189 camera = new Camera189(this);
 	final Extras189 extras = new Extras189(this);
+	final Marks189 marks = new Marks189(this);
 	final World189 world;
 
 	Mib189() {
@@ -135,8 +135,9 @@ public final class Mib189 implements MenuActions {
 		stopwatchKey = new KeyBinding("key.mibclient.stopwatch", Keyboard.KEY_J, cat);
 		perspectiveKey = new KeyBinding("key.mibclient.perspective", Keyboard.KEY_LMENU, cat);
 		snaplookKey = new KeyBinding("key.mibclient.snaplook", Keyboard.KEY_Z, cat);
+		waypointKey = new KeyBinding("key.mibclient.waypoint", Keyboard.KEY_N, cat);
 		for (int i = 0; i < extras.autoText.length; i++) extras.autoText[i] = new KeyBinding("key.mibclient.autotext" + (i + 1), Keyboard.KEY_NONE, cat);
-		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey}) ClientRegistry.registerKeyBinding(k);
+		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey}) ClientRegistry.registerKeyBinding(k);
 		for (KeyBinding k : extras.autoText) ClientRegistry.registerKeyBinding(k);
 	}
 
@@ -174,6 +175,7 @@ public final class Mib189 implements MenuActions {
 		names.tick(c);
 		camera.tick(c);
 		extras.tick(c);
+		marks.tick(c);
 		long now = System.currentTimeMillis();
 		tickOutbox(now);
 		if (bridge != null && now - noticeReadAt >= 1000) {
@@ -336,7 +338,7 @@ public final class Mib189 implements MenuActions {
 
 	/** Wszystkie obiekty ze zdarzeniami gry (MibForge zapisuje je na obu szynach zdarzeń). */
 	Object[] listeners() {
-		return new Object[] {this, pvp, names, camera, extras, world};
+		return new Object[] {this, pvp, names, camera, extras, world, marks};
 	}
 
 	// ===== Kosmetyki =====
