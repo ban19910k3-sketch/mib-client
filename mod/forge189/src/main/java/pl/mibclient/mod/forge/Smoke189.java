@@ -110,7 +110,7 @@ final class Smoke189 {
 				mib.camera.setFree(false);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
 				// emotka widoczna na zrzucie 07-cape (od tyłu, w dzień)
@@ -208,6 +208,8 @@ final class Smoke189 {
 		set("camera", "distance", 6);
 		set("perspective", "hold", false);
 		set("light_level");
+		set("item_physic");
+		set("uhc_overlay");
 		set("emotes", "camera", false);
 		set("waypoints", pl.mibclient.mod.core.modules.Waypoints.KEY, null);
 		vanillaHitbox = c.getRenderManager().isDebugBoundingBox();

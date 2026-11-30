@@ -96,7 +96,7 @@ public final class Mib189 implements MenuActions {
 	 * dokładnej skali interfejsu, a animacje 1.7 (blok mieczem) ma sama; reszta wymaga zmian w kodzie gry (następne etapy).
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
-			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations", "item_physic", "uhc_overlay",
+			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations",
 			"color_saturation", "motion_blur", "viewmodel", "inventory", "scoreboard", "title_tweaker", "dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
