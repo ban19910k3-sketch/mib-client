@@ -16,6 +16,9 @@ import net.minecraft.entity.monster.EntityZombie;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
+import net.minecraft.scoreboard.IScoreObjectiveCriteria;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.Scoreboard;
 import pl.mibclient.mod.core.ModuleState;
 import net.minecraft.client.gui.GuiIngameMenu;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -110,7 +113,7 @@ final class Smoke189 {
 				mib.camera.setFree(false);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
 				// emotka widoczna na zrzucie 07-cape (od tyłu, w dzień)
@@ -181,6 +184,7 @@ final class Smoke189 {
 	private final Map<String, Object[]> saved = new HashMap<String, Object[]>();
 	private final List<Entity> spawned = new ArrayList<Entity>();
 	private boolean vanillaHitbox;
+	private ScoreObjective testObjective;
 
 	private void set(String id, Object... opts) {
 		ModuleState st = mib.modules.state(id);
@@ -209,6 +213,17 @@ final class Smoke189 {
 		set("perspective", "hold", false);
 		set("light_level");
 		set("item_physic");
+		set("scoreboard", "hide", false, "scale", 150, "hide_numbers", true);
+		set("title_tweaker", "scale", 50);
+		Scoreboard sb = c.theWorld.getScoreboard();
+		testObjective = sb.addScoreObjective("mibtest", IScoreObjectiveCriteria.DUMMY);
+		testObjective.setDisplayName("MiB Client");
+		sb.setObjectiveInDisplaySlot(1, testObjective);
+		sb.getValueFromObjective("Gracz", testObjective).setScorePoints(7);
+		sb.getValueFromObjective("Serwer", testObjective).setScorePoints(3);
+		c.ingameGUI.displayTitle(null, null, 5, 120, 10);
+		c.ingameGUI.displayTitle("MiB", null, -1, -1, -1);
+		c.ingameGUI.displayTitle(null, "Client 1.8.9", -1, -1, -1);
 		set("uhc_overlay");
 		set("emotes", "camera", false);
 		set("waypoints", pl.mibclient.mod.core.modules.Waypoints.KEY, null);
@@ -233,6 +248,8 @@ final class Smoke189 {
 	}
 
 	private void worldOff(Minecraft c) {
+		if (testObjective != null) c.theWorld.getScoreboard().removeObjective(testObjective);
+		testObjective = null;
 		for (Entity e : spawned) c.theWorld.removeEntity(e);
 		spawned.clear();
 		c.getRenderManager().setDebugBoundingBox(vanillaHitbox);
