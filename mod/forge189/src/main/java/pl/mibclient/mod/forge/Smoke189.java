@@ -26,7 +26,7 @@ import net.minecraft.world.WorldType;
 /**
  * Test uruchomienia 1.8.9 (-Dmib.smoketest; jak SmokeTest w kopii Fabric): ekran tytułowy, menu, ustawienia modułu,
  * edytor HUD, płaski świat (-Dmib.smokeworld), menu i edytor HUD w grze, moduły świata (noc z deszczem, ramki, napisy nad
- * TNT, przedmiotem i mobem, promień, obwódka bloku, światło, punkt Waypoints, kamera 360° z własnym nickiem), kosmetyki z -Dmib.smokecos, pauza, haki
+ * TNT, przedmiotem i mobem, promień, obwódka bloku, światło, punkt Waypoints, kamera 360° z własnym nickiem i emotką), kosmetyki z -Dmib.smokecos, pauza, haki
  * motywu; wypisuje [MIB-SMOKE] i zamyka grę. Zrzuty w <gra>/screenshots/mib-*.png.
  */
 final class Smoke189 {
@@ -103,15 +103,19 @@ final class Smoke189 {
 			case 8:
 				shot(c, "06b-world");
 				mib.camera.setFree(true);
+				mib.emotes.startForTest("wave");
 				break;
 			case 9: {
 				shot(c, "06c-freelook");
 				mib.camera.setFree(false);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
+				// emotka widoczna na zrzucie 07-cape (od tyłu, w dzień)
+				set("emotes", "camera", false);
+				mib.emotes.startForTest("dab");
 				mib.applyCosmetic("cape", "test:cape", cos("cape_anim"));
 				mib.applyCosmetic("wings", "test:wings", cos("cape"));
 				mib.applyCosmetic("hat", "test:hat", cos("cape"));
@@ -152,6 +156,7 @@ final class Smoke189 {
 			case 15: {
 				shot(c, "12-pause");
 				c.displayGuiScreen(null);
+				restore();
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"cape", "cape_on_player", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
 						"back_drawn", "fairy_drawn", "aura_drawn", "hud"}) if (!Mib189.hooks.contains(h)) miss.add(h);
@@ -203,6 +208,7 @@ final class Smoke189 {
 		set("camera", "distance", 6);
 		set("perspective", "hold", false);
 		set("light_level");
+		set("emotes", "camera", false);
 		set("waypoints", pl.mibclient.mod.core.modules.Waypoints.KEY, null);
 		vanillaHitbox = c.getRenderManager().isDebugBoundingBox();
 		c.getRenderManager().setDebugBoundingBox(true);
@@ -228,6 +234,12 @@ final class Smoke189 {
 		for (Entity e : spawned) c.theWorld.removeEntity(e);
 		spawned.clear();
 		c.getRenderManager().setDebugBoundingBox(vanillaHitbox);
+		restore();
+		c.thePlayer.rotationPitch = c.thePlayer.prevRotationPitch = 0f;
+	}
+
+	/** Ustawienia modułów sprzed testu. */
+	private void restore() {
 		for (Map.Entry<String, Object[]> en : saved.entrySet()) {
 			ModuleState st = mib.modules.state(en.getKey());
 			Object[] old = en.getValue();
@@ -236,7 +248,6 @@ final class Smoke189 {
 		}
 		saved.clear();
 		mib.config.save();
-		c.thePlayer.rotationPitch = c.thePlayer.prevRotationPitch = 0f;
 	}
 
 	private void done(Minecraft c) {

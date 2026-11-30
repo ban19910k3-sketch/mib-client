@@ -88,15 +88,15 @@ public final class Mib189 implements MenuActions {
 	public final ZoomState zoom = new ZoomState();
 	public final CombatTracker combat = new CombatTracker();
 	public final Meters meters = new Meters();
-	public final KeyBinding menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey;
+	public final KeyBinding menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey, emoteKey;
 
 	/**
 	 * Moduły, których 1.8.9 nie ma albo których mod MiB jeszcze tu nie robi (znikają z menu, ustawienie gracza zostaje):
 	 * gra nie ma elytr, totemów, wskaźnika ataku, napisów dźwięków, powiadomień, shulkerów, osiągnięć z wymaganiami ani
-	 * dokładnej skali interfejsu; reszta wymaga zmian w kodzie gry (następne etapy).
+	 * dokładnej skali interfejsu, a animacje 1.7 (blok mieczem) ma sama; reszta wymaga zmian w kodzie gry (następne etapy).
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
-			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations", "emotes", "item_physic", "uhc_overlay",
+			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations", "item_physic", "uhc_overlay",
 			"color_saturation", "motion_blur", "viewmodel", "inventory", "scoreboard", "title_tweaker", "dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
@@ -113,6 +113,7 @@ public final class Mib189 implements MenuActions {
 	final Camera189 camera = new Camera189(this);
 	final Extras189 extras = new Extras189(this);
 	final Marks189 marks = new Marks189(this);
+	final Emotes189 emotes = new Emotes189(this);
 	final World189 world;
 
 	Mib189() {
@@ -136,8 +137,9 @@ public final class Mib189 implements MenuActions {
 		perspectiveKey = new KeyBinding("key.mibclient.perspective", Keyboard.KEY_LMENU, cat);
 		snaplookKey = new KeyBinding("key.mibclient.snaplook", Keyboard.KEY_Z, cat);
 		waypointKey = new KeyBinding("key.mibclient.waypoint", Keyboard.KEY_N, cat);
+		emoteKey = new KeyBinding("key.mibclient.emote", Keyboard.KEY_B, cat);
 		for (int i = 0; i < extras.autoText.length; i++) extras.autoText[i] = new KeyBinding("key.mibclient.autotext" + (i + 1), Keyboard.KEY_NONE, cat);
-		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey}) ClientRegistry.registerKeyBinding(k);
+		for (KeyBinding k : new KeyBinding[] {menuKey, zoomKey, stopwatchKey, perspectiveKey, snaplookKey, waypointKey, emoteKey}) ClientRegistry.registerKeyBinding(k);
 		for (KeyBinding k : extras.autoText) ClientRegistry.registerKeyBinding(k);
 	}
 
@@ -176,6 +178,7 @@ public final class Mib189 implements MenuActions {
 		camera.tick(c);
 		extras.tick(c);
 		marks.tick(c);
+		emotes.tick(c);
 		long now = System.currentTimeMillis();
 		tickOutbox(now);
 		if (bridge != null && now - noticeReadAt >= 1000) {

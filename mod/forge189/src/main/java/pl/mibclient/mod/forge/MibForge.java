@@ -21,6 +21,7 @@ public class MibForge {
 			FMLCommonHandler.instance().bus().register(l);
 		}
 		Layers189.register(mib);
+		Emotes189.install();
 		Theme189.register(mib);
 		System.out.println("[MIB] mod MiB 1.8.9 gotowy");
 	}
