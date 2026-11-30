@@ -11,7 +11,7 @@ test('planMod: kiedy wgrać mod MiB', () => {
   assert.strictEqual(m.planMod({ gv: '1.21.11', loader: 'fabric', enabled: true, jarExists: true }).use, true);
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: 'forge', enabled: true, jarExists: true }), { use: false, reason: 'loader_conflict' });
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: null, enabled: false, jarExists: true }), { use: false, reason: 'off' });
-  assert.deepStrictEqual(m.planMod({ gv: '1.8.9', loader: null, enabled: true, jarExists: true }), { use: false, reason: 'unsupported' });
+  assert.deepStrictEqual(m.planMod({ gv: '1.12.2', loader: null, enabled: true, jarExists: true }), { use: false, reason: 'unsupported' });
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: null, enabled: true, jarExists: false }), { use: false, reason: 'missing_jar' });
 });
 
@@ -20,7 +20,13 @@ test('TARGETS: wszystkie wersje od 1.20 do 26.3, te same co mod/versions', () =>
   assert.deepStrictEqual([...m.VERSIONS].sort(), dirs);
   for (const v of m.VERSIONS) assert.strictEqual(m.TARGETS[v].jar, 'mib-mod-fabric-' + v + '.jar');
   for (const v of ['1.20', '1.20.1', '1.20.4', '1.20.6', '1.21', '1.21.5', '1.21.11', '26.1', '26.3']) assert.strictEqual(m.planMod({ gv: v, loader: null, enabled: true, jarExists: true }).use, true);
-  for (const v of ['1.19.4', '1.8.9', '26.4']) assert.strictEqual(m.planMod({ gv: v, loader: null, enabled: true, jarExists: true }).reason, 'unsupported');
+  // 1.8.9 (od 1.1.0): Forge, osobny plik, bez bibliotek z Modrinth; z innym loaderem w folderze — bez moda MiB
+  assert.deepStrictEqual(m.TARGETS['1.8.9'], { loader: 'forge', jar: 'mib-mod-forge-1.8.9.jar', deps: [] });
+  assert.strictEqual(m.planMod({ gv: '1.8.9', loader: null, enabled: true, jarExists: true }).use, true);
+  assert.strictEqual(m.planMod({ gv: '1.8.9', loader: 'forge', enabled: true, jarExists: true }).use, true);
+  assert.strictEqual(m.planMod({ gv: '1.8.9', loader: 'fabric', enabled: true, jarExists: true }).reason, 'loader_conflict');
+  assert.ok(m.MIB_VERSIONS.includes('1.8.9') && m.MIB_VERSIONS.includes('1.20.1') && !m.MIB_VERSIONS.includes('1.12.2'));
+  for (const v of ['1.19.4', '1.12.2', '26.4']) assert.strictEqual(m.planMod({ gv: v, loader: null, enabled: true, jarExists: true }).reason, 'unsupported');
 });
 
 const PERF = ['lithium', 'ferrite-core', 'entityculling', 'immediatelyfast'];
@@ -179,6 +185,16 @@ test('prepareMibMod: aktywny — kopiuje mod, dociąga zależności, ustawia Fab
   await d.run();
   assert.strictEqual(d.deps.length, 6);
   assert.deepStrictEqual(d.inst.mibDeps, ['fabric-api', 'sodium', ...PERF].map(jar));
+});
+
+test('prepareMibMod: 1.8.9 (Forge, od 1.1.0) — kopiuje mod Forge, bez bibliotek z Modrinth, ustawia Forge', async () => {
+  const d = setup();
+  fs.writeFileSync(path.join(d.resDir, 'mib-mod-forge-1.8.9.jar'), 'JAR-FORGE');
+  const r = await d.run({ gv: '1.8.9' });
+  assert.deepStrictEqual(r, { active: true, jvmArgs: ['-Dmib.dir=' + d.mibDir] });
+  assert.strictEqual(fs.readFileSync(OWN(d), 'utf8'), 'JAR-FORGE');
+  assert.deepStrictEqual(d.deps, []);
+  assert.deepStrictEqual(d.inst, { loader: 'forge', loaderByMib: true });
 });
 
 test('prepareMibMod: wyłączony — usuwa mod i cofa to, co dodał (sam MiB w folderze)', async () => {

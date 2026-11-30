@@ -1,0 +1,13 @@
+// Mod MiB na Minecraft 1.8.9 (Forge) — osobny build: Forge 1.8.9 budowany wtyczką gg.essential.loom (nazwy MCP),
+// która nie może żyć w jednym buildzie z fabric-loom wersji 1.20–26.x. Część wspólna: ../common (Java 8).
+pluginManagement {
+	repositories {
+		mavenCentral()
+		gradlePluginPortal()
+		maven { url = 'https://maven.fabricmc.net/' }
+		maven { url = 'https://maven.architectury.dev/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
+		maven { url = 'https://repo.essential.gg/repository/maven-public' }
+	}
+}
+rootProject.name = 'mibclient-forge189'

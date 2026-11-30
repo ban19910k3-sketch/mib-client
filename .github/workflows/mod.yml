@@ -1,4 +1,4 @@
-# Buduje mod MiB dla każdej wersji gry (1.20–26.3, osobne zadania równolegle) i sprawdza go w prawdziwym kliencie:
+# Buduje mod MiB dla każdej wersji gry (1.20–26.3 Fabric i od 1.1.0 1.8.9 Forge, osobne zadania równolegle) i sprawdza go w prawdziwym kliencie:
 # od 1.21.4 automatyczny test Fabric ze zrzutami (artefakt "zrzuty-<wersja>"), starsze: test uruchomienia
 # (gra otwiera menu i edytor HUD, sprawdza wszystkie wstawki, od 1.1.0 wchodzi do płaskiego świata z menu i edytorem HUD,
 # zakłada kosmetyki MiB, sprawdza ozdoby motywu świątecznego, robi zrzuty screenshots/mib-*.png, potem sama się zamyka). Przy błędzie najważniejsze linie logu trafiają do adnotacji.
@@ -6,7 +6,7 @@ name: Mod MiB
 
 on:
   push:
-    paths: ['mod/**', 'lib/mibmod.js', 'test/e2e/mods.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh']
+    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge189.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh']
   workflow_dispatch:
     inputs:
       versions:
@@ -29,6 +29,63 @@ jobs:
       - name: Część wspólna i bloki wersji
         working-directory: mod
         run: ./gradlew -PcommonOnly :common:test mibPpCheck --stacktrace
+
+  # 1.8.9 (od 1.1.0): osobny build Forge (mod/forge189, Java 8), test uruchomienia w środowisku deweloperskim i gra jak
+  # z launchera (test/e2e/forge189.e2e.js: Forge z pliku universal, MCLC, nazwy SRG); motyw z daty dnia — co dzień inne święto
+  forge189:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    name: '1.8.9 (Forge)'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            25
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: bash .github/workflows/retry.sh npm ci
+      # LWJGL 2 pod Xvfb potrzebuje xrandr (lista trybów ekranu)
+      - run: bash .github/workflows/apt.sh xvfb x11-xserver-utils mesa-utils
+      - name: Zbuduj
+        shell: bash
+        working-directory: mod/forge189
+        run: bash ../../.github/workflows/retry.sh bash -c 'set -o pipefail; ../gradlew build --stacktrace $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
+      - name: Test uruchomienia
+        shell: bash
+        working-directory: mod/forge189
+        run: |
+          set -o pipefail
+          THEMES=(halloween boze sylwester walentynki wielkanoc primaaprilis urodzinymc dziendziecka wakacje urodzinymib niepodleglosc none)
+          THEME=${THEMES[$(( $(date +%j | sed 's/^0*//') % ${#THEMES[@]} ))]}
+          echo "Motyw w teście: $THEME"
+          timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ../gradlew -Psmoke -PmibTheme=$THEME runClient --stacktrace 2>&1 | tee test.log
+          for n in "menu true" "hud true" "world true" "menu-game true" "hud-game true" "cosmetics true" "ok"; do
+            grep -q "\[MIB-SMOKE\] $n" test.log || { echo "::error::Test uruchomienia 1.8.9: brak „$n”"; exit 1; }
+          done
+          grep -qE "\[MIB-SMOKE\] theme [a-z]+ true" test.log || { echo "::error::Test uruchomienia 1.8.9: motyw $THEME"; exit 1; }
+      - name: Gra jak z launchera (Forge, MCLC)
+        run: MIB_SHOTS=mod/forge189/launcher-shots xvfb-run -a -s "-screen 0 1280x720x24" node test/e2e/forge189.e2e.js mod/forge189/build/libs/mib-mod-forge-1.8.9.jar halloween
+      - name: Błędy jako adnotacje
+        if: failure()
+        shell: bash
+        working-directory: mod/forge189
+        run: bash ../../.github/workflows/annotate.sh "$(ls -t test.log build.log 2>/dev/null | head -1)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zrzuty-1.8.9
+          if-no-files-found: ignore
+          path: |
+            mod/forge189/run/screenshots/*.png
+            mod/forge189/launcher-shots/*.png
+            mod/forge189/build/libs/mib-mod-forge-1.8.9.jar
+            mod/forge189/test.log
 
   # lista wersji gry = katalogi mod/versions/<wersja>
   versions:

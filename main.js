@@ -358,8 +358,8 @@ ipcMain.handle('versions', async () => {
   return m.versions.filter(v => v.type === 'release' && mibmod.cmpVersion(v.id, MIN_GAME) >= 0).map(v => v.id);
 });
 const MIN_GAME = '1.8.9';
-// Wersje gry z modem MiB (lib/mibmod.js VERSIONS): pozostałe lista wersji oznacza „bez moda MiB”
-ipcMain.handle('mib:versions', () => mibmod.VERSIONS);
+// Wersje gry z modem MiB (lib/mibmod.js MIB_VERSIONS: Fabric i od 1.1.0 Forge 1.8.9): pozostałe lista wersji oznacza „bez moda MiB”
+ipcMain.handle('mib:versions', () => mibmod.MIB_VERSIONS);
 
 // Logowanie przez oficjalny mechanizm Microsoft (okno logowania Microsoftu, bez własnego formularza haseł)
 const accLoad = () => rd('accounts.json', { active: null, list: [] });
@@ -1024,14 +1024,8 @@ async function ensureFabric(root, mc) {
     throw e;
   }
 }
-async function ensureForge(root, mc) {
-  const pr = (await (await fetch('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json')).json()).promos || {}, v = pr[mc + '-recommended'] || pr[mc + '-latest'];
-  if (!v) throw new Error('Forge nie obsługuje wersji ' + mc);
-  const f = path.join(root, 'forge-cache', 'forge-' + mc + '-' + v + '-installer.jar'); if (fs.existsSync(f)) return f;
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  for (const n of [mc + '-' + v, mc + '-' + v + '-' + mc]) { const r = await fetch('https://maven.minecraftforge.net/net/minecraftforge/forge/' + n + '/forge-' + n + '-installer.jar'); if (r.ok) { fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; } }
-  throw new Error('nie udało się pobrać instalatora Forge');
-}
+// instalator Forge (od 1.1.0 w lib/mibmod.js — ten sam w teście 1.8.9 z modem MiB)
+const ensureForge = (root, mc) => mibmod.forgeInstaller({ root, mc, fetch: (...a) => fetch(...a) });
 // ---- Nakładka HUD (Right Shift) ----
 // Z modem MiB menu jest w samej grze: launcher tylko obsługuje zmianę konta przez pliki w <gra>/mib (bez starej nakładki)
 let ov = null, fgProc = null, menuOpen = false, fg = true, hooked = false, bridge = null;

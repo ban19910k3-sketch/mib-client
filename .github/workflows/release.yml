@@ -55,8 +55,35 @@ jobs:
           path: mod/versions/${{ matrix.mc }}/build/libs/mib-mod-fabric-${{ matrix.mc }}.jar
           if-no-files-found: error
 
+  # 1.8.9 (od 1.1.0): mod MiB na Forge — osobny build mod/forge189 (Java 8 do kompilacji)
+  mod189:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            8
+            25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Zbuduj mod 1.8.9
+        shell: bash
+        working-directory: mod/forge189
+        run: bash ../../.github/workflows/retry.sh bash -c 'set -o pipefail; ../gradlew build --no-daemon $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
+      - name: Błędy jako adnotacje
+        if: failure()
+        shell: bash
+        working-directory: mod/forge189
+        run: bash ../../.github/workflows/annotate.sh build.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mod-forge-1.8.9
+          path: mod/forge189/build/libs/mib-mod-forge-1.8.9.jar
+          if-no-files-found: error
+
   build:
-    needs: mod
+    needs: [mod, mod189]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6

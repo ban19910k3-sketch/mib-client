@@ -121,7 +121,7 @@ function png(w, h, px) {
     // wersje bez moda MiB (1.1.0): dopisek na liście wersji i w karcie wersji, wersja z modem bez dopisku
     {
       const vs = await w.$$eval('#sel option', os => os.map(o => [o.value, o.textContent]));
-      const mibV = require('../../lib/mibmod').VERSIONS;
+      const mibV = require('../../lib/mibmod').MIB_VERSIONS;
       const no = vs.find(([v]) => !mibV.includes(v)), yes = vs.find(([v]) => mibV.includes(v));
       assert.ok(no && yes, 'na liście są wersje z modem MiB i bez niego: ' + JSON.stringify(vs.slice(0, 6)));
       assert.equal(no[1], no[0] + ' · bez moda MiB');
