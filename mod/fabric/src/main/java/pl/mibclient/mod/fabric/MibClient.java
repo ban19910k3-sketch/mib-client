@@ -162,9 +162,18 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		// resourcepacks/<id> w jarze moda (dynia; od 0.25.0 zielone przyciski ze śniegiem); poza świętem paczki nie ma
 		// i gra rysuje zwykłe przyciski
 		String pack = pl.mibclient.mod.core.Theme.HALLOWEEN ? "halloween" : "boze".equals(pl.mibclient.mod.core.Theme.ID) ? "boze" : null;
+		//#if MC >= 1.20.2
 		if (pack != null) FabricLoader.getInstance().getModContainer("mibclient").ifPresent(m ->
 				net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(MibId.fromNamespaceAndPath("mibclient", pack), m,
 						Component.literal("MiB " + pack), net.fabricmc.fabric.api.resource.ResourcePackActivationType.ALWAYS_ENABLED));
+		//#else
+		// do 1.20.1 przyciski są w widgets.png razem z paskiem przedmiotów (paczka nie może go podmienić bez grafik gry):
+		// mod rysuje przyciski i suwaki ze swoich arkuszy (mod/tools/legacy_widgets.py, LegacyButtonMixin, LegacySliderMixin)
+		if (pack != null) {
+			legacyWidgets = MibId.fromNamespaceAndPath("mibclient", "textures/gui/legacy/" + pack + "/widgets.png");
+			legacySlider = MibId.fromNamespaceAndPath("mibclient", "textures/gui/legacy/" + pack + "/slider.png");
+		}
+		//#endif
 		extras = new Extras(this);
 		Extras.register();
 		Looks.register();
@@ -1142,6 +1151,9 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	 * Test uruchomienia dla wersji bez testu klienta Fabric (-Dmib.smoketest): po wczytaniu gry otwiera menu
 	 * i edytor HUD, wczytuje klasy z wstawkami (błąd wstawki = awaria), wypisuje [MIB-SMOKE] ok i zamyka grę.
 	 */
+	/** Przyciski i suwaki święta do 1.20.1 (null poza Halloween i Bożym Narodzeniem i od 1.20.2 — tam paczka zasobów). */
+	public static MibId legacyWidgets, legacySlider;
+
 	private final class SmokeTest {
 		private int ticks, step, wait;
 		// od 1.1.0 (-Dmib.smokeworld, wersje bez testu klienta Fabric): potem płaski świat, gra, menu i edytor HUD w świecie
@@ -1158,7 +1170,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 			boolean loading = c.getOverlay() != null;
 			//#endif
 			if (step == 0 && (loading || Input.screen(c) == null)) return;
-			if (step == 4) {
+			if (step == 5) {
 				// czekanie na świat (ekran wczytywania znika, gracz stoi w świecie), najwyżej 5 minut
 				boolean in = c.level != null && c.player != null && Input.screen(c) == null;
 				if (!in && ++wait < 6000) return;
@@ -1174,6 +1186,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 			ticks = 0;
 			switch (step++) {
 				case 0:
+					// najpierw ekran tytułowy (przy pierwszym uruchomieniu gra pokazuje ekran dostępności): logo MiB, ozdoby święta
+					if (!(Input.screen(c) instanceof TitleScreen)) Input.open(c, new TitleScreen());
+					break;
+				case 1:
+					shot(c, "00-title");
 					// nazwy Mojanga: środowisko deweloperskie i gra od 26.1; gra 1.21.x z launchera ma nazwy pośrednie
 					// (od 0.47.0 test działa też w grze z launchera — test z popularnymi modami)
 					try {
@@ -1184,16 +1201,16 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					}
 					Input.open(c, new MenuScreen(MibClient.this, null));
 					break;
-				case 1:
+				case 2:
 					System.out.println("[MIB-SMOKE] menu " + (Input.screen(c) instanceof MenuScreen m && m.frames() > 0));
 					shot(c, "01-menu");
 					if (Input.screen(c) instanceof MenuScreen m) m.view().openSettings("fps");
 					break;
-				case 2:
+				case 3:
 					shot(c, "02-settings");
 					openHudEditor(null);
 					break;
-				case 3:
+				case 4:
 					System.out.println("[MIB-SMOKE] hud " + (Input.screen(c) instanceof HudEditorScreen h && h.frames() > 0));
 					shot(c, "03-hud");
 					// od 1.1.0: wczytanie wszystkich klas gry z wstawkami (także świata i postaci, których menu nie
@@ -1213,26 +1230,82 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					System.out.println("[MIB-SMOKE] ok");
 					c.stop();
 					break;
-				case 4:
+				case 5:
 					System.out.println("[MIB-SMOKE] world true");
 					shot(c, "04-game");
 					Input.open(c, new MenuScreen(MibClient.this, null));
 					break;
-				case 5:
+				case 6:
 					System.out.println("[MIB-SMOKE] menu-game " + (Input.screen(c) instanceof MenuScreen m && m.frames() > 0));
 					shot(c, "05-menu-game");
 					openHudEditor(null);
 					break;
-				case 6:
+				case 7:
 					System.out.println("[MIB-SMOKE] hud-game " + (Input.screen(c) instanceof HudEditorScreen h && h.frames() > 0));
 					shot(c, "06-hud-game");
 					Input.open(c, null);
+					// kosmetyki MiB jak po założeniu w menu (obrazki z mod/fabric/smoke, te same co w teście gry od 1.21.4)
+					applyCape("test:cape", cos("cape_anim"));
+					applyCosmetic("wings", "test:wings", cos("cape"));
+					applyCosmetic("hat", "test:hat", cos("cape"));
+					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
 					break;
-				case 7:
-					shot(c, "07-game");
+				case 8:
+					shot(c, "07-cape");
+					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+					break;
+				case 9:
+					shot(c, "08-hat");
+					applyCosmetic("wings", "test:fairy", cos("fairy"));
+					applyCosmetic("aura", "test:halloween_aura_magic:1", cos("aura"));
+					applyCosmetic("mask", "test:mask", cos("cape"));
+					applyCosmetic("hat", "test:tall", cos("fairy"));
+					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+					break;
+				case 10:
+					shot(c, "09-fairy-aura");
+					applyCosmetic("hat", "test:smiglo", cos("model_hat"));
+					applyCosmetic("mask", "test:kotylion", cos("model_body"));
+					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+					break;
+				case 11:
+					shot(c, "10-hat3d");
+					applyCosmetic("pet", "test:pet", cos("pet"));
+					applyCosmetic("tail", "test:tail", cos("tail"));
+					applyCosmetic("back", "test:back", cos("back"));
+					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+					break;
+				case 12:
+					shot(c, "11-pet");
+					c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+					Input.open(c, new net.minecraft.client.gui.screens.PauseScreen(true));
+					break;
+				case 13: {
+					shot(c, "12-pause");
+					Input.open(c, null);
+					java.util.List<String> miss = new java.util.ArrayList<>();
+					for (String h : new String[] {"cape", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
+							"back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn"}) if (!hooks.contains(h)) miss.add(h);
+					System.out.println("[MIB-SMOKE] cosmetics " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
+					// motyw świąteczny (-Dmib.theme): ozdoby na ekranie ładowania, tytułowym i w pauzie, przyciski święta
+					miss.clear();
+					String id = pl.mibclient.mod.core.Theme.ID;
+					if (pl.mibclient.mod.core.Theme.HALLOWEEN) miss.addAll(java.util.Arrays.asList("halloween_loading", "halloween_title", "halloween_pause", "halloween_dusk"));
+					else if (!id.isEmpty()) miss.addAll(java.util.Arrays.asList("holiday_loading", "holiday_title", "holiday_pause"));
+					if ("primaaprilis".equals(id)) miss.add("logo_upside_down");
+					miss.removeIf(hooks::contains);
+					boolean pack = pl.mibclient.mod.core.Theme.HALLOWEEN || "boze".equals(id);
+					//#if MC >= 1.20.2
+					int buttons = c.getResourceManager().getResourceStack(MibId.fromNamespaceAndPath("minecraft", "textures/gui/sprites/widget/button.png")).size();
+					if (pack ? buttons < 2 : buttons != 1) miss.add("buttons=" + buttons);
+					//#else
+					if (pack != hooks.contains("holiday_buttons")) miss.add("holiday_buttons");
+					//#endif
+					System.out.println("[MIB-SMOKE] theme " + (id.isEmpty() ? "none " : id + " ") + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 					System.out.println("[MIB-SMOKE] ok");
 					c.stop();
 					break;
+				}
 				default:
 					break;
 			}
@@ -1260,6 +1333,16 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					);
 					//#endif
 			//#endif
+		}
+
+		/** Obrazek testowego kosmetyku (-Dmib.smokecos=<katalog>/<nazwa>.png) albo null. */
+		private byte[] cos(String name) {
+			try {
+				return java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(System.getProperty("mib.smokecos", "."), name + ".png"));
+			} catch (Exception e) {
+				System.out.println("[MIB-SMOKE] brak obrazka " + name + ": " + e);
+				return null;
+			}
 		}
 
 		// zrzuty ekranu w <gra>/screenshots (CI dołącza je do artefaktu) — tylko wersje bez testu klienta Fabric ze zrzutami

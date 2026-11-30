@@ -69,5 +69,18 @@ public abstract class AbstractClientPlayerMixin {
 		MibId elytra = wings != null ? wings : cape != null && pl.mibclient.mod.fabric.Looks.capeOnElytra() ? cape : null;
 		if (elytra != null) cir.setReturnValue(elytra);
 	}
+
+	// gra rysuje pelerynę i elytrę z tekstury tylko, gdy pobrała je ze skórki Mojanga — z kosmetykiem MiB też
+	@Inject(method = "isCapeLoaded", at = @At("RETURN"), cancellable = true)
+	private void mib$capeLoaded(CallbackInfoReturnable<Boolean> cir) {
+		if (!cir.getReturnValueZ() && MibClient.get().capeFor((AbstractClientPlayer) (Object) this) != null) cir.setReturnValue(true);
+	}
+
+	@Inject(method = "isElytraLoaded", at = @At("RETURN"), cancellable = true)
+	private void mib$elytraLoaded(CallbackInfoReturnable<Boolean> cir) {
+		AbstractClientPlayer p = (AbstractClientPlayer) (Object) this;
+		if (!cir.getReturnValueZ() && (MibClient.get().elytraWingsFor(p) != null || MibClient.get().capeFor(p) != null && pl.mibclient.mod.fabric.Looks.capeOnElytra()))
+			cir.setReturnValue(true);
+	}
 	//#endif
 }

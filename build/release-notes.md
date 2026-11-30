@@ -1,6 +1,6 @@
 <!-- 1.1.0 -->
 ## Dodane
-- Mod MiB działa teraz także na Minecrafcie 1.20–1.20.6: menu pod prawym Shiftem, HUD, edytor HUD, moduły i kosmetyki.
+- Mod MiB działa teraz także na Minecrafcie 1.20–1.20.6: menu pod prawym Shiftem, HUD, edytor HUD, moduły, kosmetyki i motywy świąteczne.
 - Edytor motywu zmienia teraz każdy element launchera: przyciski (styl, kolor, rogi, rozmiar, cień, efekt po najechaniu), przycisk GRAJ (własny napis, kolory z przejściem, kształt, wielkość, poświata, pulsowanie), pasek boczny (tylko ikony, po prawej stronie, wygląd wybranej strony), górny pasek, karty, napisy, przełączniki i pola, stronę główną, okna i kursor myszy.
 - Kliknij dowolny element w podglądzie edytora, a od razu przejdziesz do jego ustawień.
 - Własny CSS dla zaawansowanych, działa tylko na Twoim komputerze. Gdy coś się zepsuje, Ctrl+Shift+Backspace od razu go wyłącza.

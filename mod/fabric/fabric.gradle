@@ -132,6 +132,7 @@ if (project.hasProperty('smoke')) {
 			client {
 				vmArg '-Dmib.smoketest=true'
 				vmArg '-Dmib.smokeworld=true'
+				vmArg "-Dmib.smokecos=${rootProject.file('fabric/smoke').absolutePath}"
 			}
 		}
 	}

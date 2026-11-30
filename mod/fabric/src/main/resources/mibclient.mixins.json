@@ -33,6 +33,8 @@
 		"ItemEntityRendererMixin",
 		"ItemInHandRendererMixin",
 		"KeyEntryAccessor",
+		"LegacyButtonMixin",
+		"LegacySliderMixin",
 		"LevelMixin",
 		"LevelRendererMixin",
 		"LightTextureMixin",

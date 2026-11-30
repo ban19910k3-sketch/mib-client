@@ -1,7 +1,7 @@
 # Buduje mod MiB dla każdej wersji gry (1.20–26.3, osobne zadania równolegle) i sprawdza go w prawdziwym kliencie:
 # od 1.21.4 automatyczny test Fabric ze zrzutami (artefakt "zrzuty-<wersja>"), starsze: test uruchomienia
 # (gra otwiera menu i edytor HUD, sprawdza wszystkie wstawki, od 1.1.0 wchodzi do płaskiego świata z menu i edytorem HUD,
-# robi zrzuty screenshots/mib-*.png, potem sama się zamyka). Przy błędzie najważniejsze linie logu trafiają do adnotacji.
+# zakłada kosmetyki MiB, sprawdza ozdoby motywu świątecznego, robi zrzuty screenshots/mib-*.png, potem sama się zamyka). Przy błędzie najważniejsze linie logu trafiają do adnotacji.
 name: Mod MiB
 
 on:
@@ -82,6 +82,7 @@ jobs:
             timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Pmc=${{ matrix.mc }} -PmibTheme=$THEME -Psmoke -PwithMods -PwithoutMods="${{ github.event.inputs.without }}" :mc-${{ matrix.mc }}:runClient --stacktrace 2>&1 | tee test.log
             grep -q "\[MIB-SMOKE\] menu true" test.log && grep -q "\[MIB-SMOKE\] hud true" test.log && grep -q "\[MIB-SMOKE\] audit true" test.log \
               && grep -q "\[MIB-SMOKE\] world true" test.log && grep -q "\[MIB-SMOKE\] menu-game true" test.log && grep -q "\[MIB-SMOKE\] hud-game true" test.log \
+              && grep -q "\[MIB-SMOKE\] cosmetics true" test.log && grep -qE "\[MIB-SMOKE\] theme [a-z]+ true" test.log \
               && grep -q "\[MIB-SMOKE\] ok" test.log \
               || { echo "::error::Test uruchomienia nie przeszedł"; exit 1; }
           elif [[ "${{ matrix.mc }}" =~ ^26\.([3-9]|[1-9][0-9]) ]]; then
