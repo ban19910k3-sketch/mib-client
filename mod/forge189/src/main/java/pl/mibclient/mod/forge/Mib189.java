@@ -97,7 +97,7 @@ public final class Mib189 implements MenuActions {
 	 */
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
 			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations",
-			"viewmodel", "inventory", "dark_mode", "sound_filters"));
+			"viewmodel", "dark_mode", "sound_filters"));
 
 	private final long sessionStart = System.currentTimeMillis();
 	private long lastFrameNanos;
@@ -116,6 +116,7 @@ public final class Mib189 implements MenuActions {
 	final Emotes189 emotes = new Emotes189(this);
 	final Hud189 vanillaHud = new Hud189(this);
 	final Effects189 effects = new Effects189(this);
+	final Screens189 screens = new Screens189(this);
 	final World189 world;
 
 	Mib189() {
@@ -344,7 +345,7 @@ public final class Mib189 implements MenuActions {
 
 	/** Wszystkie obiekty ze zdarzeniami gry (MibForge zapisuje je na obu szynach zdarzeń). */
 	Object[] listeners() {
-		return new Object[] {this, pvp, names, camera, extras, world, marks, vanillaHud};
+		return new Object[] {this, pvp, names, camera, extras, world, marks, vanillaHud, screens};
 	}
 
 	// ===== Kosmetyki =====

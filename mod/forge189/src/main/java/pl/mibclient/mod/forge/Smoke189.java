@@ -105,15 +105,20 @@ final class Smoke189 {
 				break;
 			case 8:
 				shot(c, "06b-world");
+				c.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(c.thePlayer));
+				break;
+			case 9:
+				shot(c, "06d-inventory");
+				c.displayGuiScreen(null);
 				mib.camera.setFree(true);
 				mib.emotes.startForTest("wave");
 				break;
-			case 9: {
+			case 10: {
 				shot(c, "06c-freelook");
 				mib.camera.setFree(false);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title", "post_effect", "post_ok"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title", "post_effect", "post_ok", "inventory"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
 				// emotka widoczna na zrzucie 07-cape (od tyłu, w dzień)
@@ -125,12 +130,12 @@ final class Smoke189 {
 				c.gameSettings.thirdPersonView = 1;
 				break;
 			}
-			case 10:
+			case 11:
 				shot(c, "07-cape");
 				if (c.thePlayer.getLocationCape() != null) Mib189.hooks.add("cape_on_player");
 				c.gameSettings.thirdPersonView = 2;
 				break;
-			case 11:
+			case 12:
 				shot(c, "08-hat");
 				mib.applyCosmetic("wings", "test:fairy", cos("fairy"));
 				mib.applyCosmetic("aura", "test:halloween_aura_magic:1", cos("aura"));
@@ -138,25 +143,25 @@ final class Smoke189 {
 				mib.applyCosmetic("hat", "test:tall", cos("fairy"));
 				c.gameSettings.thirdPersonView = 1;
 				break;
-			case 12:
+			case 13:
 				shot(c, "09-fairy-aura");
 				mib.applyCosmetic("hat", "test:smiglo", cos("model_hat"));
 				mib.applyCosmetic("mask", "test:kotylion", cos("model_body"));
 				c.gameSettings.thirdPersonView = 2;
 				break;
-			case 13:
+			case 14:
 				shot(c, "10-hat3d");
 				mib.applyCosmetic("pet", "test:pet", cos("pet"));
 				mib.applyCosmetic("tail", "test:tail", cos("tail"));
 				mib.applyCosmetic("back", "test:back", cos("back"));
 				c.gameSettings.thirdPersonView = 1;
 				break;
-			case 14:
+			case 15:
 				shot(c, "11-pet");
 				c.gameSettings.thirdPersonView = 0;
 				c.displayGuiScreen(new GuiIngameMenu());
 				break;
-			case 15: {
+			case 16: {
 				shot(c, "12-pause");
 				c.displayGuiScreen(null);
 				restore();
@@ -213,6 +218,7 @@ final class Smoke189 {
 		set("perspective", "hold", false);
 		set("light_level");
 		set("item_physic");
+		set("inventory");
 		set("scoreboard", "hide", false, "scale", 150, "hide_numbers", true);
 		set("title_tweaker", "scale", 50);
 		set("color_saturation", "level", "gray");
