@@ -121,6 +121,7 @@ final class Smoke189 {
 						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title", "post_effect", "post_ok", "inventory", "hand_renderer", "viewmodel"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				//#if MC >= 1.12
 				if (!Mib189.hooks.contains("subtitles")) miss.add("subtitles");
+				if (!Mib189.hooks.contains("elytra_layer")) miss.add("elytra_layer");
 				//#endif
 				System.out.println("[MIB-SMOKE] modules " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				worldOff(c);
@@ -227,6 +228,9 @@ final class Smoke189 {
 		set("subtitles", "scale", 150);
 		subtitlesBefore = c.gameSettings.showSubtitles;
 		c.gameSettings.showSubtitles = true;
+		// elytra z peleryną MiB (Elytras: „Peleryna MiB na elytrze”) na zrzucie 06c-freelook
+		set("elytras", "cape", true, "hide", false);
+		c.thePlayer.inventory.armorInventory.set(2, new ItemStack(Items.ELYTRA));
 		//#endif
 		set("scoreboard", "hide", false, "scale", 150, "hide_numbers", true);
 		set("title_tweaker", "scale", 50);
@@ -267,6 +271,7 @@ final class Smoke189 {
 	private void worldOff(Minecraft c) {
 		//#if MC >= 1.12
 		c.gameSettings.showSubtitles = subtitlesBefore;
+		c.thePlayer.inventory.armorInventory.set(2, ItemStack.EMPTY);
 		//#endif
 		if (testObjective != null) c.theWorld.getScoreboard().removeObjective(testObjective);
 		testObjective = null;

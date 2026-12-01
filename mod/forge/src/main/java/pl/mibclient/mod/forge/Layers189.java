@@ -75,6 +75,9 @@ final class Layers189 {
 		public void doRenderLayer(final net.minecraft.entity.EntityLivingBase e, final float swing, final float amount, final float pt, final float age,
 				final float yaw, final float pitch, final float scale) {
 			boolean on = mib.modules.isOn("elytras");
+			if (e.getItemStackFromSlot(net.minecraft.inventory.EntityEquipmentSlot.CHEST).getItem() == net.minecraft.init.Items.ELYTRA) {
+				Mib189.hooks.add("elytra_layer");
+			}
 			if (on && e == Minecraft.getMinecraft().thePlayer && mib.boolOpt("elytras", "hide")) {
 				Mib189.hooks.add("elytra");
 				return;
