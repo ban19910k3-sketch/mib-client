@@ -150,6 +150,12 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 		private final List<CosmeticModel.Part> moverParts = new ArrayList<CosmeticModel.Part>();
 		private final ModelPart petRoot;
 		private final float[] rot = new float[3], pos = new float[3];
+		//#if MC < 1.21.2
+		// do 1.21.1 HumanoidModel rysuje tylko części głowy i tułowia — pet (osobna gałąź korzenia) rysuje renderToBuffer
+		// sam, ze skalą w PoseStack (do 1.18 części modelu nie mają skali)
+		private final List<ModelPart> petParts = new ArrayList<ModelPart>();
+		private float petScale = 1f;
+		//#endif
 
 		ModelHat(ModelPart root, CosmeticModel cm, boolean pet) {
 			super(root);
@@ -162,6 +168,9 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 			int i = 0;
 			for (CosmeticModel.Part p : cm.parts) {
 				ModelPart mp = (pet ? petRoot : p.body ? body : head).getChild("mib_" + i++);
+				//#if MC < 1.21.2
+				if (pet) petParts.add(mp);
+				//#endif
 				if (p.moves()) {
 					movers.add(mp);
 					moverParts.add(p);
@@ -190,10 +199,38 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 			petRoot.xRot = onBody ? body.xRot : 0;
 			petRoot.yRot = 0;
 			petRoot.zRot = 0;
+			//#if MC >= 1.21.2
 			petRoot.xScale = scale;
 			petRoot.yScale = scale;
 			petRoot.zScale = scale;
+			//#else
+			petScale = scale;
+			//#endif
 		}
+
+		//#if MC >= 1.21 && MC < 1.21.2
+		@Override
+		public void renderToBuffer(PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer vc, int light, int overlay, int color) {
+			super.renderToBuffer(pose, vc, light, overlay, color);
+			if (petRoot == null || !petRoot.visible) return;
+			pose.pushPose();
+			petRoot.translateAndRotate(pose);
+			pose.scale(petScale, petScale, petScale);
+			for (ModelPart mp : petParts) mp.render(pose, vc, light, overlay, color);
+			pose.popPose();
+		}
+		//#elif MC < 1.21
+		@Override
+		public void renderToBuffer(PoseStack pose, com.mojang.blaze3d.vertex.VertexConsumer vc, int light, int overlay, float r, float g, float b, float a) {
+			super.renderToBuffer(pose, vc, light, overlay, r, g, b, a);
+			if (petRoot == null || !petRoot.visible) return;
+			pose.pushPose();
+			petRoot.translateAndRotate(pose);
+			pose.scale(petScale, petScale, petScale);
+			for (ModelPart mp : petParts) mp.render(pose, vc, light, overlay, r, g, b, a);
+			pose.popPose();
+		}
+		//#endif
 
 		//#if MC >= 1.21.9
 		@Override

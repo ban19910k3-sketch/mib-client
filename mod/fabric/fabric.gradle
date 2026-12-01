@@ -104,7 +104,8 @@ if (project.hasProperty('withMods')) {
 	// mody, które nie działają z samym testem Fabric (u graczy działają): 26.1.2 — zrzut ekranu testu rysuje klatkę
 	// z pominięciem przygotowania terenu przez Sodium („Global terrain uniforms have not been updated”); 1.20.1 — Loom w teście
 	// podmienia LWJGL na 3.3.2, a Sodium dla 1.20.1 wymaga 3.3.1 jak w grze (w grze z launchera działa: test z popularnymi modami)
-	def notWithTest = ['26.1.2': ['sodium'], '1.20.1': ['sodium']]
+	// 1.19: ImmediatelyFast wysypuje grę (launcher też go tam nie instaluje — not w DEPS w lib/mibmod.js)
+	def notWithTest = ['26.1.2': ['sodium'], '1.20.1': ['sodium'], '1.19': ['immediatelyfast']]
 	(['sodium', 'lithium', 'ferrite-core', 'entityculling', 'immediatelyfast'] - without - (notWithTest[mc] ?: [])).each { slug ->
 		def list = modrinth("/project/$slug/version?$query")
 		if (list) add(list[0].project_id, list[0])

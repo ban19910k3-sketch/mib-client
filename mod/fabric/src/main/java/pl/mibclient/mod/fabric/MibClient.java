@@ -443,7 +443,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		hooks.add("fov");
 		Minecraft c = Minecraft.getInstance();
 		float out = fov;
+		//#if MC >= 1.19
 		if (modules.isOn("fov_changer")) out = out * intOpt("fov_changer", "fov") / Math.max(1, c.options.fov().get());
+		//#else
+		if (modules.isOn("fov_changer")) out = (float) (out * intOpt("fov_changer", "fov") / Math.max(1, c.options.fov));
+		//#endif
 		long now = System.nanoTime();
 		float dt = lastFrameNanos == 0 ? 0 : Math.min(0.25f, (now - lastFrameNanos) / 1e9f);
 		lastFrameNanos = now;
@@ -1328,9 +1332,31 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 			}
 		}
 
+		//#if MC < 1.19
+		private static net.minecraft.client.gui.screens.worldselection.WorldPreset flatPreset() {
+			for (java.lang.reflect.Field f : net.minecraft.client.gui.screens.worldselection.WorldPreset.class.getDeclaredFields()) {
+				if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != net.minecraft.client.gui.screens.worldselection.WorldPreset.class) continue;
+				try {
+					f.setAccessible(true);
+					net.minecraft.client.gui.screens.worldselection.WorldPreset p = (net.minecraft.client.gui.screens.worldselection.WorldPreset) f.get(null);
+					if (p.description() instanceof net.minecraft.network.chat.TranslatableComponent t && "generator.flat".equals(t.getKey())) return p;
+				} catch (Exception e) {
+					// następne pole
+				}
+			}
+			return net.minecraft.client.gui.screens.worldselection.WorldPreset.NORMAL;
+		}
+		//#endif
+
 		/** Nowy płaski świat w trybie kreatywnym (jak „Utwórz nowy świat” w grze). */
 		private void createWorld(Minecraft c) {
-			//#if MC < 1.19.3
+			//#if MC < 1.19
+			// do 1.18.2 płaski świat z WorldPreset ekranu tworzenia świata (FLAT jest prywatne — szukany po nazwie generatora)
+			net.minecraft.core.RegistryAccess ra = net.minecraft.core.RegistryAccess.BUILTIN.get();
+			net.minecraft.world.level.LevelSettings ls = new net.minecraft.world.level.LevelSettings("MiB test", net.minecraft.world.level.GameType.CREATIVE,
+					false, net.minecraft.world.Difficulty.PEACEFUL, true, new net.minecraft.world.level.GameRules(), net.minecraft.world.level.DataPackConfig.DEFAULT);
+			c.createLevel("mib-smoke-" + System.currentTimeMillis(), ls, ra, flatPreset().create(ra, 1L, false, false));
+			//#elif MC < 1.19.3
 			// do 1.19.2 świat z ustawień generatora (WorldGenSettings) z wbudowanych rejestrów
 			net.minecraft.core.RegistryAccess ra = net.minecraft.core.RegistryAccess.BUILTIN.get();
 			net.minecraft.world.level.LevelSettings ls = new net.minecraft.world.level.LevelSettings("MiB test", net.minecraft.world.level.GameType.CREATIVE,

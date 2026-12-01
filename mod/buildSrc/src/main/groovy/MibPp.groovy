@@ -73,6 +73,16 @@ class MibPp {
 			m['net.minecraft.core.registries.BuiltInRegistries'] = 'net.minecraft.core.Registry'
 			m['BuiltInRegistries.'] = 'Registry.'
 		}
+		if (cmp(mc, '1.19') < 0) {
+			// do 1.18.2 napisy jako klasy (TextComponent, TranslatableComponent), ustawienia gry jako pola Options
+			m['Component.literal('] = 'new net.minecraft.network.chat.TextComponent('
+			m['Component.translatable('] = 'new net.minecraft.network.chat.TranslatableComponent('
+			m['Component.empty()'] = 'new net.minecraft.network.chat.TextComponent("")'
+			for (String o : ['toggleSprint', 'toggleCrouch', 'bobView', 'fov']) {
+				m[".${o}().get()".toString()] = ".${o}".toString()
+				m[".${o}().set(".toString()] = ".${o} = (".toString()
+			}
+		}
 		return m
 	}
 

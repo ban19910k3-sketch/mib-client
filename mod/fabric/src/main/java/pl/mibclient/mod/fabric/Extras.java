@@ -145,9 +145,11 @@ public final class Extras {
 				//#elif MC >= 1.19.1
 				if (t.startsWith("/")) c.player.commandSigned(t.substring(1), null);
 				else c.player.chatSigned(t, null);
-				//#else
+				//#elif MC >= 1.19
 				if (t.startsWith("/")) c.player.command(t.substring(1));
 				else c.player.chat(t);
+				//#else
+				c.player.chat(t); // do 1.18.2 polecenie to zwykła wiadomość zaczynająca się od „/”
 				//#endif
 			}
 		}

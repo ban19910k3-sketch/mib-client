@@ -54,9 +54,15 @@ public abstract class FogRendererMixin {
 			CallbackInfoReturnable<FogParameters> cir) {
 		if (Looks.noFog(camera.getFluidInCamera())) cir.setReturnValue(FogParameters.NO_FOG);
 	}
-	//#else
+	//#elif MC >= 1.19
 	@Inject(method = "setupFog", at = @At("TAIL"))
 	private static void mib$fog(Camera camera, FogRenderer.FogMode mode, float renderDistance, boolean thick, float partialTick, CallbackInfo ci) {
+		if (Looks.noFog(camera.getFluidInCamera())) RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+	}
+	//#else
+	// do 1.18.2 bez partialTick
+	@Inject(method = "setupFog", at = @At("TAIL"))
+	private static void mib$fog(Camera camera, FogRenderer.FogMode mode, float renderDistance, boolean thick, CallbackInfo ci) {
 		if (Looks.noFog(camera.getFluidInCamera())) RenderSystem.setShaderFogStart(Float.MAX_VALUE);
 	}
 	//#endif
