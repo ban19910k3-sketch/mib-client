@@ -124,7 +124,9 @@ class MibPp {
 			livingPlayer: 'renderViewEntity', getChatFormat: 'getColor', mcDataDir: 'gameDir', setRecordPlaying: 'setOverlayMessage',
 			itemRegistry: 'REGISTRY', getDistanceSqToEntity: 'getDistanceSq', getDimensionId: 'getDimension',
 			movementSpeed: 'MOVEMENT_SPEED', IScoreObjectiveCriteria: 'IScoreCriteria', getValueFromObjective: 'getOrCreateScore',
-			spawnEntityInWorld: 'spawnEntity', clamp_int: 'clamp', renderEntityWithPosYaw: 'renderEntity']
+			spawnEntityInWorld: 'spawnEntity', clamp_int: 'clamp', renderEntityWithPosYaw: 'renderEntity',
+			getUnformattedTextForChat: 'getUnformattedComponentText', setChatStyle: 'setStyle',
+			getResourceDomain: 'getNamespace', getResourcePath: 'getPath']
 	}
 
 	/** Forge: dosłowne zamiany (importy przeniesionych klas) przed zamianą słów. */

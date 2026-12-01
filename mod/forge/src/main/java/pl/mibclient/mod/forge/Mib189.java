@@ -98,11 +98,10 @@ public final class Mib189 implements MenuActions {
 	 */
 	//#if MC >= 1.12
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("shulker_tooltips", "advancement_info",
-			"toast_control", "ui_scaling", "keybind_search", "animations", "dark_mode", "sound_filters"));
+			"toast_control", "ui_scaling", "keybind_search", "animations"));
 	//#else
 	static final Set<String> UNAVAILABLE = new java.util.HashSet<String>(java.util.Arrays.asList("attack_indicator", "totem", "subtitles", "elytras",
-			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations",
-			"dark_mode", "sound_filters"));
+			"shulker_tooltips", "advancement_info", "toast_control", "ui_scaling", "keybind_search", "animations"));
 	//#endif
 
 	private final long sessionStart = System.currentTimeMillis();
@@ -351,7 +350,7 @@ public final class Mib189 implements MenuActions {
 
 	/** Wszystkie obiekty ze zdarzeniami gry (MibForge zapisuje je na obu szynach zdarzeń). */
 	Object[] listeners() {
-		return new Object[] {this, pvp, names, camera, extras, world, marks, vanillaHud, screens};
+		return new Object[] {this, pvp, names, camera, extras, world, marks, vanillaHud, screens, tab, sound, dark};
 	}
 
 	// ===== Kosmetyki =====
@@ -368,6 +367,9 @@ public final class Mib189 implements MenuActions {
 	private static final Map<ResourceLocation, CosmeticModel> MODELS = new ConcurrentHashMap<ResourceLocation, CosmeticModel>();
 	private static int texCounter;
 	final Players189 players = new Players189(this);
+	final Tab189 tab = new Tab189(this);
+	final Sound189 sound = new Sound189(this);
+	final Dark189 dark = new Dark189(this);
 
 	private void tickCosmetics() {
 		Cosmetics cs = cosmetics();

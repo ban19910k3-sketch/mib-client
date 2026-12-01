@@ -105,6 +105,8 @@ final class Smoke189 {
 				break;
 			case 8:
 				shot(c, "06b-world");
+				// logo MiB przed nickiem na czacie (wiadomość wraca z serwera gry jednoosobowej), Dark mode w ekwipunku
+				c.thePlayer.sendChatMessage("MiB test");
 				c.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(c.thePlayer));
 				break;
 			case 9:
@@ -112,13 +114,19 @@ final class Smoke189 {
 				c.displayGuiScreen(null);
 				mib.camera.setFree(true);
 				mib.emotes.startForTest("wave");
+				// lista graczy (Tab) z logo MiB i pingiem liczbą na zrzucie 06c-freelook
+				net.minecraft.client.settings.KeyBinding.setKeyBindState(c.gameSettings.keyBindPlayerList.getKeyCode(), true);
 				break;
 			case 10: {
 				shot(c, "06c-freelook");
+				net.minecraft.client.settings.KeyBinding.setKeyBindState(c.gameSettings.keyBindPlayerList.getKeyCode(), false);
 				mib.camera.setFree(false);
+				// w grze jednoosobowej z jednym graczem gra nie pokazuje Tab: nick i ping z listy MiB wprost
+				tabCheck(c);
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"time", "weather", "hitbox", "block_overlay", "labels", "loot_beams", "custom_fog", "camera", "freelook", "own_name",
-						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title", "post_effect", "post_ok", "inventory", "hand_renderer", "viewmodel"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"badge", "badge_drawn", "player_overlay", "tps", "light_level", "world_marks", "waypoints", "emote_model", "emote", "item_renderer", "item_physic", "uhc_overlay", "scoreboard", "title", "post_effect", "post_ok", "inventory", "hand_renderer", "viewmodel", "tab_installed", "badge_glyphs", "tablist", "chat_badge", "dark_mode",
+						"dark_textures"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				//#if MC >= 1.12
 				if (!Mib189.hooks.contains("subtitles")) miss.add("subtitles");
 				if (!Mib189.hooks.contains("elytra_layer")) miss.add("elytra_layer");
@@ -189,6 +197,15 @@ final class Smoke189 {
 		}
 	}
 
+	private void tabCheck(Minecraft c) {
+		Object tab = c.ingameGUI.getTabList();
+		net.minecraft.client.network.NetworkPlayerInfo info = c.getNetHandler().getPlayerInfo(c.thePlayer.getUniqueID());
+		if (!(tab instanceof Tab189.Tab) || info == null) return;
+		Tab189.Tab t = (Tab189.Tab) tab;
+		if (!t.getPlayerName(info).contains(Tab189.BADGE)) return;
+		t.drawPing(120, 0, 0, info);
+	}
+
 	/** Moduły świata włączone na czas zrzutu 06b-world (stan gracza wraca w worldOff): noc z deszczem, ramki, napisy, promienie. */
 	private final Map<String, Object[]> saved = new HashMap<String, Object[]>();
 	private final List<Entity> spawned = new ArrayList<Entity>();
@@ -223,6 +240,7 @@ final class Smoke189 {
 		set("light_level");
 		set("item_physic");
 		set("inventory");
+		set("dark_mode");
 		set("viewmodel", "x", -10, "y", 6, "scale", 60);
 		//#if MC >= 1.12
 		set("subtitles", "scale", 150);
