@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +20,7 @@ public abstract class ScreenMixin {
 	//#else
 	@Inject(method = "renderBackground", at = @At("HEAD"), cancellable = true)
 	//#endif
-	private void mib$noDim(MibGraphics g, CallbackInfo ci) {
+	private void mib$noDim(MibGfx g, CallbackInfo ci) {
 		if (VanillaHud.noContainerDim(this)) ci.cancel();
 	}
 }

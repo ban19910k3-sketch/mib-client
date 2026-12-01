@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -69,9 +71,9 @@ public final class MenuScreen extends Screen {
 	}
 	//#else
 	@Override
-	public void render(MibGraphics g, int mouseX, int mouseY, float delta) {
+	public void render(MibGfx g, int mouseX, int mouseY, float delta) {
 		super.render(g, mouseX, mouseY, delta);
-		draw(g, mouseX, mouseY);
+		draw(Gfx.of(g), mouseX, mouseY);
 	}
 	//#endif
 

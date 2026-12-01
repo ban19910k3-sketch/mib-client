@@ -82,10 +82,15 @@ public final class ShulkerPreview implements TooltipComponent {
 		public void renderImage(Font font, int x, int y, int w, int h, MibGraphics g) {
 			draw(font, x, y, g);
 		}
-		//#else
+		//#elif MC >= 1.20
 		@Override
 		public void renderImage(Font font, int x, int y, MibGraphics g) {
 			draw(font, x, y, g);
+		}
+		//#else
+		@Override
+		public void renderImage(Font font, int x, int y, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.entity.ItemRenderer items) {
+			draw(font, x, y, new MibGraphics(pose));
 		}
 		//#endif
 

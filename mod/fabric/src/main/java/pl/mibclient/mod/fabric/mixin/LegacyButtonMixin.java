@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import org.spongepowered.asm.mixin.Mixin;
 //#if MC < 1.20.2
 import net.minecraft.client.gui.components.AbstractButton;
@@ -21,13 +23,22 @@ import pl.mibclient.mod.fabric.MibClient;
 @Mixin(net.minecraft.client.gui.screens.Screen.class)
 //#endif
 public abstract class LegacyButtonMixin {
-	//#if MC < 1.20.2
+	//#if MC < 1.20.2 && MC >= 1.20
 	@WrapOperation(method = "renderWidget", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blitNineSliced(Lnet/minecraft/resources/MibId;IIIIIIIIII)V"))
-	private void mib$themed(MibGraphics g, MibId id, int x, int y, int w, int h, int sw, int sh, int uw, int vh, int u, int v, Operation<Void> original) {
+	private void mib$themed(MibGfx g, MibId id, int x, int y, int w, int h, int sw, int sh, int uw, int vh, int u, int v, Operation<Void> original) {
 		MibId t = MibClient.legacyWidgets;
 		if (t != null) MibClient.hooks.add("holiday_buttons");
 		original.call(g, t != null ? t : id, x, y, w, h, sw, sh, uw, vh, u, v);
+	}
+	//#elif MC < 1.20
+	// do 1.19.4 tekstura jest ustawiona przed rysowaniem (RenderSystem.setShaderTexture), blitNineSliced jej nie dostaje
+	@WrapOperation(method = "renderWidget", at = @At(value = "INVOKE",
+			target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderTexture(ILnet/minecraft/resources/MibId;)V"))
+	private void mib$themed(int slot, MibId id, Operation<Void> original) {
+		MibId t = MibClient.legacyWidgets;
+		if (t != null) MibClient.hooks.add("holiday_buttons");
+		original.call(slot, t != null ? t : id);
 	}
 	//#endif
 }

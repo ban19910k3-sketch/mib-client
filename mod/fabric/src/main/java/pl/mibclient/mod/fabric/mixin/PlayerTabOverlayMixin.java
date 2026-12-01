@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
@@ -33,8 +35,8 @@ public abstract class PlayerTabOverlayMixin {
 	//#else
 	@Inject(method = "renderPingIcon", at = @At("HEAD"))
 	//#endif
-	private void mib$ping(MibGraphics g, int width, int x, int y, PlayerInfo info, CallbackInfo ci) {
-		VanillaHud.ping(g, width, x, y, info.getLatency());
+	private void mib$ping(MibGfx g, int width, int x, int y, PlayerInfo info, CallbackInfo ci) {
+		VanillaHud.ping(Gfx.of(g), width, x, y, info.getLatency());
 	}
 
 	//#if MC >= 26.1

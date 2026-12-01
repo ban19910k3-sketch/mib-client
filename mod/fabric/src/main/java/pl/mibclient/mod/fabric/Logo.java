@@ -1,5 +1,6 @@
 package pl.mibclient.mod.fabric;
 
+import pl.mibclient.mod.fabric.compat.Gfx;
 import java.util.List;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
@@ -38,7 +39,7 @@ public final class Logo {
 				//#if MC >= 26.1
 				if (!Theme.ID.isEmpty()) ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> holiday(g, s.width, s.height, true));
 				//#else
-				if (!Theme.ID.isEmpty()) ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> holiday(g, s.width, s.height, true));
+				if (!Theme.ID.isEmpty()) ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> holiday(Gfx.of(g), s.width, s.height, true));
 				//#endif
 				return;
 			}
@@ -51,8 +52,8 @@ public final class Logo {
 			//#else
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 			//#endif
-				if (!Theme.ID.isEmpty()) holiday(g, s.width, s.height, false);
-				draw(g, box, 1f);
+				if (!Theme.ID.isEmpty()) holiday(Gfx.of(g), s.width, s.height, false);
+				draw(Gfx.of(g), box, 1f);
 			});
 		});
 	}

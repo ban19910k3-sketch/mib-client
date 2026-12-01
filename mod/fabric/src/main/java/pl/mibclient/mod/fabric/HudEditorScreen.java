@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -43,13 +45,13 @@ public final class HudEditorScreen extends Screen {
 	//#endif
 
 	@Override
-	public void render(MibGraphics g, int mouseX, int mouseY, float delta) {
+	public void render(MibGfx g, int mouseX, int mouseY, float delta) {
 		//#if MC < 1.20.2
 		// do 1.20.1 ekran bez świata nie czyści obrazu: tło gry (ziemia) zamiast resztek poprzedniego ekranu
 		if (minecraft.level == null) renderBackground(g);
 		//#endif
 		super.render(g, mouseX, mouseY, delta);
-		draw(g, mouseX, mouseY);
+		draw(Gfx.of(g), mouseX, mouseY);
 	}
 	//#endif
 

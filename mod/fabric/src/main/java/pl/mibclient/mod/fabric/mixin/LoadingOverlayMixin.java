@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -43,36 +45,43 @@ public abstract class LoadingOverlayMixin {
 	//#if MC >= 26.3
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/MibId;IIFFIIIIIII)V"))
-	private void mib$logo(MibGraphics g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
+	private void mib$logo(MibGfx g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
 			int color, Operation<Void> original) {
-		if (v < 1) Logo.drawLoading(g, (color >>> 24) / 255f);
+		if (v < 1) Logo.drawLoading(Gfx.of(g), (color >>> 24) / 255f);
 	}
 	//#elif MC >= 26.1
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/MibId;IIFFIIIIIII)V"))
-	private void mib$logo(MibGraphics g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
+	private void mib$logo(MibGfx g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
 			int color, Operation<Void> original) {
-		if (v < 1) Logo.drawLoading(g, (color >>> 24) / 255f);
+		if (v < 1) Logo.drawLoading(Gfx.of(g), (color >>> 24) / 255f);
 	}
 	//#elif MC >= 1.21.6
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/MibId;IIFFIIIIIII)V"))
-	private void mib$logo(MibGraphics g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
+	private void mib$logo(MibGfx g, RenderPipeline pipeline, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw, int th,
 			int color, Operation<Void> original) {
-		if (v < 1) Logo.drawLoading(g, (color >>> 24) / 255f);
+		if (v < 1) Logo.drawLoading(Gfx.of(g), (color >>> 24) / 255f);
 	}
 	//#elif MC >= 1.21.2
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Ljava/util/function/Function;Lnet/minecraft/resources/MibId;IIFFIIIIIII)V"))
-	private void mib$logo(MibGraphics g, Function<MibId, RenderType> type, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw,
+	private void mib$logo(MibGfx g, Function<MibId, RenderType> type, MibId id, int x, int y, float u, float v, int w, int h, int uw, int vh, int tw,
 			int th, int color, Operation<Void> original) {
-		if (v < 1) Logo.drawLoading(g, (color >>> 24) / 255f);
+		if (v < 1) Logo.drawLoading(Gfx.of(g), (color >>> 24) / 255f);
 	}
-	//#else
+	//#elif MC >= 1.20
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;blit(Lnet/minecraft/resources/MibId;IIIIFFIIII)V"))
-	private void mib$logo(MibGraphics g, MibId id, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th, Operation<Void> original) {
-		if (v < 1) Logo.drawLoading(g, -1f);
+	private void mib$logo(MibGfx g, MibId id, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th, Operation<Void> original) {
+		if (v < 1) Logo.drawLoading(Gfx.of(g), -1f);
+	}
+	//#else
+	// do 1.19.4 tekstura logo jest ustawiona wcześniej, a blit jest statyczny
+	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/screens/LoadingOverlay;blit(Lcom/mojang/blaze3d/vertex/PoseStack;IIIIFFIIII)V"))
+	private void mib$logo(MibGfx g, int x, int y, int w, int h, float u, float v, int uw, int vh, int tw, int th, Operation<Void> original) {
+		if (v < 1) Logo.drawLoading(Gfx.of(g), -1f);
 	}
 	//#endif
 
@@ -81,8 +90,8 @@ public abstract class LoadingOverlayMixin {
 	//#else
 	@Inject(method = "drawProgressBar", at = @At("HEAD"), cancellable = true)
 	//#endif
-	private void mib$bar(MibGraphics g, int x1, int y1, int x2, int y2, float alpha, CallbackInfo ci) {
-		Logo.drawLoadingBar(g, x1, y1, x2, y2, currentProgress, alpha);
+	private void mib$bar(MibGfx g, int x1, int y1, int x2, int y2, float alpha, CallbackInfo ci) {
+		Logo.drawLoadingBar(Gfx.of(g), x1, y1, x2, y2, currentProgress, alpha);
 		ci.cancel();
 	}
 }

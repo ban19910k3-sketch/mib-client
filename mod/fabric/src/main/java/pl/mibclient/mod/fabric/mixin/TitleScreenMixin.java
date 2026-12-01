@@ -1,11 +1,15 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.components.LogoRenderer;
+//#if MC >= 1.20
 import net.minecraft.client.gui.components.SplashRenderer;
+//#endif
 import net.minecraft.client.gui.screens.TitleScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,8 +30,8 @@ public abstract class TitleScreenMixin {
 	// motyw Halloween: zmrok zaraz po panoramie (do 1.21.11 robi to PanoramaRendererMixin)
 	@Inject(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/screens/TitleScreen;extractPanorama(Lnet/minecraft/client/gui/MibGraphics;F)V", shift = At.Shift.AFTER))
-	private void mib$dusk(MibGraphics g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		Logo.dusk(g);
+	private void mib$dusk(MibGfx g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		Logo.dusk(Gfx.of(g));
 	}
 	//#endif
 
@@ -38,26 +42,33 @@ public abstract class TitleScreenMixin {
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/LogoRenderer;renderLogo(Lnet/minecraft/client/gui/MibGraphics;IF)V"))
 	//#endif
-	private void mib$logo(LogoRenderer logo, MibGraphics g, int screenWidth, float alpha, Operation<Void> original) {
-		Logo.drawTitle(g, screenWidth, alpha);
+	private void mib$logo(LogoRenderer logo, MibGfx g, int screenWidth, float alpha, Operation<Void> original) {
+		Logo.drawTitle(Gfx.of(g), screenWidth, alpha);
 	}
 
 	//#if MC >= 26.1
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/SplashRenderer;extractRenderState(Lnet/minecraft/client/gui/MibGraphics;ILnet/minecraft/client/gui/Font;F)V"))
-	private void mib$splash(SplashRenderer splash, MibGraphics g, int screenWidth, Font font, float alpha, Operation<Void> original) {
+	private void mib$splash(SplashRenderer splash, MibGfx g, int screenWidth, Font font, float alpha, Operation<Void> original) {
 		MibClient.hooks.add("splash");
 	}
 	//#elif MC >= 1.21.6
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/SplashRenderer;render(Lnet/minecraft/client/gui/MibGraphics;ILnet/minecraft/client/gui/Font;F)V"))
-	private void mib$splash(SplashRenderer splash, MibGraphics g, int screenWidth, Font font, float alpha, Operation<Void> original) {
+	private void mib$splash(SplashRenderer splash, MibGfx g, int screenWidth, Font font, float alpha, Operation<Void> original) {
+		MibClient.hooks.add("splash");
+	}
+	//#elif MC >= 1.20
+	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/components/SplashRenderer;render(Lnet/minecraft/client/gui/MibGraphics;ILnet/minecraft/client/gui/Font;I)V"))
+	private void mib$splash(SplashRenderer splash, MibGfx g, int screenWidth, Font font, int color, Operation<Void> original) {
 		MibClient.hooks.add("splash");
 	}
 	//#else
+	// do 1.19.4 żółty napis rysuje sam ekran tytułowy (jedyny wyśrodkowany tekst)
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/components/SplashRenderer;render(Lnet/minecraft/client/gui/MibGraphics;ILnet/minecraft/client/gui/Font;I)V"))
-	private void mib$splash(SplashRenderer splash, MibGraphics g, int screenWidth, Font font, int color, Operation<Void> original) {
+			target = "Lnet/minecraft/client/gui/screens/TitleScreen;drawCenteredString(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"))
+	private void mib$splash(MibGfx g, Font font, String text, int x, int y, int color, Operation<Void> original) {
 		MibClient.hooks.add("splash");
 	}
 	//#endif
@@ -66,20 +77,26 @@ public abstract class TitleScreenMixin {
 	//#if MC >= 26.1
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;text(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"))
-	private void mib$version(MibGraphics g, Font font, String text, int x, int y, int color, Operation<Void> original) {
+	private void mib$version(MibGfx g, Font font, String text, int x, int y, int color, Operation<Void> original) {
 		if (!hideVersion(text)) original.call(g, font, text, x, y, color);
 	}
 	//#elif MC >= 1.21.6
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibGraphics;drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"))
-	private void mib$version(MibGraphics g, Font font, String text, int x, int y, int color, Operation<Void> original) {
+	private void mib$version(MibGfx g, Font font, String text, int x, int y, int color, Operation<Void> original) {
 		if (!hideVersion(text)) original.call(g, font, text, x, y, color);
+	}
+	//#elif MC >= 1.20
+	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/MibGraphics;drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)I"))
+	private int mib$version(MibGfx g, Font font, String text, int x, int y, int color, Operation<Integer> original) {
+		return hideVersion(text) ? 0 : original.call(g, font, text, x, y, color);
 	}
 	//#else
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
-			target = "Lnet/minecraft/client/gui/MibGraphics;drawString(Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)I"))
-	private int mib$version(MibGraphics g, Font font, String text, int x, int y, int color, Operation<Integer> original) {
-		return hideVersion(text) ? 0 : original.call(g, font, text, x, y, color);
+			target = "Lnet/minecraft/client/gui/screens/TitleScreen;drawString(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/gui/Font;Ljava/lang/String;III)V"))
+	private void mib$version(MibGfx g, Font font, String text, int x, int y, int color, Operation<Void> original) {
+		if (!hideVersion(text)) original.call(g, font, text, x, y, color);
 	}
 	//#endif
 

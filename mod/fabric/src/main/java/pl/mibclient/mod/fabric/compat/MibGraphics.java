@@ -1,0 +1,102 @@
+//#if MC < 1.20
+package pl.mibclient.mod.fabric.compat;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Do 1.19.4 gra rysuje interfejs metodami GuiComponent z PoseStack — ta klasa ma te metody GuiGraphics z 1.20, których
+ * używa adapter (słowo MibGraphics to w kodzie GuiGraphics od 1.20, a tu ta klasa), więc reszta kodu jest wspólna.
+ */
+public final class MibGraphics {
+	private final PoseStack pose;
+
+	public MibGraphics(PoseStack pose) {
+		this.pose = pose;
+	}
+
+	public PoseStack pose() {
+		return pose;
+	}
+
+	public int guiWidth() {
+		return Minecraft.getInstance().getWindow().getGuiScaledWidth();
+	}
+
+	public int guiHeight() {
+		return Minecraft.getInstance().getWindow().getGuiScaledHeight();
+	}
+
+	public void fill(int x1, int y1, int x2, int y2, int color) {
+		GuiComponent.fill(pose, x1, y1, x2, y2, color);
+	}
+
+	public void setColor(float r, float g, float b, float a) {
+		RenderSystem.setShaderColor(r, g, b, a);
+	}
+
+	public void enableScissor(int x1, int y1, int x2, int y2) {
+		GuiComponent.enableScissor(x1, y1, x2, y2);
+	}
+
+	public void disableScissor() {
+		GuiComponent.disableScissor();
+	}
+
+	public void blit(ResourceLocation tex, int x, int y, int u, int v, int w, int h) {
+		RenderSystem.setShaderTexture(0, tex);
+		GuiComponent.blit(pose, x, y, u, v, w, h);
+	}
+
+	public void blit(ResourceLocation tex, int x, int y, float u, float v, int w, int h, int texW, int texH) {
+		RenderSystem.setShaderTexture(0, tex);
+		GuiComponent.blit(pose, x, y, u, v, w, h, texW, texH);
+	}
+
+	public void blit(ResourceLocation tex, int x, int y, int w, int h, float u, float v, int uw, int vh, int texW, int texH) {
+		RenderSystem.setShaderTexture(0, tex);
+		GuiComponent.blit(pose, x, y, w, h, u, v, uw, vh, texW, texH);
+	}
+
+	public void blit(int x, int y, int z, int w, int h, net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {
+		RenderSystem.setShaderTexture(0, sprite.atlasLocation());
+		GuiComponent.blit(pose, x, y, z, w, h, sprite);
+	}
+
+	public int drawString(Font font, String text, int x, int y, int color) {
+		return drawString(font, text, x, y, color, true);
+	}
+
+	public int drawString(Font font, String text, int x, int y, int color, boolean shadow) {
+		if (text == null) return 0;
+		return shadow ? font.drawShadow(pose, text, x, y, color) : font.draw(pose, text, x, y, color);
+	}
+
+	public int drawString(Font font, Component text, int x, int y, int color, boolean shadow) {
+		return shadow ? font.drawShadow(pose, text, x, y, color) : font.draw(pose, text, x, y, color);
+	}
+
+	public int drawString(Font font, FormattedCharSequence text, int x, int y, int color, boolean shadow) {
+		return shadow ? font.drawShadow(pose, text, x, y, color) : font.draw(pose, text, x, y, color);
+	}
+
+	public void renderItem(ItemStack stack, int x, int y) {
+		Minecraft.getInstance().getItemRenderer().renderAndDecorateItem(pose, stack, x, y);
+	}
+
+	public void renderItemDecorations(Font font, ItemStack stack, int x, int y) {
+		Minecraft.getInstance().getItemRenderer().renderGuiItemDecorations(pose, font, stack, x, y);
+	}
+
+	public void renderItemDecorations(Font font, ItemStack stack, int x, int y, String text) {
+		Minecraft.getInstance().getItemRenderer().renderGuiItemDecorations(pose, font, stack, x, y, text);
+	}
+}
+//#endif

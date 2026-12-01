@@ -40,9 +40,12 @@ class MibPp {
 	/** Nazwy klas, które różnią się między wersjami, a nie zmieniają kodu wokół (słowo w całości). */
 	static Map<String, String> names(String mc) {
 		return [
-			MibGraphics: cmp(mc, '26.1') >= 0 ? 'GuiGraphicsExtractor' : 'GuiGraphics',
+			// do 1.19.4: własna klasa z tymi samymi metodami (fabric/compat/MibGraphics.java)
+			MibGraphics: cmp(mc, '26.1') >= 0 ? 'GuiGraphicsExtractor' : cmp(mc, '1.20') >= 0 ? 'GuiGraphics' : 'MibGraphics',
 			MibId      : cmp(mc, '1.21.11') >= 0 ? 'Identifier' : 'ResourceLocation',
 			MibHud     : cmp(mc, '26.2') >= 0 ? 'Hud' : 'Gui',
+			// parametr metod gry, które rysują interfejs: od 1.20 GuiGraphics, do 1.19.4 PoseStack (Gfx.of robi z niego MibGraphics)
+			MibGfx     : cmp(mc, '26.1') >= 0 ? 'GuiGraphicsExtractor' : cmp(mc, '1.20') >= 0 ? 'GuiGraphics' : 'PoseStack',
 		]
 	}
 
@@ -50,7 +53,15 @@ class MibPp {
 	static Map<String, String> calls(String mc) {
 		if (cmp(mc, '1.21') >= 0) return [:]
 		// do 1.20.6 identyfikator tworzy konstruktor (fromNamespaceAndPath/parse są od 1.21)
-		return ['MibId.fromNamespaceAndPath(': 'new MibId(', 'MibId.parse(': 'new MibId(']
+		Map<String, String> m = ['MibId.fromNamespaceAndPath(': 'new MibId(', 'MibId.parse(': 'new MibId(']
+		// do 1.19.4: GuiGraphics nie ma — import własnej klasy zastępczej
+		if (cmp(mc, '1.20') < 0) {
+			m['net.minecraft.client.gui.MibGraphics'] = 'pl.mibclient.mod.fabric.compat.MibGraphics'
+			m['net.minecraft.client.gui.MibGfx'] = 'com.mojang.blaze3d.vertex.PoseStack'
+			// opisy metod w wstawkach (mixin): GuiGraphics w parametrach gry → PoseStack
+			m['Lnet/minecraft/client/gui/MibGraphics;'] = 'Lcom/mojang/blaze3d/vertex/PoseStack;'
+		}
+		return m
 	}
 
 	/** Forge: nazwy z 1.8.9 → nazwy tej wersji (słowo w całości). */

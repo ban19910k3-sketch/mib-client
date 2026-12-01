@@ -179,6 +179,33 @@ processResources {
 	}
 }
 
+// Do 1.19.4 gra nie zna dostawcy czcionki „reference” (zapasowe znaki z czcionki gry) i odrzuca przez niego całą
+// czcionkę moda — te wersje dostają czcionki bez niego (znaki spoza obrazków moda rysuje wtedy czcionka gry jako brak).
+if (MibPp.cmp(mc, '1.20') < 0) {
+	def fontSrc = rootProject.file('fabric/src/main/resources/assets/mibclient/font')
+	def fontDir = layout.buildDirectory.dir('mib-fonts').get().asFile
+	tasks.register('mibFonts') {
+		inputs.dir(fontSrc)
+		outputs.dir(fontDir)
+		doLast {
+			fontSrc.eachFileMatch(~/.*\.json/) { File f ->
+				def json = new groovy.json.JsonSlurper().parse(f)
+				json.providers = json.providers.findAll { it.type != 'reference' }
+				def out = new File(fontDir, "assets/mibclient/font/${f.name}")
+				out.parentFile.mkdirs()
+				out.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)), 'UTF-8')
+			}
+		}
+	}
+	processResources {
+		dependsOn 'mibFonts'
+		from(fontDir)
+		eachFile { d ->
+			if (d.relativePath.pathString ==~ /assets\/mibclient\/font\/[^\/]+\.json/ && !d.file.path.startsWith(fontDir.path)) d.exclude()
+		}
+	}
+}
+
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = javaVer
 	it.options.encoding = 'UTF-8'

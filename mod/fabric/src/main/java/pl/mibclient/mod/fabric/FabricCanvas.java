@@ -216,9 +216,11 @@ public final class FabricCanvas implements Canvas {
 		InventoryScreen.extractEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, size, 0.0625f, cx, cy, p);
 		//#elif MC >= 1.20.2
 		InventoryScreen.renderEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, size, 0.0625f, cx, cy, p);
-		//#else
+		//#elif MC >= 1.20
 		// 1.20–1.20.1: stopy postaci w (x, y), mysz względem nich — postać na środku prostokąta, patrzy prosto
 		InventoryScreen.renderEntityInInventoryFollowsMouse(g, Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p);
+		//#else
+		InventoryScreen.renderEntityInInventoryFollowsMouse(g.pose(), Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p);
 		//#endif
 	}
 

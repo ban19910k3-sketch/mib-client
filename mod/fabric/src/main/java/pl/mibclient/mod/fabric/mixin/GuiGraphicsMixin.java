@@ -1,5 +1,12 @@
 package pl.mibclient.mod.fabric.mixin;
 
+//#if MC < 1.20
+// do 1.19.4 nie ma GuiGraphics (gra rysuje przez GuiComponent) — wstawka pusta, na Screen, który jest w każdej wersji
+@org.spongepowered.asm.mixin.Mixin(net.minecraft.client.gui.screens.Screen.class)
+public abstract class GuiGraphicsMixin {
+}
+//#else
+
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.gui.MibGraphics;
 import org.spongepowered.asm.mixin.Mixin;
@@ -58,3 +65,4 @@ public abstract class GuiGraphicsMixin {
 		Looks.tooltipEnd((MibGraphics) (Object) this);
 	}
 }
+//#endif

@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import org.spongepowered.asm.mixin.Mixin;
 //#if MC < 26.1
 import com.llamalad7.mixinextras.sugar.Local;
@@ -29,16 +31,16 @@ public abstract class PanoramaRendererMixin {
 @Mixin(PanoramaRenderer.class)
 public abstract class PanoramaRendererMixin {
 	@Inject(method = "render", at = @At("TAIL"))
-	private void mib$dusk(CallbackInfo ci, @Local(argsOnly = true) MibGraphics g) {
-		Logo.dusk(g);
+	private void mib$dusk(CallbackInfo ci, @Local(argsOnly = true) MibGfx g) {
+		Logo.dusk(Gfx.of(g));
 	}
 }
 //#else
 @Mixin(TitleScreen.class)
 public abstract class PanoramaRendererMixin {
 	@Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/PanoramaRenderer;render(FF)V", shift = At.Shift.AFTER))
-	private void mib$dusk(MibGraphics g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		Logo.dusk(g);
+	private void mib$dusk(MibGfx g, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		Logo.dusk(Gfx.of(g));
 	}
 }
 //#endif

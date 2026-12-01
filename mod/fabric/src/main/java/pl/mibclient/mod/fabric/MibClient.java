@@ -1,5 +1,6 @@
 package pl.mibclient.mod.fabric;
 
+import pl.mibclient.mod.fabric.compat.Gfx;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
@@ -215,7 +216,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		//#if MC >= 1.21.6
 		HudElementRegistry.addLast(MibId.fromNamespaceAndPath("mibclient", "hud"), (g, tick) -> renderHud(g));
 		//#else
-		HudRenderCallback.EVENT.register((g, tick) -> renderHud(g));
+		HudRenderCallback.EVENT.register((g, tick) -> renderHud(Gfx.of(g)));
 		//#endif
 		ClientTickEvents.END_CLIENT_TICK.register(this::tick);
 		Logo.register();
@@ -627,8 +628,10 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		if (server == null) return;
 		//#if MC >= 1.20.5
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false, null);
-		//#else
+		//#elif MC >= 1.20
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false);
+		//#else
+		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server);
 		//#endif
 	}
 

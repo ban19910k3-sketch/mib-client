@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.components.SubtitleOverlay;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,8 +18,8 @@ public abstract class SubtitleOverlayMixin {
 	//#else
 	@Inject(method = "render", at = @At("HEAD"))
 	//#endif
-	private void mib$start(MibGraphics g, CallbackInfo ci) {
-		VanillaHud.subtitlesStart(g);
+	private void mib$start(MibGfx g, CallbackInfo ci) {
+		VanillaHud.subtitlesStart(Gfx.of(g));
 	}
 
 	//#if MC >= 26.1
@@ -25,7 +27,7 @@ public abstract class SubtitleOverlayMixin {
 	//#else
 	@Inject(method = "render", at = @At("RETURN"))
 	//#endif
-	private void mib$end(MibGraphics g, CallbackInfo ci) {
-		VanillaHud.subtitlesEnd(g);
+	private void mib$end(MibGfx g, CallbackInfo ci) {
+		VanillaHud.subtitlesEnd(Gfx.of(g));
 	}
 }

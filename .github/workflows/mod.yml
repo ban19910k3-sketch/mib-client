@@ -150,7 +150,8 @@ jobs:
           # każda wersja w innym motywie świątecznym (od 0.25.0), żeby test sprawdził ozdoby wszystkich świąt w prawdziwej grze;
           # najpierw wersje z pełnym testem gry (od 1.21.4), żeby każde święto trafiło na któryś z nich
           THEMES=(halloween boze sylwester walentynki wielkanoc primaaprilis urodzinymc dziendziecka wakacje urodzinymib niepodleglosc none)
-          SMOKE='^1\.(20(\.[1-6])?|21(\.[123])?)$'
+          # do 1.21.3 (bez testu klienta w Fabric API) test uruchomienia z -Psmoke
+          SMOKE='^1\.(1[0-9](\.[0-9]+)?|20(\.[1-6])?|21(\.[123])?)$'
           IDX=$( (ls versions | grep -vE "$SMOKE"; ls versions | grep -E "$SMOKE") | grep -nxF "${{ matrix.mc }}" | cut -d: -f1)
           THEME=${THEMES[$(( (IDX - 1) % ${#THEMES[@]} ))]}
           echo "Motyw w teście: $THEME"

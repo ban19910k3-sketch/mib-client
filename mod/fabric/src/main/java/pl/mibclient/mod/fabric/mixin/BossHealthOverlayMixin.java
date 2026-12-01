@@ -1,5 +1,7 @@
 package pl.mibclient.mod.fabric.mixin;
 
+import net.minecraft.client.gui.MibGfx;
+import pl.mibclient.mod.fabric.compat.Gfx;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,8 +18,8 @@ public abstract class BossHealthOverlayMixin {
 	//#else
 	@Inject(method = "render", at = @At("HEAD"), cancellable = true)
 	//#endif
-	private void mib$boss(MibGraphics g, CallbackInfo ci) {
-		if (!VanillaHud.bossStart(g)) ci.cancel();
+	private void mib$boss(MibGfx g, CallbackInfo ci) {
+		if (!VanillaHud.bossStart(Gfx.of(g))) ci.cancel();
 	}
 
 	//#if MC >= 26.1
@@ -25,7 +27,7 @@ public abstract class BossHealthOverlayMixin {
 	//#else
 	@Inject(method = "render", at = @At("RETURN"))
 	//#endif
-	private void mib$bossEnd(MibGraphics g, CallbackInfo ci) {
-		VanillaHud.bossEnd(g);
+	private void mib$bossEnd(MibGfx g, CallbackInfo ci) {
+		VanillaHud.bossEnd(Gfx.of(g));
 	}
 }
