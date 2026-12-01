@@ -364,8 +364,13 @@ public final class Extras {
 		int[] col = quads.color;
 		//#if MC >= 1.21
 		for (int i = 0, n = quads.count * 4; i < n; i++) out.addVertex(pose, v[i * 3], v[i * 3 + 1], v[i * 3 + 2]).setColor(col[i]);
-		//#else
+		//#elif MC >= 1.18
 		for (int i = 0, n = quads.count * 4; i < n; i++) out.vertex(pose.pose(), v[i * 3], v[i * 3 + 1], v[i * 3 + 2]).color(col[i]).endVertex();
+		//#else
+		for (int i = 0, n = quads.count * 4; i < n; i++) {
+			int c = col[i];
+			out.vertex(pose.pose(), v[i * 3], v[i * 3 + 1], v[i * 3 + 2]).color(c >> 16 & 255, c >> 8 & 255, c & 255, c >>> 24).endVertex();
+		}
 		//#endif
 		if (quads.count > 0) MibClient.hooks.add("world_marks");
 	}

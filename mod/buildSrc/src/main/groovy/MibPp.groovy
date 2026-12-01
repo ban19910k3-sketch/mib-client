@@ -48,6 +48,9 @@ class MibPp {
 			MibGfx     : cmp(mc, '26.1') >= 0 ? 'GuiGraphicsExtractor' : cmp(mc, '1.20') >= 0 ? 'GuiGraphics' : 'PoseStack',
 			// do 1.19.2 gra bez JOML: obrót to com.mojang.math.Quaternion (import zamienia calls)
 			Quaternionf: cmp(mc, '1.19.3') >= 0 ? 'Quaternionf' : 'Quaternion',
+			// do 1.17.1 ekran klawiszy to ControlsScreen z listą ControlList
+			KeyBindsList: cmp(mc, '1.18') >= 0 ? 'KeyBindsList' : 'ControlList',
+			KeyBindsScreen: cmp(mc, '1.18') >= 0 ? 'KeyBindsScreen' : 'ControlsScreen',
 		]
 	}
 
