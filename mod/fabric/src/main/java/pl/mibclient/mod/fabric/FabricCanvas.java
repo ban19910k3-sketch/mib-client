@@ -7,7 +7,9 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+//#if MC >= 1.20.5
 import net.minecraft.core.Holder;
+//#endif
 import net.minecraft.resources.MibId;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.item.ItemStack;

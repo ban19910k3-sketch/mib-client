@@ -1352,7 +1352,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		private void createWorld(Minecraft c) {
 			//#if MC < 1.19
 			// do 1.18.2 płaski świat z WorldPreset ekranu tworzenia świata (FLAT jest prywatne — szukany po nazwie generatora)
+			//#if MC >= 1.18.2
 			net.minecraft.core.RegistryAccess ra = net.minecraft.core.RegistryAccess.BUILTIN.get();
+			//#else
+			net.minecraft.core.RegistryAccess.RegistryHolder ra = net.minecraft.core.RegistryAccess.builtin();
+			//#endif
 			net.minecraft.world.level.LevelSettings ls = new net.minecraft.world.level.LevelSettings("MiB test", net.minecraft.world.level.GameType.CREATIVE,
 					false, net.minecraft.world.Difficulty.PEACEFUL, true, new net.minecraft.world.level.GameRules(), net.minecraft.world.level.DataPackConfig.DEFAULT);
 			c.createLevel("mib-smoke-" + System.currentTimeMillis(), ls, ra, flatPreset().create(ra, 1L, false, false));
