@@ -43,11 +43,22 @@ public final class MibGraphics {
 	}
 
 	public void enableScissor(int x1, int y1, int x2, int y2) {
+		//#if MC >= 1.19.1
 		GuiComponent.enableScissor(x1, y1, x2, y2);
+		//#else
+		// do 1.19 tylko RenderSystem: piksele okna, początek w lewym dolnym rogu (jak GuiComponent.enableScissor z 1.19.1)
+		com.mojang.blaze3d.platform.Window win = Minecraft.getInstance().getWindow();
+		double k = win.getGuiScale();
+		RenderSystem.enableScissor((int) (x1 * k), (int) (win.getHeight() - y2 * k), Math.max(0, (int) ((x2 - x1) * k)), Math.max(0, (int) ((y2 - y1) * k)));
+		//#endif
 	}
 
 	public void disableScissor() {
+		//#if MC >= 1.19.1
 		GuiComponent.disableScissor();
+		//#else
+		RenderSystem.disableScissor();
+		//#endif
 	}
 
 	public void blit(ResourceLocation tex, int x, int y, int u, int v, int w, int h) {

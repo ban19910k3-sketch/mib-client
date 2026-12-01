@@ -142,9 +142,12 @@ public final class Extras {
 				//#if MC >= 1.19.3
 				if (t.startsWith("/")) conn.sendCommand(t.substring(1));
 				else conn.sendChat(t);
-				//#else
+				//#elif MC >= 1.19.1
 				if (t.startsWith("/")) c.player.commandSigned(t.substring(1), null);
 				else c.player.chatSigned(t, null);
+				//#else
+				if (t.startsWith("/")) c.player.command(t.substring(1));
+				else c.player.chat(t);
 				//#endif
 			}
 		}

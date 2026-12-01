@@ -172,7 +172,9 @@ tasks.matching { it.name in ['compileJava', 'processResources', 'compileGametest
 }
 
 processResources {
-	def props = [version: project.version, mc: mc, java: javaVer]
+	// Fabric API do 0.58 (gry 1.16–1.19.1) ma identyfikator „fabric”, od 0.59 „fabric-api”
+	def apiId = MibPp.cmp(project.fabric_api_version.toString().tokenize('+')[0], '0.59') < 0 ? 'fabric' : 'fabric-api'
+	def props = [version: project.version, mc: mc, java: javaVer, apiId: apiId]
 	inputs.properties(props)
 	filesMatching(['fabric.mod.json', 'mibclient.mixins.json']) {
 		expand props
