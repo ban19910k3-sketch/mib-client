@@ -44,6 +44,7 @@
 		"MouseHandlerMixin",
 		"MultiPlayerGameModeMixin",
 		"PanoramaRendererMixin",
+		"PauseScreenMixin",
 		"PlayerMixin",
 		"PlayerTabOverlayMixin",
 		"PostChainMixin",

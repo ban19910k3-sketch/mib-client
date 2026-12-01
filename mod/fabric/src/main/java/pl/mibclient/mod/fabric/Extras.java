@@ -139,8 +139,13 @@ public final class Extras {
 				ClientPacketListener conn = c.getConnection();
 				if (t.isEmpty() || conn == null) continue;
 				MibClient.hooks.add("auto_text");
+				//#if MC >= 1.19.3
 				if (t.startsWith("/")) conn.sendCommand(t.substring(1));
 				else conn.sendChat(t);
+				//#else
+				if (t.startsWith("/")) c.player.commandSigned(t.substring(1), null);
+				else c.player.chatSigned(t, null);
+				//#endif
 			}
 		}
 	}
@@ -499,7 +504,9 @@ public final class Extras {
 			KeyBindsList keys = list;
 			List<KeyBindsList.Entry> all = new ArrayList<>(list.children());
 			EditBox box = new EditBox(client.font, width - 128, 7, 120, 16, Component.literal(Lang.t("keys.search")));
+			//#if MC >= 1.19.3
 			box.setHint(Component.literal(Lang.t("keys.search")).withStyle(ChatFormatting.DARK_GRAY));
+			//#endif
 			box.setResponder(q -> filterKeys(keys, all, q));
 			//#if MC >= 26.1
 			List<AbstractWidget> widgets = Screens.getWidgets(screen);

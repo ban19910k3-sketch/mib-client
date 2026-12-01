@@ -66,7 +66,11 @@ public final class MibGraphics {
 	}
 
 	public void blit(int x, int y, int z, int w, int h, net.minecraft.client.renderer.texture.TextureAtlasSprite sprite) {
+		//#if MC >= 1.19.3
 		RenderSystem.setShaderTexture(0, sprite.atlasLocation());
+		//#else
+		RenderSystem.setShaderTexture(0, sprite.atlas().location());
+		//#endif
 		GuiComponent.blit(pose, x, y, z, w, h, sprite);
 	}
 

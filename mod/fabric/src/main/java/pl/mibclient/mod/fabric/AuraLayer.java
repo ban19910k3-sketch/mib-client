@@ -6,9 +6,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.MibId;
+//#if MC >= 1.19.3
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+//#endif
 import pl.mibclient.mod.core.Auras;
 //#if MC >= 1.21.11
 import net.minecraft.client.model.player.PlayerModel;
@@ -88,18 +90,15 @@ public final class AuraLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
 	 * (0; 1,501; 0) w układzie modelu (gra przesuwa model o -1,501 w pionie).
 	 */
 	private static float[] quads(PoseStack pose, int style, int seed) {
-		Matrix4f m = pose.last().pose();
-		if (style == Auras.NONE || new Vector3f(m.m00(), m.m01(), m.m02()).length() > 2f) return null;
-		Vector3f feet = m.transformPosition(0f, 1.501f, 0f, new Vector3f());
-		Quaternionf q = cameraRotation();
-		Vector3f right = q.transform(new Vector3f(1f, 0f, 0f)), up = q.transform(new Vector3f(0f, 1f, 0f));
+		float[] feet = new float[3], right = new float[3], up = new float[3];
+		if (style == Auras.NONE || !camera(pose, feet, right, up)) return null;
 		float[] p = new float[Auras.MAX * Auras.STRIDE];
 		int n = Auras.particles(style, Auras.time(System.currentTimeMillis()), seed, p);
 		if (n == 0) return null;
 		float[] out = new float[n * 4 * V];
 		for (int i = 0; i < n; i++) {
 			int o = i * Auras.STRIDE, cell = (int) p[o + 3];
-			float cx = feet.x + p[o] / 16f, cy = feet.y + p[o + 1] / 16f, cz = feet.z + p[o + 2] / 16f, half = p[o + 4] * 8f / 16f / 2f;
+			float cx = feet[0] + p[o] / 16f, cy = feet[1] + p[o + 1] / 16f, cz = feet[2] + p[o + 2] / 16f, half = p[o + 4] * 8f / 16f / 2f;
 			float u0 = cell * 8f / 64f, u1 = (cell + 1) * 8f / 64f, v1 = 8f / 32f;
 			// przeciwnie do wskazówek zegara, patrząc z kamery (jak cząsteczki gry): widać je też przy pomijaniu tylnych ścian
 			int w = i * 4 * V;
@@ -112,10 +111,48 @@ public final class AuraLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
 		return out;
 	}
 
-	private static int corner(float[] out, int w, float cx, float cy, float cz, Vector3f right, Vector3f up, float dx, float dy, float u, float v, float alpha) {
-		out[w] = cx + right.x * dx + up.x * dy;
-		out[w + 1] = cy + right.y * dx + up.y * dy;
-		out[w + 2] = cz + right.z * dx + up.z * dy;
+	/**
+	 * Stopy postaci w układzie kamery i osie obrazków (w prawo, w górę) zwrócone do kamery; false = postać powiększona
+	 * (podgląd w ekwipunku).
+	 */
+	private static boolean camera(PoseStack pose, float[] feet, float[] right, float[] up) {
+		//#if MC >= 1.19.3
+		Matrix4f m = pose.last().pose();
+		if (new Vector3f(m.m00(), m.m01(), m.m02()).length() > 2f) return false;
+		Vector3f f = m.transformPosition(0f, 1.501f, 0f, new Vector3f());
+		Quaternionf q = cameraRotation();
+		Vector3f r = q.transform(new Vector3f(1f, 0f, 0f)), u = q.transform(new Vector3f(0f, 1f, 0f));
+		set(feet, f.x, f.y, f.z);
+		set(right, r.x, r.y, r.z);
+		set(up, u.x, u.y, u.z);
+		//#else
+		// do 1.19.2 matematyka gry z com.mojang.math (bez JOML)
+		com.mojang.math.Matrix4f m = pose.last().pose();
+		com.mojang.math.Vector4f s = new com.mojang.math.Vector4f(1f, 0f, 0f, 0f), f = new com.mojang.math.Vector4f(0f, 1.501f, 0f, 1f);
+		s.transform(m);
+		if (Math.sqrt(s.x() * s.x() + s.y() * s.y() + s.z() * s.z()) > 2f) return false;
+		f.transform(m);
+		com.mojang.math.Quaternion q = Minecraft.getInstance().gameRenderer.getMainCamera().rotation();
+		com.mojang.math.Vector3f r = new com.mojang.math.Vector3f(1f, 0f, 0f), u = new com.mojang.math.Vector3f(0f, 1f, 0f);
+		r.transform(q);
+		u.transform(q);
+		set(feet, f.x(), f.y(), f.z());
+		set(right, r.x(), r.y(), r.z());
+		set(up, u.x(), u.y(), u.z());
+		//#endif
+		return true;
+	}
+
+	private static void set(float[] v, float x, float y, float z) {
+		v[0] = x;
+		v[1] = y;
+		v[2] = z;
+	}
+
+	private static int corner(float[] out, int w, float cx, float cy, float cz, float[] right, float[] up, float dx, float dy, float u, float v, float alpha) {
+		out[w] = cx + right[0] * dx + up[0] * dy;
+		out[w + 1] = cy + right[1] * dx + up[1] * dy;
+		out[w + 2] = cz + right[2] * dx + up[2] * dy;
 		out[w + 3] = u;
 		out[w + 4] = v;
 		out[w + 5] = alpha;
@@ -132,6 +169,7 @@ public final class AuraLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
 		}
 	}
 
+	//#if MC >= 1.19.3
 	private static Quaternionf cameraRotation() {
 		//#if MC >= 26.2
 		return Minecraft.getInstance().gameRenderer.mainCamera().rotation();
@@ -139,4 +177,5 @@ public final class AuraLayer extends RenderLayer<AbstractClientPlayer, PlayerMod
 		return Minecraft.getInstance().gameRenderer.getMainCamera().rotation();
 		//#endif
 	}
+	//#endif
 }

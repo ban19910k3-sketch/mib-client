@@ -205,10 +205,16 @@ public final class FabricCanvas implements Canvas {
 		y2 = Math.round(Math.max(a.y, b.y));
 		size = Math.max(1, Math.round(size * k));
 		lastPlayerBox = new int[] {x1, y1, x2, y2};
-		//#else
+		//#elif MC >= 1.19.3
 		org.joml.Matrix4f m = g.pose().last().pose();
 		org.joml.Vector3f a = m.transformPosition(new org.joml.Vector3f(x1, y1, 0)), b = m.transformPosition(new org.joml.Vector3f(x2, y2, 0));
 		lastPlayerBox = new int[] {Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y)};
+		//#else
+		com.mojang.math.Matrix4f m = g.pose().last().pose();
+		com.mojang.math.Vector4f a = new com.mojang.math.Vector4f(x1, y1, 0, 1), b = new com.mojang.math.Vector4f(x2, y2, 0, 1);
+		a.transform(m);
+		b.transform(m);
+		lastPlayerBox = new int[] {Math.round(a.x()), Math.round(a.y()), Math.round(b.x()), Math.round(b.y())};
 		//#endif
 		// „mysz” na środku: postać patrzy prosto przed siebie
 		float cx = (x1 + x2) / 2f, cy = (y1 + y2) / 2f;

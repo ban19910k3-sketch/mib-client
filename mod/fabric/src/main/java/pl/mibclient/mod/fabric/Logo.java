@@ -9,7 +9,7 @@ import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 //#if MC >= 1.19.4
 import net.minecraft.client.gui.components.StringWidget;
-//#else
+//#elif MC >= 1.19.3
 import net.minecraft.client.gui.components.CenteredStringWidget;
 //#endif
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -30,6 +30,10 @@ public final class Logo {
 	private static final MibId TEXTURE = MibId.fromNamespaceAndPath("mibclient", Theme.HALLOWEEN ? "textures/gui/logo_halloween.png" : "textures/gui/logo.png");
 	/** Proporcje obrazka logo (1126×157). */
 	private static final float RATIO = 1126f / 157f;
+	//#if MC < 1.19.3
+	/** Do 1.19.2: czy schować tytuł menu pauzy (PauseScreenMixin) — w jego miejscu jest logo. */
+	public static boolean pauseTitleHidden;
+	//#endif
 	/** Górna krawędź przycisków ekranu tytułowego (ustawiana po jego otwarciu). */
 	private static int titleTop = -1;
 
@@ -72,7 +76,7 @@ public final class Logo {
 		//#else
 		List<AbstractWidget> widgets = Screens.getButtons(screen);
 		//#endif
-		//#if MC < 1.19.4
+		//#if MC < 1.19.4 && MC >= 1.19.3
 		widgets = flat(widgets);
 		//#endif
 		int top = Integer.MAX_VALUE;
@@ -80,17 +84,25 @@ public final class Logo {
 		for (AbstractWidget w : widgets) {
 			//#if MC >= 1.19.4
 			if (w instanceof StringWidget && w.getMessage().equals(screen.getTitle())) title = w;
-			//#else
-			if (w instanceof CenteredStringWidget && w.getMessage().equals(screen.getTitle())) title = w;
-			//#endif
 			else if (w.visible && w.getWidth() >= 90) top = Math.min(top, w.getY());
+			//#elif MC >= 1.19.3
+			if (w instanceof CenteredStringWidget && w.getMessage().equals(screen.getTitle())) title = w;
+			else if (w.visible && w.getWidth() >= 90) top = Math.min(top, w.getY());
+			//#else
+			// do 1.19.2 tytuł pauzy rysuje sam ekran (PauseScreenMixin chowa go, gdy jest logo)
+			if (w.visible && w.getWidth() >= 90) top = Math.min(top, w.y);
+			//#endif
 		}
 		// bez przycisków (pauza przez F3+Esc) napis zostaje — nie ma miejsca na logo
+		//#if MC >= 1.19.3
 		if (hideTitle && title != null && top != Integer.MAX_VALUE) title.visible = false;
+		//#else
+		if (hideTitle) pauseTitleHidden = top != Integer.MAX_VALUE;
+		//#endif
 		return top;
 	}
 
-	//#if MC < 1.19.4
+	//#if MC < 1.19.4 && MC >= 1.19.3
 	/** Do 1.19.3 menu pauzy dodaje siatkę przycisków jako jeden widżet (GridWidget) — liczą się przyciski w jej środku. */
 	private static List<AbstractWidget> flat(List<AbstractWidget> in) {
 		List<AbstractWidget> out = new java.util.ArrayList<>();

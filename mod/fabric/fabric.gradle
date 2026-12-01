@@ -209,6 +209,8 @@ if (MibPp.cmp(mc, '1.20') < 0) {
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = javaVer
 	it.options.encoding = 'UTF-8'
+	// -PallErrors: wszystkie błędy kompilacji naraz (przy przenoszeniu na nową wersję gry), nie tylko pierwsze 100
+	if (project.hasProperty('allErrors')) it.options.compilerArgs += ['-Xmaxerrs', '5000']
 }
 
 java {

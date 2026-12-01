@@ -46,6 +46,8 @@ class MibPp {
 			MibHud     : cmp(mc, '26.2') >= 0 ? 'Hud' : 'Gui',
 			// parametr metod gry, które rysują interfejs: od 1.20 GuiGraphics, do 1.19.4 PoseStack (Gfx.of robi z niego MibGraphics)
 			MibGfx     : cmp(mc, '26.1') >= 0 ? 'GuiGraphicsExtractor' : cmp(mc, '1.20') >= 0 ? 'GuiGraphics' : 'PoseStack',
+			// do 1.19.2 gra bez JOML: obrót to com.mojang.math.Quaternion (import zamienia calls)
+			Quaternionf: cmp(mc, '1.19.3') >= 0 ? 'Quaternionf' : 'Quaternion',
 		]
 	}
 
@@ -60,6 +62,16 @@ class MibPp {
 			m['net.minecraft.client.gui.MibGfx'] = 'com.mojang.blaze3d.vertex.PoseStack'
 			// opisy metod w wstawkach (mixin): GuiGraphics w parametrach gry → PoseStack
 			m['Lnet/minecraft/client/gui/MibGraphics;'] = 'Lcom/mojang/blaze3d/vertex/PoseStack;'
+		}
+		if (cmp(mc, '1.19.3') < 0) {
+			// do 1.19.2 gra bez JOML (obroty: com.mojang.math.Vector3f.XP.rotationDegrees → Quaternion) i bez BuiltInRegistries
+			m['import org.joml.Quaternionfc;'] = ''
+			m['import com.mojang.math.Axis;'] = ''
+			for (String a : ['XP', 'YP', 'ZP', 'XN', 'YN', 'ZN']) m["Axis.${a}.rotationDegrees(".toString()] = "com.mojang.math.Vector3f.${a}.rotationDegrees(".toString()
+			m['org.joml.Quaternionf'] = 'com.mojang.math.Quaternion'
+			m['Lorg/joml/Quaternionf;'] = 'Lcom/mojang/math/Quaternion;'
+			m['net.minecraft.core.registries.BuiltInRegistries'] = 'net.minecraft.core.Registry'
+			m['BuiltInRegistries.'] = 'Registry.'
 		}
 		return m
 	}

@@ -55,7 +55,18 @@ public final class FabricGameInfo implements GameInfo {
 
 	@Override
 	public int fps() {
+		//#if MC >= 1.19.3
 		return mc().getFps();
+		//#else
+		// do 1.19.2 liczba klatek jest tylko w napisie F3 („60 fps T: …”)
+		String s = mc().fpsString;
+		int sp = s == null ? -1 : s.indexOf(' ');
+		try {
+			return sp > 0 ? Integer.parseInt(s.substring(0, sp)) : 0;
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+		//#endif
 	}
 
 	@Override

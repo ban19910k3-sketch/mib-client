@@ -607,9 +607,15 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		List<AbstractWidget> widgets = Screens.getButtons(screen);
 		//#endif
 		int bottom = 0;
+		//#if MC >= 1.19.3
 		for (AbstractWidget w : widgets) bottom = Math.max(bottom, w.getY() + w.getHeight());
 		ServerData target = lastServer;
 		reconnectButton = Button.builder(Component.literal(Lang.t("reconnect")), b -> reconnect(c, target)).bounds(width / 2 - 100, bottom + 4, 200, 20).build();
+		//#else
+		for (AbstractWidget w : widgets) bottom = Math.max(bottom, w.y + w.getHeight());
+		ServerData target = lastServer;
+		reconnectButton = new Button(width / 2 - 100, bottom + 4, 200, 20, Component.literal(Lang.t("reconnect")), b -> reconnect(c, target));
+		//#endif
 		widgets.add(reconnectButton);
 		reconnectAt = boolOpt("reconnect", "auto") ? System.currentTimeMillis() + intOpt("reconnect", "delay") * 1000L : 0;
 		hooks.add("reconnect");
@@ -724,7 +730,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 				int fh = w / 2;
 				for (int i = 0; i < n; i++) {
 					NativeImage f = new NativeImage(w, fh, true);
+					//#if MC >= 1.19.3
 					img.copyRect(f, 0, i * fh, 0, 0, w, fh, false, false);
+					//#else
+					for (int y = 0; y < fh; y++) for (int x = 0; x < w; x++) f.setPixelRGBA(x, y, img.getPixelRGBA(x, i * fh + y));
+					//#endif
 					out[i] = register(path + "/" + i, f);
 				}
 				img.close();
@@ -1320,7 +1330,15 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 
 		/** Nowy płaski świat w trybie kreatywnym (jak „Utwórz nowy świat” w grze). */
 		private void createWorld(Minecraft c) {
-			//#if MC < 1.21.4
+			//#if MC < 1.19.3
+			// do 1.19.2 świat z ustawień generatora (WorldGenSettings) z wbudowanych rejestrów
+			net.minecraft.core.RegistryAccess ra = net.minecraft.core.RegistryAccess.BUILTIN.get();
+			net.minecraft.world.level.LevelSettings ls = new net.minecraft.world.level.LevelSettings("MiB test", net.minecraft.world.level.GameType.CREATIVE,
+					false, net.minecraft.world.Difficulty.PEACEFUL, true, new net.minecraft.world.level.GameRules(), net.minecraft.world.level.DataPackConfig.DEFAULT);
+			c.createWorldOpenFlows().createFreshLevel("mib-smoke-" + System.currentTimeMillis(), ls, ra,
+					ra.registryOrThrow(net.minecraft.core.Registry.WORLD_PRESET_REGISTRY).getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT)
+							.value().createWorldGenSettings(1L, false, false));
+			//#elif MC < 1.21.4
 			//#if MC >= 1.21.2
 			net.minecraft.world.level.GameRules rules = new net.minecraft.world.level.GameRules(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS);
 			//#else

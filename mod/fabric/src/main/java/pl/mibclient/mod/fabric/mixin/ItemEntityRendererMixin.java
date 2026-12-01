@@ -151,12 +151,20 @@ public abstract class ItemEntityRendererMixin {
 	@WrapOperation(method = "submit", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V", ordinal = 0))
 	//#elif MC >= 1.21.2
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V", ordinal = 0))
-	//#else
+	//#elif MC >= 1.19.3
 	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V", ordinal = 0))
 	//#endif
+	//#if MC >= 1.19.3
 	private void mib$lift(PoseStack pose, float x, float y, float z, Operation<Void> original) {
 		original.call(pose, x, Looks.physic() && Looks.flat() ? 0.03f : y, z);
 	}
+	//#else
+	// do 1.19.2 przesunięcie w liczbach double
+	@WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(DDD)V", ordinal = 0))
+	private void mib$lift(PoseStack pose, double x, double y, double z, Operation<Void> original) {
+		original.call(pose, x, Looks.physic() && Looks.flat() ? 0.03 : y, z);
+	}
+	//#endif
 
 	// Item physic: bez wirowania; płaskie przedmioty obrócone tak, by leżały
 	//#if MC >= 26.3
