@@ -67,6 +67,11 @@ jobs:
         shell: bash
         working-directory: mod/${{ matrix.dir }}
         run: bash ../../.github/workflows/retry.sh bash -c 'set -o pipefail; ../gradlew build --stacktrace $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
+      # zasoby gry (dźwięki, języki) z serwerów Mojanga — z ponawianiem, bo pojedyncze pobrania bywają przerywane
+      - name: Pobierz zasoby gry
+        shell: bash
+        working-directory: mod/${{ matrix.dir }}
+        run: bash ../../.github/workflows/retry.sh ../gradlew downloadAssets --stacktrace
       - name: Test uruchomienia
         shell: bash
         working-directory: mod/${{ matrix.dir }}
