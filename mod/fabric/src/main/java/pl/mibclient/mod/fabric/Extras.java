@@ -313,7 +313,11 @@ public final class Extras {
 		net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(ctx -> {
 			Minecraft c = Minecraft.getInstance();
 			if (ctx.consumers() == null || !collectWorld(c)) return;
+			//#if MC >= 1.19.4
 			RenderType type = RenderType.debugQuads();
+			//#else
+			RenderType type = pl.mibclient.mod.fabric.compat.WorldQuads.TYPE;
+			//#endif
 			emit(new PoseStack().last(), ctx.consumers().getBuffer(type));
 			if (ctx.consumers() instanceof net.minecraft.client.renderer.MultiBufferSource.BufferSource b) b.endBatch(type);
 		});

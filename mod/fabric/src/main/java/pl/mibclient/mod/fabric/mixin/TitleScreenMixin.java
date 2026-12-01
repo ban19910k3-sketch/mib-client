@@ -6,7 +6,13 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.MibGraphics;
+//#if MC >= 1.19.4
 import net.minecraft.client.gui.components.LogoRenderer;
+//#else
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+//#endif
 //#if MC >= 1.20
 import net.minecraft.client.gui.components.SplashRenderer;
 //#endif
@@ -38,13 +44,30 @@ public abstract class TitleScreenMixin {
 	//#if MC >= 26.1
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/LogoRenderer;extractRenderState(Lnet/minecraft/client/gui/MibGraphics;IF)V"))
-	//#else
+	//#elif MC >= 1.19.4
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/components/LogoRenderer;renderLogo(Lnet/minecraft/client/gui/MibGraphics;IF)V"))
 	//#endif
+	//#if MC >= 1.19.4
 	private void mib$logo(LogoRenderer logo, MibGfx g, int screenWidth, float alpha, Operation<Void> original) {
 		Logo.drawTitle(Gfx.of(g), screenWidth, alpha);
 	}
+	//#else
+	// do 1.19.3 logo Minecrafta rysuje sam ekran tytułowy (blitOutlineBlack — obrazek z czarną obwódką; przezroczystość
+	// w kolorze shadera), a pod nim napis „Java Edition” — w miejsce logo MiB, napis znika
+	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/screens/TitleScreen;blitOutlineBlack(IILjava/util/function/BiConsumer;)V"))
+	private void mib$logo(TitleScreen self, int x, int y, java.util.function.BiConsumer<Integer, Integer> draw, Operation<Void> original,
+			@Local(argsOnly = true) PoseStack pose) {
+		Logo.drawTitle(new MibGraphics(pose), self.width, RenderSystem.getShaderColor()[3]);
+	}
+
+	@WrapOperation(method = "render", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/screens/TitleScreen;blit(Lcom/mojang/blaze3d/vertex/PoseStack;IIFFIIII)V"))
+	private void mib$edition(MibGfx g, int x, int y, float u, float v, int w, int h, int tw, int th, Operation<Void> original) {
+		MibClient.hooks.add("edition");
+	}
+	//#endif
 
 	//#if MC >= 26.1
 	@WrapOperation(method = "extractRenderState", at = @At(value = "INVOKE",

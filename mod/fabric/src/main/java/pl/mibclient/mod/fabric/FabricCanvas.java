@@ -219,8 +219,11 @@ public final class FabricCanvas implements Canvas {
 		//#elif MC >= 1.20
 		// 1.20–1.20.1: stopy postaci w (x, y), mysz względem nich — postać na środku prostokąta, patrzy prosto
 		InventoryScreen.renderEntityInInventoryFollowsMouse(g, Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p);
-		//#else
+		//#elif MC >= 1.19.4
 		InventoryScreen.renderEntityInInventoryFollowsMouse(g.pose(), Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p);
+		//#else
+		// do 1.19.3 postać rysuje się na macierzy RenderSystem (bez PoseStack menu) — przesunięcie menu dokłada modelView
+		g.modelView(() -> InventoryScreen.renderEntityInInventory(Math.round(cx), Math.round(cy + (p.getBbHeight() / 2f + 0.0625f) * size), size, 0f, 0f, p));
 		//#endif
 	}
 

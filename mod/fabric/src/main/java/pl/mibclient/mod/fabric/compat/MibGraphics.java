@@ -52,7 +52,7 @@ public final class MibGraphics {
 
 	public void blit(ResourceLocation tex, int x, int y, int u, int v, int w, int h) {
 		RenderSystem.setShaderTexture(0, tex);
-		GuiComponent.blit(pose, x, y, u, v, w, h);
+		GuiComponent.blit(pose, x, y, 0, (float) u, (float) v, w, h, 256, 256);
 	}
 
 	public void blit(ResourceLocation tex, int x, int y, float u, float v, int w, int h, int texW, int texH) {
@@ -87,6 +87,7 @@ public final class MibGraphics {
 		return shadow ? font.drawShadow(pose, text, x, y, color) : font.draw(pose, text, x, y, color);
 	}
 
+	//#if MC >= 1.19.4
 	public void renderItem(ItemStack stack, int x, int y) {
 		Minecraft.getInstance().getItemRenderer().renderAndDecorateItem(pose, stack, x, y);
 	}
@@ -97,6 +98,34 @@ public final class MibGraphics {
 
 	public void renderItemDecorations(Font font, ItemStack stack, int x, int y, String text) {
 		Minecraft.getInstance().getItemRenderer().renderGuiItemDecorations(pose, font, stack, x, y, text);
+	}
+	//#else
+	// do 1.19.3 przedmioty rysują się na macierzy RenderSystem, nie na PoseStack — przesunięcie i skala menu przez modelView
+	public void renderItem(ItemStack stack, int x, int y) {
+		modelView(() -> Minecraft.getInstance().getItemRenderer().renderAndDecorateItem(stack, x, y));
+	}
+
+	public void renderItemDecorations(Font font, ItemStack stack, int x, int y) {
+		modelView(() -> Minecraft.getInstance().getItemRenderer().renderGuiItemDecorations(font, stack, x, y));
+	}
+
+	public void renderItemDecorations(Font font, ItemStack stack, int x, int y, String text) {
+		modelView(() -> Minecraft.getInstance().getItemRenderer().renderGuiItemDecorations(font, stack, x, y, text));
+	}
+	//#endif
+
+	/** Rysowanie, które gra robi na macierzy RenderSystem (do 1.19.3 przedmioty i postać): z przekształceniem tego PoseStack. */
+	public void modelView(Runnable draw) {
+		PoseStack mv = RenderSystem.getModelViewStack();
+		mv.pushPose();
+		mv.mulPoseMatrix(pose.last().pose());
+		RenderSystem.applyModelViewMatrix();
+		try {
+			draw.run();
+		} finally {
+			mv.popPose();
+			RenderSystem.applyModelViewMatrix();
+		}
 	}
 }
 //#endif

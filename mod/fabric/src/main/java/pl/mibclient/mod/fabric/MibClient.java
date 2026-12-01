@@ -297,7 +297,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	}
 
 	private void tick(Minecraft c) {
+		//#if MC >= 1.19.4
 		Lang.setGame(c.getLanguageManager().getSelected());
+		//#else
+		Lang.setGame(c.getLanguageManager().getSelected().getCode());
+		//#endif
 		if (!optionsApplied && c.options != null) {
 			optionsApplied = true;
 			applySprint();

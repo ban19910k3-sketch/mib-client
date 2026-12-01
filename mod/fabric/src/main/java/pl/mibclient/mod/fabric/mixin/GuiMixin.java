@@ -75,12 +75,19 @@ public abstract class GuiMixin {
 	private void mib$crosshair(MibGfx g, MibId id, int x, int y, int u, int v, int w, int h, Operation<Void> original) {
 		if (u != 0 || v != 0 || w != 15 || h != 15 || !MibClient.get().drawCrosshair(Gfx.of(g))) original.call(g, id, x, y, u, v, w, h);
 	}
-	//#else
-	// do 1.19.4 ten sam wycinek, ale tekstura jest ustawiona wcześniej (RenderSystem.setShaderTexture), a blit jest statyczny
+	//#elif MC >= 1.19.4
+	// 1.19.4: ten sam wycinek, ale tekstura jest ustawiona wcześniej (RenderSystem.setShaderTexture), a blit jest statyczny
 	@WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/gui/MibHud;blit(Lcom/mojang/blaze3d/vertex/PoseStack;IIIIII)V"))
 	private void mib$crosshair(MibGfx g, int x, int y, int u, int v, int w, int h, Operation<Void> original) {
 		if (u != 0 || v != 0 || w != 15 || h != 15 || !MibClient.get().drawCrosshair(Gfx.of(g))) original.call(g, x, y, u, v, w, h);
+	}
+	//#else
+	// do 1.19.3 ten blit jest metodą obiektu (GuiComponent)
+	@WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/MibHud;blit(Lcom/mojang/blaze3d/vertex/PoseStack;IIIIII)V"))
+	private void mib$crosshair(MibHud self, MibGfx g, int x, int y, int u, int v, int w, int h, Operation<Void> original) {
+		if (u != 0 || v != 0 || w != 15 || h != 15 || !MibClient.get().drawCrosshair(Gfx.of(g))) original.call(self, g, x, y, u, v, w, h);
 	}
 	//#endif
 

@@ -13,8 +13,10 @@ import pl.mibclient.mod.fabric.MibClient;
 public abstract class InventoryScreenMixin {
 	//#if MC >= 26.1
 	@ModifyExpressionValue(method = "extractEntityInInventoryFollowsMouse", at = @At(value = "INVOKE", target = "Lorg/joml/Quaternionf;rotateZ(F)Lorg/joml/Quaternionf;"))
-	//#else
+	//#elif MC >= 1.19.4
 	@ModifyExpressionValue(method = "renderEntityInInventoryFollowsMouse", at = @At(value = "INVOKE", target = "Lorg/joml/Quaternionf;rotateZ(F)Lorg/joml/Quaternionf;"))
+	//#else
+	@ModifyExpressionValue(method = "renderEntityInInventory", at = @At(value = "INVOKE", target = "Lorg/joml/Quaternionf;rotateZ(F)Lorg/joml/Quaternionf;"))
 	//#endif
 	private static Quaternionf mib$turn(Quaternionf q) {
 		float yaw = FabricCanvas.previewYaw;

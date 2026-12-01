@@ -7,7 +7,11 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.MibGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+//#if MC >= 1.19.4
 import net.minecraft.client.gui.components.StringWidget;
+//#else
+import net.minecraft.client.gui.components.CenteredStringWidget;
+//#endif
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -68,16 +72,36 @@ public final class Logo {
 		//#else
 		List<AbstractWidget> widgets = Screens.getButtons(screen);
 		//#endif
+		//#if MC < 1.19.4
+		widgets = flat(widgets);
+		//#endif
 		int top = Integer.MAX_VALUE;
 		AbstractWidget title = null;
 		for (AbstractWidget w : widgets) {
+			//#if MC >= 1.19.4
 			if (w instanceof StringWidget && w.getMessage().equals(screen.getTitle())) title = w;
+			//#else
+			if (w instanceof CenteredStringWidget && w.getMessage().equals(screen.getTitle())) title = w;
+			//#endif
 			else if (w.visible && w.getWidth() >= 90) top = Math.min(top, w.getY());
 		}
 		// bez przycisków (pauza przez F3+Esc) napis zostaje — nie ma miejsca na logo
 		if (hideTitle && title != null && top != Integer.MAX_VALUE) title.visible = false;
 		return top;
 	}
+
+	//#if MC < 1.19.4
+	/** Do 1.19.3 menu pauzy dodaje siatkę przycisków jako jeden widżet (GridWidget) — liczą się przyciski w jej środku. */
+	private static List<AbstractWidget> flat(List<AbstractWidget> in) {
+		List<AbstractWidget> out = new java.util.ArrayList<>();
+		for (AbstractWidget w : in) {
+			if (w instanceof net.minecraft.client.gui.components.AbstractContainerWidget c) {
+				for (net.minecraft.client.gui.components.events.GuiEventListener e : c.children()) if (e instanceof AbstractWidget a) out.add(a);
+			} else out.add(w);
+		}
+		return out;
+	}
+	//#endif
 
 	/** Logo między y0 a y1 (wyśrodkowane), najwyżej maxH wysokości i z marginesem 8 po bokach: {x, y, w, h}. */
 	static int[] fit(int screenWidth, int y0, int y1, int maxH) {

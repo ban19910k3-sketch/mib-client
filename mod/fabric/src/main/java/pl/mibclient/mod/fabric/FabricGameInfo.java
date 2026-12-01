@@ -110,7 +110,13 @@ public final class FabricGameInfo implements GameInfo {
 		if (player() == null) return out;
 		for (MobEffectInstance e : player().getActiveEffects()) {
 			if (!e.showIcon()) continue;
-			out.add(new Effect(Component.translatable(e.getDescriptionId()).getString(), e.getAmplifier(), e.getDuration(), e.isInfiniteDuration(), e.getEffect()));
+			out.add(new Effect(Component.translatable(e.getDescriptionId()).getString(), e.getAmplifier(), e.getDuration(),
+					//#if MC >= 1.19.4
+					e.isInfiniteDuration(),
+					//#else
+					false, // do 1.19.3 efekty bez nieskończonego czasu
+					//#endif
+					e.getEffect()));
 		}
 		return out;
 	}

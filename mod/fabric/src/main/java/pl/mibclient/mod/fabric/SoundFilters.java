@@ -26,7 +26,11 @@ public final class SoundFilters {
 			return;
 		}
 		water = mib.boolOpt("sound_filters", "water") && c.player.isUnderWater();
+		//#if MC >= 1.19.4
 		BlockPos eye = BlockPos.containing(c.player.getEyePosition());
+		//#else
+		BlockPos eye = new BlockPos(c.player.getEyePosition());
+		//#endif
 		cave = mib.boolOpt("sound_filters", "caves") && !water && !c.level.canSeeSky(eye) && c.level.getBrightness(LightLayer.SKY, eye) < 6;
 	}
 
