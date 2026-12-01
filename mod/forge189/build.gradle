@@ -1,23 +1,12 @@
-// Mod MiB na Minecraft 1.8.9 (Forge 11.15.1.2318, nazwy MCP stable 22, Java 8). Część wspólna (../common, czysta Java 8)
-// kompiluje się razem z adapterem z src; tekstury i czcionki MiB są te same co w kopii Fabric (../fabric/src/main/resources).
+// Mod MiB na Minecraft 1.8.9 (Forge 11.15.1.2318, nazwy MCP stable 22, Java 8). Źródło wspólne z 1.12.2: mod/forge
+// (forge.gradle), część wspólna ../common; tekstury i czcionki MiB z kopii Fabric (../fabric/src/main/resources).
 plugins {
 	id 'java'
 	id 'gg.essential.loom' version '1.15.53'
 	id 'dev.architectury.architectury-pack200' version '0.1.3'
 }
 
-version = rootProject.file('../gradle.properties').readLines().find { it.startsWith('mod_version=') }?.substring(12) ?: '0'
-base { archivesName = 'mib-mod-forge-1.8.9' }
-
-repositories {
-	mavenCentral()
-}
-
-loom {
-	forge {
-		pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
-	}
-}
+ext.mc = '1.8.9'
 
 dependencies {
 	minecraft 'com.mojang:minecraft:1.8.9'
@@ -25,64 +14,11 @@ dependencies {
 	forge 'net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9'
 }
 
-sourceSets {
-	main {
-		java.srcDirs = ['src/main/java', '../common/src/main/java']
-		resources.srcDirs = ['src/main/resources', '../common/src/main/resources']
+// klasy wtyczek widzi tylko ten plik (nie skrypt dołączony przez apply from)
+loom {
+	forge {
+		pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
 	}
 }
-// Forge 1.8.9 w środowisku deweloperskim czyta zasoby moda z katalogu klas (jak w gotowym jarze)
-sourceSets.main.output.resourcesDir = sourceSets.main.java.classesDirectory
 
-java {
-	toolchain.languageVersion = JavaLanguageVersion.of(8)
-}
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-
-// Tekstury i czcionki MiB z kopii Fabric; nazwy klawiszy w formacie .lang (1.8.9 nie czyta plików .json)
-def fabricRes = rootProject.file('../fabric/src/main/resources')
-def langDir = layout.buildDirectory.dir('mib-lang').get().asFile
-tasks.register('mibLang') {
-	inputs.dir(new File(fabricRes, 'assets/mibclient/lang'))
-	outputs.dir(langDir)
-	doLast {
-		[en_us: 'en_US', pl_pl: 'pl_PL'].each { src, dst ->
-			def map = new groovy.json.JsonSlurper().parse(new File(fabricRes, "assets/mibclient/lang/${src}.json"), 'UTF-8')
-			def out = new File(langDir, "assets/mibclient/lang/${dst}.lang")
-			out.parentFile.mkdirs()
-			out.setText(map.collect { k, v -> "$k=$v" }.join('\n') + '\n', 'UTF-8')
-		}
-	}
-}
-processResources {
-	dependsOn 'mibLang'
-	from(fabricRes) {
-		include 'assets/mibclient/textures/**', 'assets/mibclient/font/*.json', 'assets/mibclient/icon.png'
-	}
-	from(langDir)
-	// Color saturation i Motion blur: efekty pełnoekranowe w formacie 1.8.9 (GLSL 1.20, generuje mod/tools/shaders.py)
-	from(rootProject.file('../fabric/shaders/f0'))
-	inputs.property('version', project.version)
-	filesMatching('mcmod.info') { expand version: project.version }
-}
-
-// Stała nazwa pliku: launcher kopiuje go do mods jako mib-client-mod.jar
-tasks.named('remapJar') {
-	archiveFileName = 'mib-mod-forge-1.8.9.jar'
-}
-
-// gra 1.8.9 (LaunchWrapper, LWJGL 2) działa tylko na Javie 8
-tasks.matching { it.name == 'runClient' }.configureEach {
-	javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
-	// na CI loom sam owija grę w xvfb-run (i psuje przy tym argumenty) — test już działa pod xvfb-run
-	useXvfb = false
-	if (project.hasProperty('smoke')) {
-		jvmArgs '-Dmib.smoketest=true', '-Dmib.smokeworld=true', "-Dmib.smokecos=${rootProject.file('../fabric/smoke').absolutePath}"
-	}
-	if (project.hasProperty('mibTheme')) jvmArgs "-Dmib.theme=${project.property('mibTheme')}"
-}
-
-// Podgląd klas (jak mibClasspath w fabric.gradle): ścieżka klas do kompilacji
-tasks.register('mibClasspath') {
-	doLast { println 'MIBCP=' + sourceSets.main.compileClasspath.asPath }
-}
+apply from: '../forge/forge.gradle'

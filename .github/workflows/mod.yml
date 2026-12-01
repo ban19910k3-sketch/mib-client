@@ -6,7 +6,7 @@ name: Mod MiB
 
 on:
   push:
-    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge189.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh']
+    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh']
   workflow_dispatch:
     inputs:
       versions:
@@ -30,12 +30,23 @@ jobs:
         working-directory: mod
         run: ./gradlew -PcommonOnly :common:test mibPpCheck --stacktrace
 
-  # 1.8.9 (od 1.1.0): osobny build Forge (mod/forge189, Java 8), test uruchomienia w środowisku deweloperskim i gra jak
-  # z launchera (test/e2e/forge189.e2e.js: Forge z pliku universal, MCLC, nazwy SRG); motyw z daty dnia — co dzień inne święto
-  forge189:
+  # Forge (od 1.1.0: 1.8.9, od 1.1.1: 1.12.2): wspólne źródło mod/forge, każda wersja osobnym buildem (mod/forge189,
+  # mod/forge1122, Java 8); test uruchomienia w środowisku deweloperskim i gra jak z launchera (test/e2e/forge.e2e.js:
+  # Forge z pliku universal, MCLC, nazwy SRG); motyw z daty dnia — co dzień inne święto (1.12.2 o jedno dalej)
+  forge:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    name: '1.8.9 (Forge)'
+    name: '${{ matrix.mc }} (Forge)'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mc: '1.8.9'
+            dir: forge189
+            shift: 0
+          - mc: '1.12.2'
+            dir: forge1122
+            shift: 1
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -54,38 +65,41 @@ jobs:
       - run: bash .github/workflows/apt.sh xvfb x11-xserver-utils mesa-utils
       - name: Zbuduj
         shell: bash
-        working-directory: mod/forge189
+        working-directory: mod/${{ matrix.dir }}
         run: bash ../../.github/workflows/retry.sh bash -c 'set -o pipefail; ../gradlew build --stacktrace $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
       - name: Test uruchomienia
         shell: bash
-        working-directory: mod/forge189
+        working-directory: mod/${{ matrix.dir }}
+        env:
+          MC: ${{ matrix.mc }}
+          SHIFT: ${{ matrix.shift }}
         run: |
           set -o pipefail
           THEMES=(halloween boze sylwester walentynki wielkanoc primaaprilis urodzinymc dziendziecka wakacje urodzinymib niepodleglosc none)
-          THEME=${THEMES[$(( $(date +%j | sed 's/^0*//') % ${#THEMES[@]} ))]}
+          THEME=${THEMES[$(( ($(date +%j | sed 's/^0*//') + SHIFT) % ${#THEMES[@]} ))]}
           echo "Motyw w teście: $THEME"
           timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ../gradlew -Psmoke -PmibTheme=$THEME runClient --stacktrace 2>&1 | tee test.log
           for n in "menu true" "hud true" "world true" "menu-game true" "hud-game true" "modules true" "cosmetics true" "ok"; do
-            grep -q "\[MIB-SMOKE\] $n" test.log || { echo "::error::Test uruchomienia 1.8.9: brak „$n” — $(grep -m1 '\[MIB-SMOKE\] '"${n%% *}" test.log | sed 's/.*\[MIB-SMOKE\]//')"; exit 1; }
+            grep -q "\[MIB-SMOKE\] $n" test.log || { echo "::error::Test uruchomienia $MC: brak „$n” — $(grep -m1 '\[MIB-SMOKE\] '"${n%% *}" test.log | sed 's/.*\[MIB-SMOKE\]//')"; exit 1; }
           done
-          grep -qE "\[MIB-SMOKE\] theme [a-z]+ true" test.log || { echo "::error::Test uruchomienia 1.8.9: motyw $THEME"; exit 1; }
+          grep -qE "\[MIB-SMOKE\] theme [a-z]+ true" test.log || { echo "::error::Test uruchomienia $MC: motyw $THEME"; exit 1; }
       - name: Gra jak z launchera (Forge, MCLC)
-        run: MIB_SHOTS=mod/forge189/launcher-shots xvfb-run -a -s "-screen 0 1280x720x24" node test/e2e/forge189.e2e.js mod/forge189/build/libs/mib-mod-forge-1.8.9.jar halloween
+        run: MIB_SHOTS=mod/${{ matrix.dir }}/launcher-shots xvfb-run -a -s "-screen 0 1280x720x24" node test/e2e/forge.e2e.js mod/${{ matrix.dir }}/build/libs/mib-mod-forge-${{ matrix.mc }}.jar halloween
       - name: Błędy jako adnotacje
         if: failure()
         shell: bash
-        working-directory: mod/forge189
+        working-directory: mod/${{ matrix.dir }}
         run: bash ../../.github/workflows/annotate.sh "$(ls -t test.log build.log 2>/dev/null | head -1)"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: zrzuty-1.8.9
+          name: zrzuty-${{ matrix.mc }}-forge
           if-no-files-found: ignore
           path: |
-            mod/forge189/run/screenshots/*.png
-            mod/forge189/launcher-shots/*.png
-            mod/forge189/build/libs/mib-mod-forge-1.8.9.jar
-            mod/forge189/test.log
+            mod/${{ matrix.dir }}/run/screenshots/*.png
+            mod/${{ matrix.dir }}/launcher-shots/*.png
+            mod/${{ matrix.dir }}/build/libs/mib-mod-forge-${{ matrix.mc }}.jar
+            mod/${{ matrix.dir }}/test.log
 
   # lista wersji gry = katalogi mod/versions/<wersja>
   versions:

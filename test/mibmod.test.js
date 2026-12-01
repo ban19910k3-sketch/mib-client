@@ -11,7 +11,7 @@ test('planMod: kiedy wgrać mod MiB', () => {
   assert.strictEqual(m.planMod({ gv: '1.21.11', loader: 'fabric', enabled: true, jarExists: true }).use, true);
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: 'forge', enabled: true, jarExists: true }), { use: false, reason: 'loader_conflict' });
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: null, enabled: false, jarExists: true }), { use: false, reason: 'off' });
-  assert.deepStrictEqual(m.planMod({ gv: '1.12.2', loader: null, enabled: true, jarExists: true }), { use: false, reason: 'unsupported' });
+  assert.deepStrictEqual(m.planMod({ gv: '1.16.5', loader: null, enabled: true, jarExists: true }), { use: false, reason: 'unsupported' });
   assert.deepStrictEqual(m.planMod({ gv: '1.21.11', loader: null, enabled: true, jarExists: false }), { use: false, reason: 'missing_jar' });
 });
 
@@ -25,8 +25,11 @@ test('TARGETS: wszystkie wersje od 1.20 do 26.3, te same co mod/versions', () =>
   assert.strictEqual(m.planMod({ gv: '1.8.9', loader: null, enabled: true, jarExists: true }).use, true);
   assert.strictEqual(m.planMod({ gv: '1.8.9', loader: 'forge', enabled: true, jarExists: true }).use, true);
   assert.strictEqual(m.planMod({ gv: '1.8.9', loader: 'fabric', enabled: true, jarExists: true }).reason, 'loader_conflict');
-  assert.ok(m.MIB_VERSIONS.includes('1.8.9') && m.MIB_VERSIONS.includes('1.20.1') && !m.MIB_VERSIONS.includes('1.12.2'));
-  for (const v of ['1.19.4', '1.12.2', '26.4']) assert.strictEqual(m.planMod({ gv: v, loader: null, enabled: true, jarExists: true }).reason, 'unsupported');
+  assert.ok(m.MIB_VERSIONS.includes('1.8.9') && m.MIB_VERSIONS.includes('1.20.1') && !m.MIB_VERSIONS.includes('1.16.5'));
+  // 1.12.2 (od 1.1.1): Forge jak 1.8.9, wspólne źródło moda
+  assert.deepStrictEqual(m.TARGETS['1.12.2'], { loader: 'forge', jar: 'mib-mod-forge-1.12.2.jar', deps: [] });
+  assert.strictEqual(m.planMod({ gv: '1.12.2', loader: 'fabric', enabled: true, jarExists: true }).reason, 'loader_conflict');
+  for (const v of ['1.19.4', '1.16.5', '1.11.2', '26.4']) assert.strictEqual(m.planMod({ gv: v, loader: null, enabled: true, jarExists: true }).reason, 'unsupported');
 });
 
 const PERF = ['lithium', 'ferrite-core', 'entityculling', 'immediatelyfast'];

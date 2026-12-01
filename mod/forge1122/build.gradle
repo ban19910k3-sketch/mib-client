@@ -1,0 +1,24 @@
+// Mod MiB na Minecraft 1.12.2 (Forge 14.23.5.2847 — ostatnia z plikiem userdev; launcher instaluje zalecaną 2859, nazwy MCP
+// stable 39, Java 8). Źródło wspólne z 1.8.9: mod/forge (forge.gradle), część wspólna ../common.
+plugins {
+	id 'java'
+	id 'gg.essential.loom' version '1.15.53'
+	id 'dev.architectury.architectury-pack200' version '0.1.3'
+}
+
+ext.mc = '1.12.2'
+
+dependencies {
+	minecraft 'com.mojang:minecraft:1.12.2'
+	mappings 'de.oceanlabs.mcp:mcp_stable:39-1.12'
+	forge 'net.minecraftforge:forge:1.12.2-14.23.5.2847'
+}
+
+// klasy wtyczek widzi tylko ten plik (nie skrypt dołączony przez apply from)
+loom {
+	forge {
+		pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
+	}
+}
+
+apply from: '../forge/forge.gradle'

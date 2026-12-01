@@ -5,6 +5,8 @@ import org.gradle.api.GradleException
  * Bloki: //#if MC >= 1.21.9 (warunki łączone &&), //#elif ..., //#else, //#endif.
  * Wycięte linie zostają puste, więc numery linii w błędach kompilacji zgadzają się ze źródłem.
  * Słowa z mapy names (np. MibGraphics) są zamieniane na nazwy klas tej wersji.
+ * Adapter Forge (mod/forge, loader 'forge': 1.8.9 i 1.12.2) pisany jest nazwami 1.8.9 — forgeNames/forgeCalls/forgeRegex
+ * zamieniają je na nazwy nowszej wersji (pola zdarzeń na metody, przeniesione klasy), reszta różnic w blokach //#if.
  */
 class MibPp {
 	static int[] parse(String v) {
@@ -51,10 +53,72 @@ class MibPp {
 		return ['MibId.fromNamespaceAndPath(': 'new MibId(', 'MibId.parse(': 'new MibId(']
 	}
 
-	static String run(String text, String mc, String where) {
-		Map<String, String> nm = names(mc)
-		Map<String, String> cl = calls(mc)
-		def word = ~/\b(${nm.keySet().join('|')})\b/
+	/** Forge: nazwy z 1.8.9 → nazwy tej wersji (słowo w całości). */
+	static Map<String, String> forgeNames(String mc) {
+		if (cmp(mc, '1.12') < 0) return [:]
+		return [thePlayer: 'player', theWorld: 'world', worldObj: 'world', fontRendererObj: 'fontRenderer', WorldRenderer: 'BufferBuilder',
+			getWorldRenderer: 'getBuffer', Vec3: 'Vec3d', xCoord: 'x', yCoord: 'y', zCoord: 'z', MovingObjectPosition: 'RayTraceResult',
+			MovingObjectType: 'Type', ChatComponentText: 'TextComponentString', IChatComponent: 'ITextComponent',
+			EnumChatFormatting: 'TextFormatting', getChatStyle: 'getStyle', RendererLivingEntity: 'RenderLivingBase',
+			S03PacketTimeUpdate: 'SPacketTimeUpdate', getNetHandler: 'getConnection', getEntityItem: 'getItem', stackSize: 'getCount()',
+			getCurrentEquippedItem: 'getHeldItemMainhand', ridingEntity: 'getRidingEntity()', yPosition: 'y', xPosition: 'x',
+			livingPlayer: 'renderViewEntity', getChatFormat: 'getColor', mcDataDir: 'gameDir', setRecordPlaying: 'setOverlayMessage',
+			itemRegistry: 'REGISTRY', getDistanceSqToEntity: 'getDistanceSq', getDimensionId: 'getDimension',
+			movementSpeed: 'MOVEMENT_SPEED', IScoreObjectiveCriteria: 'IScoreCriteria', getValueFromObjective: 'getOrCreateScore',
+			spawnEntityInWorld: 'spawnEntity', clamp_int: 'clamp', renderEntityWithPosYaw: 'renderEntity']
+	}
+
+	/** Forge: dosłowne zamiany (importy przeniesionych klas) przed zamianą słów. */
+	static Map<String, String> forgeCalls(String mc) {
+		if (cmp(mc, '1.12') < 0) return [:]
+		return ['net.minecraft.util.Vec3;': 'net.minecraft.util.math.Vec3d;', 'net.minecraft.util.BlockPos;': 'net.minecraft.util.math.BlockPos;',
+			'net.minecraft.util.AxisAlignedBB;': 'net.minecraft.util.math.AxisAlignedBB;', 'net.minecraft.util.MathHelper;': 'net.minecraft.util.math.MathHelper;',
+			'net.minecraft.util.MovingObjectPosition;': 'net.minecraft.util.math.RayTraceResult;',
+			'net.minecraft.util.ChatComponentText;': 'net.minecraft.util.text.TextComponentString;',
+			'net.minecraft.util.IChatComponent;': 'net.minecraft.util.text.ITextComponent;',
+			'net.minecraft.util.EnumChatFormatting;': 'net.minecraft.util.text.TextFormatting;',
+			'net.minecraft.client.resources.model.IBakedModel;': 'net.minecraft.client.renderer.block.model.IBakedModel;',
+			'riddenByEntity != null': 'isBeingRidden()', 'net.minecraft.util.BlockPos': 'net.minecraft.util.math.BlockPos',
+			'net.minecraft.client.renderer.entity.RenderItem;': 'net.minecraft.client.renderer.RenderItem;',
+			'.getBiomeGenForCoords(': '.getBiome(', '.biomeName': '.getBiomeName()', 'armorInventory[i]': 'armorInventory.get(i)',
+			'getHeldItem()': 'getHeldItemMainhand()', 'WorldSettings.GameType': 'net.minecraft.world.GameType', 'tnt.fuse = 2000;': 'tnt.setFuse(2000);', 'Items.golden_apple': 'Items.GOLDEN_APPLE',
+			'((EntityTNTPrimed) en).fuse': '((EntityTNTPrimed) en).getFuse()', 'Potion.blindness': 'net.minecraft.init.MobEffects.BLINDNESS',
+			'Material.water': 'Material.WATER', 'Material.lava': 'Material.LAVA', 'Material.air': 'Material.AIR',
+			'GlStateManager.setFog(GL11.GL_LINEAR)': 'GlStateManager.setFog(GlStateManager.FogMode.LINEAR)',
+			'ItemCameraTransforms.TransformType.GROUND)': 'ItemCameraTransforms.TransformType.GROUND, false)',
+			'b.drawButton(mc, mouseX, mouseY)': 'b.drawButton(mc, mouseX, mouseY, partialTicks)', '0, 0, 0, 0f, 1f)': '0, 0, 0, 0f, 1f, false)']
+	}
+
+	/**
+	 * Forge: pola zdarzeń (1.8.9) → metody (1.12): przypisanie e.pole = x → e.setPole(x), odczyt e.pole → e.getPole();
+	 * tylko zmienna zdarzenia „e”.
+	 */
+	static List<List<String>> forgeRegex(String mc) {
+		if (cmp(mc, '1.12') < 0) return []
+		List<List<String>> r = []
+		r << [/\be\.(message|displayname|newfov|gui)\s*=(?!=)\s*([^;]+);/, 'SET']
+		r << [/\be\.block\b(?!\s*\()/, 'e.getState()']
+		r << [/\be\.buttonstate\b(?!\s*\()/, 'e.isButtonstate()']
+		r << [/\be\.showAdvancedItemTooltips\b/, 'e.getFlags().isAdvanced()']
+		r << [/\be\.(type|resolution|gui|entityPlayer|entity|x|y|z|target|partialTicks|button|toolTip|left|right|farPlaneDistance|dwheel|subID|player|manager|itemStack|buttonList|mouseX|mouseY|message|displayname|newfov|renderer)\b(?!\s*\()/, 'GET']
+		return r
+	}
+
+	static String regex(String line, List<List<String>> rx) {
+		for (List<String> p : rx) {
+			if (p[1] == 'SET') line = line.replaceAll(p[0]) { all, f, v -> "e.set${f.capitalize()}(${v});" }
+			else if (p[1] == 'GET') line = line.replaceAll(p[0]) { all, f -> "e.get${f.capitalize()}()" }
+			else line = line.replaceAll(p[0], p[1])
+		}
+		return line
+	}
+
+	static String run(String text, String mc, String where, String loader = 'fabric') {
+		boolean forge = loader == 'forge'
+		Map<String, String> nm = forge ? forgeNames(mc) : names(mc)
+		Map<String, String> cl = forge ? forgeCalls(mc) : calls(mc)
+		List<List<String>> rx = forge ? forgeRegex(mc) : []
+		def word = nm.isEmpty() ? null : ~/\b(${nm.keySet().join('|')})\b/
 		StringBuilder out = new StringBuilder()
 		List<boolean[]> stack = []   // [aktywny zewnętrzny blok, któraś gałąź już wzięta]
 		boolean active = true
@@ -89,7 +153,8 @@ class MibPp {
 				line = ''
 			} else {
 				cl.each { k, v -> line = line.replace(k, v) }
-				line = line.replaceAll(word) { all, name -> nm[name] }
+				if (!rx.isEmpty()) line = regex(line, rx)
+				if (word != null) line = line.replaceAll(word) { all, name -> nm[name] }
 			}
 			out.append(line)
 			if (i < lines.length - 1) out.append('\n')
@@ -99,13 +164,13 @@ class MibPp {
 	}
 
 	/** Przetwarza cały katalog: pliki .java i .json przez preprocesor, reszta kopiowana bez zmian. */
-	static void tree(File src, File out, String mc) {
+	static void tree(File src, File out, String mc, String loader = 'fabric') {
 		out.deleteDir()
 		src.eachFileRecurse(groovy.io.FileType.FILES) { File f ->
 			String rel = src.toPath().relativize(f.toPath()).toString()
 			File t = new File(out, rel)
 			t.parentFile.mkdirs()
-			if (f.name.endsWith('.java') || f.name.endsWith('.json')) t.setText(run(f.getText('UTF-8'), mc, rel), 'UTF-8')
+			if (f.name.endsWith('.java') || f.name.endsWith('.json')) t.setText(run(f.getText('UTF-8'), mc, rel, loader), 'UTF-8')
 			else t.bytes = f.bytes
 		}
 	}

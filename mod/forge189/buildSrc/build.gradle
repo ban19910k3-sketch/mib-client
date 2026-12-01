@@ -1,0 +1,11 @@
+// Preprocesor MibPp z mod/buildSrc (ten sam co w kopii Fabric): ten build ma własny katalog główny, więc bierze źródło stamtąd.
+plugins {
+	id 'groovy'
+}
+
+sourceSets.main.groovy.srcDirs = ['../../buildSrc/src/main/groovy']
+
+dependencies {
+	implementation gradleApi()
+	implementation localGroovy()
+}

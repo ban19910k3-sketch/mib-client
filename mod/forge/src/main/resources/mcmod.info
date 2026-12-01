@@ -1,0 +1,12 @@
+[
+{
+  "modid": "mibclient",
+  "name": "MiB Client",
+  "description": "Menu pod prawym Shiftem, edytor HUD, moduły PvP i kosmetyki MiB Client.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "https://github.com/ban19910k3-sketch/mib-client",
+  "authorList": ["MiB Client"],
+  "logoFile": "assets/mibclient/icon.png"
+}
+]
