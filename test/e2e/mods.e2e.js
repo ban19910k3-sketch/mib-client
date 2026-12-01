@@ -57,6 +57,7 @@ const mr = m.modrinthApi(fetch, 'MiB-Client-CI (github.com/ban19910k3-sketch/mib
   const manifest = await (await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json();
   const meta = await (await fetch(manifest.versions.find(x => x.id === GV).url)).json();
   let major = (meta.javaVersion && meta.javaVersion.majorVersion) || 8; if (major === 16) major = 17;
+  if (mib) major = Math.max(major, m.minJava(GV)); // jak w launcherze: 1.16.5 z modem MiB na Javie 17
   const javaPath = await ensureJava({ base: path.join(TMP, 'java'), major, fetch, log: () => {} });
   const { Client, Authenticator } = require('minecraft-launcher-core');
   const auth = await Authenticator.getAuth('MiBTest');

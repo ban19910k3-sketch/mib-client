@@ -616,6 +616,46 @@ test('installFromModrinth: mod z Modrinth wymaga Fabric API, a w folderze jest s
   assert.deepStrictEqual(m.dedupeMods(mods), []);
 });
 
+test('installFromModrinth: przypięta wersja biblioteki z innej wersji gry jest pomijana (Sodium 0.4.9 tylko dla 1.19.3 na 1.19.1)', async () => {
+  const crypto = require('crypto');
+  const inst = tmp(), mods = path.join(inst, 'mods');
+  fs.mkdirSync(mods);
+  const files = { 'u/extra': modJar('sodium-extra', '0.4.10'), 'u/s049': modJar('sodium', '0.4.9'), 'u/s044': modJar('sodium', '0.4.4') };
+  const file = (url, filename) => ({ url, filename, primary: true, hashes: { sha512: crypto.createHash('sha512').update(files[url]).digest('hex') } });
+  const V = {
+    extra: { id: 'vEx', loaders: ['fabric'], game_versions: ['1.19', '1.19.1', '1.19.2'], files: [file('u/extra', 'sodium-extra-0.4.10.jar')], dependencies: [{ project_id: 'AANobbMI', version_id: 'v049', dependency_type: 'required' }] },
+    s049: { id: 'v049', loaders: ['fabric'], game_versions: ['1.19.3'], files: [file('u/s049', 'sodium-fabric-mc1.19.3-0.4.9.jar')], dependencies: [] },
+    s044: { id: 'v044', loaders: ['fabric'], game_versions: ['1.19', '1.19.1', '1.19.2'], files: [file('u/s044', 'sodium-fabric-mc1.19.2-0.4.4.jar')], dependencies: [] },
+  };
+  const mr = async u => {
+    if (u === '/project/sodium-extra') return { project_type: 'mod' };
+    if (u.startsWith('/project/sodium-extra/version')) return [V.extra];
+    if (u.startsWith('/project/AANobbMI/version')) return [V.s044];
+    if (u === '/version/v049') return V.s049;
+    throw new Error('nieznane ' + u);
+  };
+  const fetched = [];
+  const fetch = async u => { fetched.push(u); return { arrayBuffer: async () => files[u] }; };
+  await m.installFromModrinth({ slug: 'sodium-extra', gv: '1.19.1', cur: 'fabric', instDir: inst, mr, fetch });
+  assert.deepStrictEqual(fs.readdirSync(mods).sort(), ['sodium-extra-0.4.10.jar', 'sodium-fabric-mc1.19.2-0.4.4.jar']);
+  assert.ok(!fetched.includes('u/s049'), 'wersja dla innej gry nie jest nawet pobierana');
+});
+test('fitsInstance: „fabric” (Fabric API do 0.58) sprawdzany jak biblioteka — FancyMenu z fabric >=0.77 nie pasuje do 1.19.1', () => {
+  const jarD = (o) => { const z = new AdmZipD(); z.addFile('fabric.mod.json', Buffer.from(JSON.stringify({ schemaVersion: 1, ...o }))); return z.toBuffer(); };
+  const d = tmp();
+  fs.writeFileSync(path.join(d, 'fabric-api-0.58.5+1.19.1.jar'), jarD({ id: 'fabric', version: '0.58.5+1.19.1' }));
+  const fm = jarD({ id: 'fancymenu', version: '2.14.14', depends: { fabric: '>=0.77.0', minecraft: '>=1.19.0' } });
+  const r = m.fitsInstance(fm, '1.19.1', d);
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.kind, 'version');
+  assert.strictEqual(r.id, 'fabric');
+  // nowe Fabric API ma „fabric” w provides — wymaganie spełnione
+  const d2 = tmp();
+  const z = new AdmZipD(); z.addFile('fabric.mod.json', Buffer.from(JSON.stringify({ schemaVersion: 1, id: 'fabric-api', version: '0.77.0+1.19.2', provides: ['fabric'] })));
+  fs.writeFileSync(path.join(d2, 'fabric-api-0.77.0+1.19.2.jar'), z.toBuffer());
+  assert.strictEqual(m.fitsInstance(fm, '1.19.2', d2).ok, true);
+});
+
 // ===== Zgodność modów (0.47.0): wymagania z fabric.mod.json (wersja gry, biblioteki) przed instalacją =====
 test('versionOk: warunki wersji Fabric', () => {
   const ok = (v, p) => m.versionOk(v, p);

@@ -119,6 +119,12 @@ tasks.register('mibClasspath') {
 	doLast { println 'MIBCP=' + sourceSets.main.compileClasspath.asPath }
 }
 
+// folder config/ w katalogu gry testu: starsze mody na FPS (FerriteCore 3.1 dla 1.17.1) wysypują grę bez niego (launcher tworzy go
+// w prepareMibMod)
+tasks.matching { it.name == 'runClientGameTest' || it.name == 'runClient' }.configureEach { t ->
+	t.doFirst { new File(t.workingDir, 'config').mkdirs() }
+}
+
 // -PmibTheme=<id|none>: motyw świąteczny w teście gry (jak -Dmib.theme od launchera); bez tego motyw według daty
 if (project.hasProperty('mibTheme')) {
 	tasks.matching { it.name == 'runClientGameTest' || it.name == 'runClient' }.configureEach {
