@@ -17,7 +17,9 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+//#if MC >= 1.17
 import net.minecraft.world.level.material.FogType;
+//#endif
 import pl.mibclient.mod.core.Setting;
 
 /**
@@ -198,10 +200,18 @@ public final class Looks {
 
 	// ===== Custom fog =====
 
+	//#if MC >= 1.17
 	public static boolean noFog(FogType type) {
 		if (!on("custom_fog")) return false;
 		boolean fluid = type == FogType.WATER || type == FogType.LAVA;
 		boolean r = fluid ? mib().boolOpt("custom_fog", "fluids") : type == FogType.NONE && mib().boolOpt("custom_fog", "terrain");
+	//#else
+	// do 1.16.5 kamera podaje płyn (FluidState), nie FogType
+	public static boolean noFog(net.minecraft.world.level.material.FluidState type) {
+		if (!on("custom_fog")) return false;
+		boolean fluid = !type.isEmpty();
+		boolean r = fluid ? mib().boolOpt("custom_fog", "fluids") : mib().boolOpt("custom_fog", "terrain");
+	//#endif
 		if (r) MibClient.hooks.add("custom_fog");
 		return r;
 	}

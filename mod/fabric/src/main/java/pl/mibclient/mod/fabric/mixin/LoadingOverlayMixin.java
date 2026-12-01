@@ -34,12 +34,27 @@ public abstract class LoadingOverlayMixin {
 
 	//#if MC >= 26.1
 	@ModifyExpressionValue(method = "extractRenderState", at = @At(value = "INVOKE", target = "Ljava/util/function/IntSupplier;getAsInt()I"))
-	//#else
+	//#elif MC >= 1.17
 	@ModifyExpressionValue(method = "render", at = @At(value = "INVOKE", target = "Ljava/util/function/IntSupplier;getAsInt()I"))
 	//#endif
+	//#if MC >= 1.17
 	private int mib$background(int original) {
 		return Logo.LOADING_BACKGROUND;
 	}
+	//#else
+	// 1.16.5: kolor tła to stałe pola klasy (bez przezroczystości i pełne)
+	@ModifyExpressionValue(method = "render", at = @At(value = "FIELD",
+			target = "Lnet/minecraft/client/gui/screens/LoadingOverlay;BRAND_BACKGROUND_NO_ALPHA:I", opcode = org.objectweb.asm.Opcodes.GETSTATIC))
+	private int mib$background(int original) {
+		return Logo.LOADING_BACKGROUND;
+	}
+
+	@ModifyExpressionValue(method = "render", at = @At(value = "FIELD",
+			target = "Lnet/minecraft/client/gui/screens/LoadingOverlay;BRAND_BACKGROUND:I", opcode = org.objectweb.asm.Opcodes.GETSTATIC))
+	private int mib$backgroundFull(int original) {
+		return 0xFF000000 | Logo.LOADING_BACKGROUND;
+	}
+	//#endif
 
 	// Logo Mojang Studios to dwie połówki rysowane osobno (druga z v = 60): w miejsce pierwszej logo MiB, druga znika
 	//#if MC >= 26.3

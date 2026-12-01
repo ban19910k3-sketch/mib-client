@@ -31,13 +31,28 @@ public abstract class MultiPlayerGameModeMixin {
 	@Inject(method = "handleContainerInput", at = @At("HEAD"), cancellable = true)
 	private void mib$throw(int containerId, int slot, int button, ContainerInput type, Player player, CallbackInfo ci) {
 		boolean thrown = type == ContainerInput.THROW, outside = type == ContainerInput.PICKUP && slot == AbstractContainerMenu.SLOT_CLICKED_OUTSIDE;
-	//#else
+	//#elif MC >= 1.17
 	@Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
 	private void mib$throw(int containerId, int slot, int button, ClickType type, Player player, CallbackInfo ci) {
 		boolean thrown = type == ClickType.THROW, outside = type == ClickType.PICKUP && slot == AbstractContainerMenu.SLOT_CLICKED_OUTSIDE;
+	//#else
+	// 1.16.5: metoda zwraca przedmiot z kursora
+	@Inject(method = "handleInventoryMouseClick", at = @At("HEAD"), cancellable = true)
+	private void mib$throw(int containerId, int slot, int button, ClickType type, Player player,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<ItemStack> ci) {
+		boolean thrown = type == ClickType.THROW, outside = type == ClickType.PICKUP && slot == -999; // AbstractContainerMenu.SLOT_CLICKED_OUTSIDE
 	//#endif
 		AbstractContainerMenu menu = player.containerMenu;
+		//#if MC >= 1.17
 		ItemStack s = thrown && slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getItem() : outside ? menu.getCarried() : null;
+		//#else
+		// do 1.16.5 przedmiot „w ręce” kursora trzyma ekwipunek gracza
+		ItemStack s = thrown && slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getItem() : outside ? player.inventory.getCarried() : null;
+		//#endif
+		//#if MC >= 1.17
 		if (s != null && WorldTweaks.keep(s)) ci.cancel();
+		//#else
+		if (s != null && WorldTweaks.keep(s)) ci.setReturnValue(ItemStack.EMPTY);
+		//#endif
 	}
 }

@@ -86,6 +86,29 @@ class MibPp {
 				m[".${o}().set(".toString()] = ".${o} = (".toString()
 			}
 		}
+		if (cmp(mc, '1.17') < 0) {
+			// do 1.16.5: klawisze jako stałe GLFW, obrót i ekwipunek jako pola, kolor stylu przez TextColor, log4j zamiast slf4j
+			Map<String, String> keys = [KEY_BACKSPACE: 'KEY_BACKSPACE', KEY_ESCAPE: 'KEY_ESCAPE', KEY_RETURN: 'KEY_ENTER', KEY_RSHIFT: 'KEY_RIGHT_SHIFT',
+				KEY_LALT: 'KEY_LEFT_ALT', KEY_B: 'KEY_B', KEY_C: 'KEY_C', KEY_J: 'KEY_J', KEY_N: 'KEY_N', KEY_Z: 'KEY_Z',
+				MOUSE_BUTTON_LEFT: 'MOUSE_BUTTON_LEFT', MOUSE_BUTTON_RIGHT: 'MOUSE_BUTTON_RIGHT', PRESS: 'PRESS']
+			keys.each { k, v -> m["InputConstants.${k}".toString()] = "org.lwjgl.glfw.GLFW.GLFW_${v}".toString() }
+			m['player.getYRot()'] = 'player.yRot'
+			m['player().getYRot()'] = 'player().yRot'
+			m['player.getXRot()'] = 'player.xRot'
+			m['p.getInventory()'] = 'p.inventory'
+			m['.getEyePosition()'] = '.getEyePosition(1f)'
+			m['.hasLineOfSight('] = '.canSee('
+			m['st.withColor('] = 'pl.mibclient.mod.fabric.compat.Txt.color(st, '
+			m['org.slf4j.LoggerFactory.getLogger('] = 'org.apache.logging.log4j.LogManager.getLogger('
+			m['org.slf4j.Logger'] = 'org.apache.logging.log4j.Logger'
+			// budowanie modeli (od 1.17 w grze) — odpowiedniki w compat (PartDefinition.bake na ModelPart gry)
+			m['net.minecraft.client.model.geom.builders.'] = 'pl.mibclient.mod.fabric.compat.'
+			m['net.minecraft.client.model.geom.PartPose'] = 'pl.mibclient.mod.fabric.compat.PartPose'
+			m['HumanoidModel.createMesh('] = 'pl.mibclient.mod.fabric.compat.MeshDefinition.humanoid('
+			// stały potok OpenGL: tekstura przez TextureManager.bind, kolor przez color4f
+			m['RenderSystem.setShaderTexture(0, '] = 'pl.mibclient.mod.fabric.compat.Gl.texture('
+			m['RenderSystem.setShaderColor('] = 'RenderSystem.color4f('
+		}
 		return m
 	}
 

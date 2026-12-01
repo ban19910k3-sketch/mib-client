@@ -42,7 +42,7 @@ public abstract class LegacyButtonMixin {
 		if (t != null) MibClient.hooks.add("holiday_buttons");
 		original.call(slot, t != null ? t : id);
 	}
-	//#elif MC < 1.19.4
+	//#elif MC < 1.19.4 && MC >= 1.17
 	// do 1.19.3 przyciski (i tło suwaków) rysuje AbstractWidget.renderButton z widgets.png
 	@WrapOperation(method = "renderButton", at = @At(value = "INVOKE",
 			target = "Lcom/mojang/blaze3d/systems/RenderSystem;setShaderTexture(ILnet/minecraft/resources/MibId;)V"))
@@ -50,6 +50,15 @@ public abstract class LegacyButtonMixin {
 		MibId t = MibClient.legacyWidgets;
 		if (t != null) MibClient.hooks.add("holiday_buttons");
 		original.call(slot, t != null ? t : id);
+	}
+	//#elif MC < 1.17
+	// 1.16.5: tekstura przez TextureManager.bind (bez shaderów)
+	@WrapOperation(method = "renderButton", at = @At(value = "INVOKE",
+			target = "Lnet/minecraft/client/renderer/texture/TextureManager;bind(Lnet/minecraft/resources/MibId;)V"))
+	private void mib$themed(net.minecraft.client.renderer.texture.TextureManager textures, MibId id, Operation<Void> original) {
+		MibId t = MibClient.legacyWidgets;
+		if (t != null) MibClient.hooks.add("holiday_buttons");
+		original.call(textures, t != null ? t : id);
 	}
 	//#endif
 }

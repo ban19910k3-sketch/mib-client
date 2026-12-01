@@ -59,7 +59,11 @@ public abstract class TitleScreenMixin {
 			target = "Lnet/minecraft/client/gui/screens/TitleScreen;blitOutlineBlack(IILjava/util/function/BiConsumer;)V"))
 	private void mib$logo(TitleScreen self, int x, int y, java.util.function.BiConsumer<Integer, Integer> draw, Operation<Void> original,
 			@Local(argsOnly = true) PoseStack pose) {
+		//#if MC >= 1.17
 		Logo.drawTitle(new MibGraphics(pose), self.width, RenderSystem.getShaderColor()[3]);
+		//#else
+		Logo.drawTitle(new MibGraphics(pose), self.width, 1f);
+		//#endif
 	}
 
 	@WrapOperation(method = "render", at = @At(value = "INVOKE",

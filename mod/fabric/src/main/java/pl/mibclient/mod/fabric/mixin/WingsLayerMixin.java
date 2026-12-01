@@ -110,6 +110,7 @@ public abstract class WingsLayerMixin {
 	}
 
 	// „czy na piersi jest elytra”: dla gracza ze skrzydłami MiB tak
+	//#if MC >= 1.17
 	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
 			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;is(Lnet/minecraft/world/item/Item;)Z"), require = 0)
 	private boolean mib$wings(boolean elytra, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource out, int light, LivingEntity entity) {
@@ -117,5 +118,17 @@ public abstract class WingsLayerMixin {
 		MibClient.hooks.add("wings_drawn");
 		return true;
 	}
+	//#else
+	// 1.16.5: porównanie stack.getItem() == Items.ELYTRA — dla gracza ze skrzydłami MiB przedmiot „to elytra”
+	@ModifyExpressionValue(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;"), require = 0)
+	private net.minecraft.world.item.Item mib$wings(net.minecraft.world.item.Item item, com.mojang.blaze3d.vertex.PoseStack pose,
+			net.minecraft.client.renderer.MultiBufferSource out, int light, LivingEntity entity) {
+		if (item == net.minecraft.world.item.Items.ELYTRA || !(entity instanceof AbstractClientPlayer p) || MibClient.get() == null
+				|| MibClient.get().elytraWingsFor(p) == null) return item;
+		MibClient.hooks.add("wings_drawn");
+		return net.minecraft.world.item.Items.ELYTRA;
+	}
+	//#endif
 	//#endif
 }

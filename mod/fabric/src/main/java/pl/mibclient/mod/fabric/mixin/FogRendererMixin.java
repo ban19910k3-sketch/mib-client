@@ -59,11 +59,19 @@ public abstract class FogRendererMixin {
 	private static void mib$fog(Camera camera, FogRenderer.FogMode mode, float renderDistance, boolean thick, float partialTick, CallbackInfo ci) {
 		if (Looks.noFog(camera.getFluidInCamera())) RenderSystem.setShaderFogStart(Float.MAX_VALUE);
 	}
-	//#else
+	//#elif MC >= 1.17
 	// do 1.18.2 bez partialTick
 	@Inject(method = "setupFog", at = @At("TAIL"))
 	private static void mib$fog(Camera camera, FogRenderer.FogMode mode, float renderDistance, boolean thick, CallbackInfo ci) {
 		if (Looks.noFog(camera.getFluidInCamera())) RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+	}
+	//#else
+	// 1.16.5: mgła liniowa w stałym potoku OpenGL — początek i koniec daleko poza zasięgiem widzenia
+	@Inject(method = "setupFog", at = @At("TAIL"))
+	private static void mib$fog(Camera camera, FogRenderer.FogMode mode, float renderDistance, boolean thick, CallbackInfo ci) {
+		if (!Looks.noFog(camera.getFluidInCamera())) return;
+		RenderSystem.fogStart(1.0e7f);
+		RenderSystem.fogEnd(2.0e7f);
 	}
 	//#endif
 }

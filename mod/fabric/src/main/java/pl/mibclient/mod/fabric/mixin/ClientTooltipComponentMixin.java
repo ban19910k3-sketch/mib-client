@@ -1,3 +1,5 @@
+//#if MC >= 1.17
+// do 1.16.5 gra nie ma obrazków w dymkach (TooltipComponent, od 1.17) — moduł Shulker tooltips jest tam niedostępny
 package pl.mibclient.mod.fabric.mixin;
 
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
@@ -17,3 +19,4 @@ public interface ClientTooltipComponentMixin {
 		if (data instanceof ShulkerPreview p) cir.setReturnValue(new ShulkerPreview.Client(p));
 	}
 }
+//#endif

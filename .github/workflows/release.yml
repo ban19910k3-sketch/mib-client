@@ -38,6 +38,8 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       # do 4 prób po chwilowych błędach pobierania (serwery Mavena, limit zapytań); od drugiej biblioteki od nowa
       - name: Zbuduj mod
         shell: bash
@@ -76,6 +78,8 @@ jobs:
             8
             25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       - name: Zbuduj mod ${{ matrix.mc }}
         shell: bash
         working-directory: mod/${{ matrix.dir }}

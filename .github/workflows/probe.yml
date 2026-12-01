@@ -32,4 +32,6 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       - run: bash .github/probe.sh ${{ matrix.mc }}

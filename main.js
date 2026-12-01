@@ -562,7 +562,8 @@ async function doLaunch(version, server, once = {}) {
   const safeEnd = () => { if (safeDir) { const n = mibmod.safeBack(safeDir); safeDir = null; if (n) send('log', 'Twoje mody wróciły do folderu (' + n + ').'); } };
   const endPresence = () => { if (presenceOn && !spawned) { presenceOn = false; mibPresence.stop().catch(() => {}); } };
   try {
-    const javaPath = s.java || await ensureJava(await javaMajor(version));
+    // z modem MiB na 1.16.5 Java 17 zamiast Javy 8 z manifestu Mojanga (mod Fabric jest pod Javę 17)
+    const javaPath = s.java || await ensureJava(Math.max(await javaMajor(version), s.mibMod !== false ? mibmod.minJava(version) : 0));
     const opts = { authorization: auth.mclc(), root, version: { number: version, type: 'release' }, javaPath, memory: { max: s.ram + 'M', min: Math.min(512, s.ram) + 'M' },
       window: { width: s.width, height: s.height }, customArgs: s.jvm ? s.jvm.split(/\s+/).filter(Boolean) : [] };
     if (mibmod.validServer(server)) opts.quickPlay = { type: 'multiplayer', identifier: server };

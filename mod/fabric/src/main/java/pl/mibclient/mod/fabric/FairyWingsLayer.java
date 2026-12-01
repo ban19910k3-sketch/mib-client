@@ -75,9 +75,16 @@ public final class FairyWingsLayer extends RenderLayer<AbstractClientPlayer, Pla
 		private final ModelPart right, left;
 
 		WingsModel(ModelPart root) {
+			//#if MC >= 1.17
 			super(root);
 			right = body.getChild("mib_wing_right");
 			left = body.getChild("mib_wing_left");
+			//#else
+			super(0f);
+			pl.mibclient.mod.fabric.compat.Parts.adopt(this, root);
+			right = pl.mibclient.mod.fabric.compat.Parts.child(body, "mib_wing_right");
+			left = pl.mibclient.mod.fabric.compat.Parts.child(body, "mib_wing_left");
+			//#endif
 			head.visible = false;
 			hat.visible = false;
 			rightArm.visible = false;

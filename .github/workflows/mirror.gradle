@@ -1,0 +1,10 @@
+// Maven Central przez lustro Google (od 1.1.1): przy wielu zadaniach naraz repo1.maven.org odpowiada 429 (za dużo
+// zapytań) i budowanie padało mimo ponowień w retry.sh. Kopiowany do ~/.gradle/init.d w krokach CI z Gradle.
+def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def fix = { RepositoryHandler rh ->
+  rh.withType(MavenArtifactRepository).configureEach { r ->
+    if (r.url.toString() ==~ /https:\/\/repo1?\.maven(\.apache)?\.org\/maven2\/?/) r.url = MIRROR
+  }
+}
+beforeSettings { s -> fix(s.pluginManagement.repositories); fix(s.buildscript.repositories) }
+allprojects { fix(buildscript.repositories); fix(repositories) }

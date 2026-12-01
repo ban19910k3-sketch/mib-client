@@ -14,7 +14,9 @@
 		"ChannelMixin",
 		"ChatComponentMixin",
 		"ClientPacketListenerMixin",
+//#if MC >= 1.17
 		"ClientTooltipComponentMixin",
+//#endif
 		"DayTimeMixin",
 		"DebugScreenOverlayMixin",
 		"EntityMixin",
@@ -39,6 +41,9 @@
 		"LevelRendererMixin",
 		"LightTextureMixin",
 		"LivingEntityRendererMixin",
+//#if MC < 1.17
+		"LivingEntityRendererInvoker",
+//#endif
 		"LoadingOverlayMixin",
 		"LocalPlayerMixin",
 		"MouseHandlerMixin",
@@ -46,10 +51,15 @@
 		"PanoramaRendererMixin",
 		"PauseScreenMixin",
 		"PlayerMixin",
+//#if MC < 1.17
+		"PlayerRendererMixin",
+//#endif
 		"PlayerTabOverlayMixin",
 		"PostChainMixin",
 		"ScreenMixin",
+//#if MC >= 1.17
 		"ShulkerTooltipMixin",
+//#endif
 		"SubtitleOverlayMixin",
 		"TitleScreenMixin",
 		"ToastManagerMixin",

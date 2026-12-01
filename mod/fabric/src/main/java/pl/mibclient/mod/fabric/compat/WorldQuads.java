@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.RenderType;
 public final class WorldQuads extends RenderType {
 	public static final RenderType TYPE = new WorldQuads();
 
+	//#if MC >= 1.17
 	private WorldQuads() {
 		super("mibclient_quads", DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 131072, false, true, () -> {
 			POSITION_COLOR_SHADER.setupRenderState();
@@ -24,5 +25,23 @@ public final class WorldQuads extends RenderType {
 			POSITION_COLOR_SHADER.clearRenderState();
 		});
 	}
+	//#else
+	// 1.16.5: bez shaderów — bez tekstury, światła i mapy światła, kształt jako GL_QUADS (7)
+	private WorldQuads() {
+		super("mibclient_quads", DefaultVertexFormat.POSITION_COLOR, 7, 131072, false, true, () -> {
+			NO_TEXTURE.setupRenderState();
+			NO_DIFFUSE_LIGHTING.setupRenderState();
+			NO_LIGHTMAP.setupRenderState();
+			TRANSLUCENT_TRANSPARENCY.setupRenderState();
+			NO_CULL.setupRenderState();
+		}, () -> {
+			NO_CULL.clearRenderState();
+			TRANSLUCENT_TRANSPARENCY.clearRenderState();
+			NO_LIGHTMAP.clearRenderState();
+			NO_DIFFUSE_LIGHTING.clearRenderState();
+			NO_TEXTURE.clearRenderState();
+		});
+	}
+	//#endif
 }
 //#endif

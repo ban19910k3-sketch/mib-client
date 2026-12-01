@@ -131,6 +131,7 @@ public final class MibGraphics {
 
 	/** Rysowanie, które gra robi na macierzy RenderSystem (do 1.19.3 przedmioty i postać): z przekształceniem tego PoseStack. */
 	public void modelView(Runnable draw) {
+		//#if MC >= 1.17
 		PoseStack mv = RenderSystem.getModelViewStack();
 		mv.pushPose();
 		mv.mulPoseMatrix(pose.last().pose());
@@ -141,6 +142,16 @@ public final class MibGraphics {
 			mv.popPose();
 			RenderSystem.applyModelViewMatrix();
 		}
+		//#else
+		// 1.16.5: macierz stałego potoku OpenGL
+		RenderSystem.pushMatrix();
+		RenderSystem.multMatrix(pose.last().pose());
+		try {
+			draw.run();
+		} finally {
+			RenderSystem.popMatrix();
+		}
+		//#endif
 	}
 }
 //#endif

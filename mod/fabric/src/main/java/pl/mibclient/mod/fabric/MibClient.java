@@ -33,7 +33,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
+//#if MC >= 1.17
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+//#endif
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -151,6 +153,10 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		config = Config.load(new File(base, Config.FILE_NAME));
 		Lang.choose(config.language());
 		modules = new ModuleManager(config, ModuleCatalog.ALL);
+		//#if MC < 1.17
+		// 1.16.5: bez obrazków w dymkach przedmiotów (TooltipComponent od 1.17)
+		modules.setUnavailable(java.util.Collections.singleton("shulker_tooltips"));
+		//#endif
 		hud = new HudView(modules);
 		editor = new HudEditorModel(modules);
 		info = new FabricGameInfo(this, sessionStart);
@@ -179,7 +185,8 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		Extras.register();
 		Looks.register();
 		extras.registerWorld();
-		// czapka, skrzydła jak u wróżki i aura MiB na postaciach graczy
+		// czapka, skrzydła jak u wróżki i aura MiB na postaciach graczy (do 1.16.5 bez zdarzenia Fabric API — PlayerRendererMixin)
+		//#if MC >= 1.17
 		//#if MC >= 26.1
 		net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
 		//#else
@@ -196,6 +203,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 			helper.register(new AuraLayer(parent));
 			helper.register(new PetLayer(parent));
 		});
+		//#endif
 
 		//#if MC >= 1.21.9
 		KeyMapping.Category cat = KeyMapping.Category.register(MibId.fromNamespaceAndPath("mibclient", "main"));
@@ -644,8 +652,10 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false, null);
 		//#elif MC >= 1.20
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server, false);
-		//#else
+		//#elif MC >= 1.17
 		ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), c, ServerAddress.parseString(server.ip), server);
+		//#else
+		c.setScreen(new ConnectScreen(new JoinMultiplayerScreen(new TitleScreen()), c, server));
 		//#endif
 	}
 
@@ -1402,8 +1412,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 
 		// zrzuty ekranu w <gra>/screenshots (CI dołącza je do artefaktu) — tylko wersje bez testu klienta Fabric ze zrzutami
 		private void shot(Minecraft c, String name) {
-			//#if MC < 1.21.4
+			//#if MC < 1.21.4 && MC >= 1.17
 			net.minecraft.client.Screenshot.grab(c.gameDirectory, "mib-" + name + ".png", c.getMainRenderTarget(), msg -> System.out.println("[MIB-SMOKE] shot " + name));
+			//#elif MC < 1.17
+			net.minecraft.client.Screenshot.grab(c.gameDirectory, "mib-" + name + ".png", c.getWindow().getWidth(), c.getWindow().getHeight(), c.getMainRenderTarget(),
+					msg -> System.out.println("[MIB-SMOKE] shot " + name));
 			//#endif
 		}
 	}

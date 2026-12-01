@@ -6,7 +6,7 @@ name: Mod MiB
 
 on:
   push:
-    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh']
+    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh', '.github/workflows/mirror.gradle']
   workflow_dispatch:
     inputs:
       versions:
@@ -26,6 +26,8 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       - name: Część wspólna i bloki wersji
         working-directory: mod
         run: ./gradlew -PcommonOnly :common:test mibPpCheck --stacktrace
@@ -56,6 +58,8 @@ jobs:
             8
             25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -136,6 +140,8 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
+      - name: Maven Central przez lustro Google
+        run: mkdir -p ~/.gradle/init.d && cp .github/workflows/mirror.gradle ~/.gradle/init.d/mib-mirror.gradle
       - run: bash .github/workflows/apt.sh xvfb mesa-vulkan-drivers
       - name: Zbuduj
         shell: bash

@@ -70,7 +70,11 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 
 	/** Model postaci z samą głową. */
 	private static HumanoidModel head(LayerDefinition def) {
+		//#if MC >= 1.17
 		HumanoidModel m = new HumanoidModel(def.bakeRoot());
+		//#else
+		HumanoidModel m = pl.mibclient.mod.fabric.compat.Parts.adopt(new HumanoidModel(0f), def.bakeRoot());
+		//#endif
 		m.body.visible = false;
 		m.rightArm.visible = false;
 		m.leftArm.visible = false;
@@ -158,16 +162,29 @@ public final class HatLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
 		//#endif
 
 		ModelHat(ModelPart root, CosmeticModel cm, boolean pet) {
+			//#if MC >= 1.17
 			super(root);
+			//#else
+			super(0f);
+			pl.mibclient.mod.fabric.compat.Parts.adopt(this, root);
+			//#endif
 			hat.visible = false;
 			rightArm.visible = false;
 			leftArm.visible = false;
 			rightLeg.visible = false;
 			leftLeg.visible = false;
+			//#if MC >= 1.17
 			petRoot = pet ? root.getChild("mib_pet") : null;
+			//#else
+			petRoot = pet ? pl.mibclient.mod.fabric.compat.Parts.child(root, "mib_pet") : null;
+			//#endif
 			int i = 0;
 			for (CosmeticModel.Part p : cm.parts) {
+				//#if MC >= 1.17
 				ModelPart mp = (pet ? petRoot : p.body ? body : head).getChild("mib_" + i++);
+				//#else
+				ModelPart mp = pl.mibclient.mod.fabric.compat.Parts.child(pet ? petRoot : p.body ? body : head, "mib_" + i++);
+				//#endif
 				//#if MC < 1.21.2
 				if (pet) petParts.add(mp);
 				//#endif
