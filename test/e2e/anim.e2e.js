@@ -107,6 +107,32 @@ const ok = m => console.log('PASS', m);
     assert.ok(await w.evaluate(() => typeof mibSfx.reward === 'function' && document.getElementById('s-sfx').checked === false));
     ok('3b strona główna: ulubione wersje, sprawdzenie przed grą, czyszczenie plików, nick bez konta, dźwięki wyłączone');
 
+    // mody (1.2.0): „Cofnij aktualizację” (mods-old + mapa updated) i „Kopie modów” — bez sieci
+    {
+      const AdmZip = require('adm-zip');
+      const jar = (id, v) => { const z = new AdmZip(); z.addFile('fabric.mod.json', Buffer.from(JSON.stringify({ schemaVersion: 1, id, version: v, name: id }))); return z.toBuffer(); };
+      for (const name of ['mib-client', 'MiB Client']) {
+        const inst = path.join(home, name, 'minecraft', 'instances', '1.8.9');
+        fs.mkdirSync(path.join(inst, 'mods'), { recursive: true }); fs.mkdirSync(path.join(inst, 'mods-old'), { recursive: true });
+        fs.writeFileSync(path.join(inst, 'mods', 'zoomify-2.14.jar'), jar('zoomify', '2.14'));
+        fs.writeFileSync(path.join(inst, 'mods-old', 'zoomify-2.13.jar'), jar('zoomify', '2.13'));
+        fs.writeFileSync(path.join(inst, 'mib-instance.json'), JSON.stringify({ loader: 'fabric', updated: { 'zoomify-2.14.jar': 'zoomify-2.13.jar' } }));
+      }
+      await w.evaluate(() => { setNolog(false); logged = true; const s = document.getElementById('sel'); s.value = '1.8.9'; s.dispatchEvent(new Event('change')); });
+      await w.click('.nav[data-p="hub"]'); await w.waitForTimeout(200); await w.click('#modtabs .nav[data-p="mods"]');
+      await w.waitForSelector('#mlist .mrow .b.u');
+      await w.click('#mbak'); await w.click('#cfm .mbk-list .b'); // „Zrób kopię teraz”
+      await w.waitForSelector('.toast:has-text("Zapisano kopię modów")');
+      await w.click('#mlist .mrow .b.u');
+      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow span:first-child')].map(x => x.textContent).join() === 'zoomify-2.13.jar');
+      await w.click('#mbak'); await w.waitForSelector('#cfm .mbk-list [data-id]');
+      await w.click('#cfm .mbk-list [data-id]'); await w.click('#cfm .mbk-list [data-id]'); // dwa kliknięcia: „Na pewno? Przywróć”
+      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow span:first-child')].map(x => x.textContent).join() === 'zoomify-2.14.jar');
+      await w.evaluate(() => { setNolog(true); logged = false; });
+      await w.click('.nav[data-p="home"]');
+      ok('3c mody: cofnięcie aktualizacji i kopia folderu mods');
+    }
+
     const painted = () => w.evaluate(() => { const c = document.getElementById('fx'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
     await w.waitForTimeout(800);
     assert.ok(await painted() > 0, 'cząsteczki rysują się w tle');

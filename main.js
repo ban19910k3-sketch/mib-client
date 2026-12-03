@@ -33,7 +33,7 @@ const wr = (f, v) => {
   fs.writeFileSync(jf(f), JSON.stringify(v, null, 2), PRIVATE.has(f) ? { mode: 0o600 } : undefined);
   if (PRIVATE.has(f) && process.platform !== 'win32') try { fs.chmodSync(jf(f), 0o600); } catch {}
 };
-const defaults = () => ({ ram: 2048, java: '', width: 1280, height: 720, root: path.join(dir(), 'minecraft'), jvm: '', lang: 'pl', hideUpdates: false, pingHost: '', priority: true, discord: true, errorReports: true, mibMod: true, shareServer: true, perfMods: true, friendNotify: true, invisible: false, chatFilter: true });
+const defaults = () => ({ sharedOptions: true, ram: 2048, java: '', width: 1280, height: 720, root: path.join(dir(), 'minecraft'), jvm: '', lang: 'pl', hideUpdates: false, pingHost: '', priority: true, discord: true, errorReports: true, mibMod: true, shareServer: true, perfMods: true, friendNotify: true, invisible: false, chatFilter: true });
 const logBuf = []; let logCount = 0;
 const san = s => String(s).replace(/(--accessToken\s+)\S+/gi, '$1[ukryte]').replace(/(--uuid\s+)\S+/gi, '$1[ukryte]').replace(/eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/g, '[token]').replace(/((?:access|refresh)[_-]?token|bearer)(["'=:\s]+)[\w.\-~+\/]{20,}/gi, '$1$2[ukryte]');
 // Profil MiB (Supabase). Klucz publiczny — bezpieczny w launcherze; uprawnienia pilnuje baza.
@@ -585,6 +585,10 @@ async function doLaunch(version, server, once = {}) {
       if (peek) send('log', 'Podgląd motywu w grze: ' + (th || 'bez święta') + ' (tylko to uruchomienie).');
       if (m.active) { opts.customArgs.push(...m.jvmArgs, '-Dmib.theme=' + (th || 'none'), ...(!th && !peek && styleColors ? ['-Dmib.colors=' + styleColors] : [])); mibDir = dirMib; }
     } catch (e) { send('log', 'Mod MiB pominięty: ' + e.message); }
+    // wspólne ustawienia gry (od 1.2.0, lib/options.js): czułość, FOV, klawisze, głośność i język z ostatnio granej wersji
+    // (pierwsze uruchomienie bez options.txt: gra zapisze swoje domyślne — tych nie przenosimy do wspólnych)
+    const optsWas = fs.existsSync(path.join(root, 'options.txt'));
+    if (s.sharedOptions !== false) optsApply(version, root);
     const loader = instGet(version).loader;
     // dwie wersje tego samego moda (np. Fabric API od MiB i nowsza z moda z Modrinth): Fabric i Forge wtedy nie uruchamiają
     // gry — zostaje najnowsza, starsze są wyłączane (od 0.47.0; naprawia też foldery z wcześniejszych wersji launchera)
@@ -627,7 +631,7 @@ async function doLaunch(version, server, once = {}) {
         if (m.t === 'log') send('log', m.d); else if (m.t === 'progress') send('progress', m.d); else if (m.t === 'speed') send('dlspeed', m.d);
         else if (m.t === 'spawned') { spawned = true; gamePid = m.pid; prof.gameStarted(version); gameInfo = { version, since: Date.now(), root, logFrom: logCount }; setPresence(gameInfo); startHud(m.pid, mibDir, gameAcc); try { if (s.priority !== false) require('os').setPriority(m.pid, require('os').constants.priority.PRIORITY_HIGH); } catch {}
           send('started'); notify('MiB Client', 'Pobieranie zakończone — gra się uruchamia.'); win.minimize(); fin('ok'); }
-        else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', exitCode(m.c)); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
+        else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); if (s.sharedOptions !== false && optsWas) optsCapture(version, root); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', exitCode(m.c)); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
           if (pendingRelaunch) { const v = pendingRelaunch; pendingRelaunch = null; send('relaunch'); setTimeout(() => doLaunch(v).then(r => { if (r !== 'ok') { send('log', r); notify('MiB Client', String(r).slice(0, 120)); send('closed', 1); } }), 600); } }
         else if (m.t === 'error') { launching = false; endPresence(); safeEnd(); notify('MiB Client — błąd', String(m.d).slice(0, 120)); fin('Błąd: ' + m.d); }
       });
@@ -638,13 +642,34 @@ async function doLaunch(version, server, once = {}) {
 }
 ipcMain.handle('cancel', () => { launching = false; if (worker) worker.kill(); return true; });
 
-ipcMain.handle('hub', async (_, { q, version, compat, offset }) => {
+// MiB Hub: wyszukiwanie z filtrami (od 1.2.0): rodzaj, kategoria, sortowanie, tylko mody klienckie, paczki PvP 16x
+const HUB_SORT = ['relevance', 'downloads', 'follows', 'newest', 'updated'];
+const HUB_CAT = /^[a-z0-9-]{2,24}$/;
+ipcMain.handle('hub', async (_, { q, version, compat, offset, kind, cat, sort, client, pvp }) => {
   try {
-    const facets = [['project_type:mod', 'project_type:resourcepack']]; if (compat && version) facets.push(['versions:' + version]);
-    const r = await mr('/search?limit=20&index=' + (q ? 'relevance' : 'downloads') + '&offset=' + (offset | 0) + '&query=' + encodeURIComponent(q || '') + '&facets=' + encodeURIComponent(JSON.stringify(facets)));
+    const facets = [pvp ? ['project_type:resourcepack'] : kind === 'mod' ? ['project_type:mod'] : kind === 'resourcepack' ? ['project_type:resourcepack'] : ['project_type:mod', 'project_type:resourcepack']];
+    if (compat && version) facets.push(['versions:' + version]);
+    if (pvp) facets.push(['categories:16x', 'categories:8x-']);
+    if (cat && HUB_CAT.test(cat)) facets.push(['categories:' + cat]);
+    if (client && !pvp) facets.push(['client_side:required', 'client_side:optional'], ['server_side:optional', 'server_side:unsupported']);
+    const idx = HUB_SORT.includes(sort) ? sort : q ? 'relevance' : 'downloads';
+    const query = pvp ? ((q || '') + ' pvp').trim() : (q || '');
+    const r = await mr('/search?limit=20&index=' + idx + '&offset=' + (offset | 0) + '&query=' + encodeURIComponent(query) + '&facets=' + encodeURIComponent(JSON.stringify(facets)));
     return (r.hits || []).map(h => ({ title: h.title, desc: h.description, dl: h.downloads, slug: h.slug, icon: h.icon_url || '', type: h.project_type }));
   } catch { return { error: 'Błąd połączenia z Modrinth.' }; }
 });
+// Szczegóły moda w oknie instalacji (od 1.2.0): opis, galeria zdjęć, kategorie, strona na Modrinth
+ipcMain.handle('hub:project', async (_, slug) => {
+  if (typeof slug !== 'string' || !/^[\w.-]{1,64}$/.test(slug)) return null;
+  try {
+    const p = await mr('/project/' + encodeURIComponent(slug));
+    const img = u => (typeof u === 'string' && /^https:\/\/cdn\.modrinth\.com\//.test(u) ? u : null);
+    return { title: String(p.title || ''), desc: String(p.description || ''), body: String(p.body || '').slice(0, 20000), icon: img(p.icon_url), downloads: p.downloads | 0, followers: p.followers | 0,
+      categories: (p.categories || []).filter(c => HUB_CAT.test(c)).slice(0, 8), client: p.client_side, server: p.server_side, type: p.project_type, updated: p.updated,
+      gallery: (p.gallery || []).map(g => ({ url: img(g.url), title: String(g.title || '').slice(0, 120) })).filter(g => g.url).slice(0, 12), page: 'https://modrinth.com/' + (p.project_type || 'mod') + '/' + encodeURIComponent(p.slug || slug) };
+  } catch { return null; }
+});
+ipcMain.handle('hub:page', (_, url) => { if (typeof url === 'string' && /^https:\/\/modrinth\.com\/[\w-]+\/[\w.%-]+$/.test(url)) shell.openExternal(url); return true; });
 ipcMain.handle('trending', async () => {
   try { const r = await mr('/search?limit=4&index=follows&facets=' + encodeURIComponent('[["project_type:mod"]]')); return r.hits.map(h => ({ title: h.title, dl: h.downloads, slug: h.slug, icon: h.icon_url || '' })); } catch { return []; }
 });
@@ -771,6 +796,46 @@ ipcMain.handle('shot:open', (_, what) => {
   if (!shotNow) return false;
   shell.openPath(what === 'file' ? shotNow.file : shotNow.dir);
   return true;
+});
+// Wspólne ustawienia gry (od 1.2.0, lib/options.js): <folder gry>/mib/options-shared.json
+const gameOpts = require('./lib/options');
+const optsFile = () => path.join(settingsNow().root, 'mib', 'options-shared.json');
+function optsApply(version, inst) {
+  try {
+    const f = path.join(inst, 'options.txt');
+    if (!fs.existsSync(f)) return;
+    const shared = JSON.parse(fs.readFileSync(optsFile(), 'utf8'));
+    const t = fs.readFileSync(f, 'utf8'), n = gameOpts.apply(t, shared, version);
+    if (n !== t) { fs.writeFileSync(f, n); send('log', 'Wspólne ustawienia gry wczytane (czułość, FOV, klawisze, głośność, język).'); }
+  } catch {}
+}
+function optsCapture(version, inst) {
+  try {
+    const t = fs.readFileSync(path.join(inst, 'options.txt'), 'utf8');
+    let shared = null; try { shared = JSON.parse(fs.readFileSync(optsFile(), 'utf8')); } catch {}
+    fs.mkdirSync(path.dirname(optsFile()), { recursive: true });
+    fs.writeFileSync(optsFile(), JSON.stringify({ ...gameOpts.mergeShared(shared, gameOpts.capture(t, version)), from: version, at: Date.now() }));
+  } catch {}
+}
+// Pierwsze uruchomienie wersji: „Skopiować ustawienia z …?” (całe options.txt z ostatnio granej wersji)
+ipcMain.handle('opts:first', (_, version) => {
+  if (!validVer(version)) return null;
+  const inst = path.join(settingsNow().root, 'instances');
+  if (fs.existsSync(path.join(inst, version, 'options.txt'))) return null;
+  const b = gameOpts.lastOptions(inst, version);
+  return b && validVer(b.version) ? { from: b.version } : null;
+});
+ipcMain.handle('opts:copy', (_, { version, from } = {}) => {
+  if (!validVer(version) || !validVer(from)) return false;
+  const inst = path.join(settingsNow().root, 'instances');
+  try {
+    const t = fs.readFileSync(path.join(inst, from, 'options.txt'), 'utf8');
+    fs.mkdirSync(path.join(inst, version), { recursive: true });
+    const to = path.join(inst, version, 'options.txt');
+    if (fs.existsSync(to)) return false;
+    fs.writeFileSync(to, gameOpts.copyFor(t, from, version));
+    return true;
+  } catch { return false; }
 });
 const cleanArgs = () => { const s = settingsNow(); return { instancesDir: path.join(s.root, 'instances'), javaDir: path.join(dir(), 'java') }; };
 ipcMain.handle('clean:list', () => home.cleanList({ ...cleanArgs(), javaInUse: [] }));
@@ -910,10 +975,13 @@ async function ensureDep(slug, gv, loader) {
 // Plik moda MiB: w instalatorze w resources/mod, w trybie deweloperskim w mod-dist (kopia z mod/fabric-1.21.11/build/libs)
 const modResDir = () => app.isPackaged ? path.join(process.resourcesPath, 'mod') : path.join(__dirname, 'mod-dist');
 // Loader (Fabric/Forge) wybierany automatycznie przy instalacji pierwszego moda i zapamiętany dla wersji gry
-ipcMain.handle('hub:install', async (_, { slug, gv }) => {
+ipcMain.handle('hub:install', async (_, { slug, gv, force }) => {
   try {
     const cur = instGet(gv).loader;
+    // znane konflikty (od 1.2.0): np. VulkanMod przy Sodium — pytanie przed instalacją
+    if (!force) { const c = modtools.knownConflicts(slug, mibmod.modFiles(modsDir(gv)).filter(m => m.on)); if (c.length) return { conflicts: c.map(x => x.name) }; }
     const r = await mibmod.installFromModrinth({ slug, gv, cur, instDir: path.join(rootDir(), 'instances', gv), mr, fetch: (...a) => fetch(...a), log: modLog });
+    if (r.error && r.why) return 'Nie zainstalowano — ' + (/gryzie się/.test(r.why) ? 'ten mod gryzie się z modem, który już masz: ' : 'żadna wersja nie pasuje do tej gry: ') + r.why.replace(/^[^:]*: /, '') + '.';
     if (r.error) return cur && !r.pack ? 'Brak wersji tego moda dla ' + gv + ' z loaderem ' + cur + ' (ta instalacja używa ' + cur + ').' : 'Brak wersji dla ' + gv + ' (Fabric/Forge).';
     if (r.loader && !cur) instSet(gv, { loader: r.loader });
     if (!r.pack) modsChanged(gv);
@@ -923,7 +991,7 @@ ipcMain.handle('hub:install', async (_, { slug, gv }) => {
 // ---- Zarządzanie zainstalowanymi modami ----
 const safe = f => f === path.basename(f);
 // Plik moda MiB należy do launchera: widoczny na liście, ale bez wyłączania, usuwania i aktualizacji z Modrinth
-ipcMain.handle('mods:list', (_, gv) => { try { return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), size: fs.statSync(path.join(modsDir(gv), f)).size, mib: mibmod.isMibFile(f) })); } catch { return []; } });
+ipcMain.handle('mods:list', (_, gv) => { try { const up = instGet(gv).updated || {}; return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), size: fs.statSync(path.join(modsDir(gv), f)).size, mib: mibmod.isMibFile(f), undo: up[f.replace(/\.disabled$/, '')] || null })); } catch { return []; } });
 ipcMain.handle('mods:toggle', (_, { gv, file }) => { if (!safe(file) || mibmod.isMibFile(file)) return false; const d = modsDir(gv); fs.renameSync(path.join(d, file), path.join(d, file.endsWith('.disabled') ? file.slice(0, -9) : file + '.disabled')); modsChanged(gv); return true; });
 // Mody przeciągnięte do „Moje mody”: tylko pliki .jar z modem na loader tej wersji gry (pierwszy mod wybiera loader jak w MiB Hub)
 ipcMain.handle('mods:add', async (_, { gv, paths }) => {
@@ -981,9 +1049,76 @@ ipcMain.handle('mods:updates', async (_, gv) => {
     return out;
   } catch { return []; }
 });
+// aktualizacja jednego moda; stary plik zostaje w mods-old i można go przywrócić („Cofnij”, od 1.2.0)
 ipcMain.handle('mods:update', async (_, { gv, file, id }) => {
   try { if (!safe(file) || mibmod.isMibFile(file)) return 'błąd'; const v = await mr('/version/' + id), done = []; done.gv = gv; done.loader = instGet(gv).loader;
-    await getFile(v, modsDir(gv), done); if (done[0] !== file) fs.unlinkSync(path.join(modsDir(gv), file)); modsChanged(gv); return 'ok'; } catch (e) { return e.message; }
+    const inst = path.join(rootDir(), 'instances', gv), oldDir = path.join(inst, 'mods-old');
+    modtools.keepOld(modsDir(gv), oldDir, file);
+    await getFile(v, modsDir(gv), done); if (done[0] !== file) { try { fs.unlinkSync(path.join(modsDir(gv), file)); } catch {} }
+    instSet(gv, { updated: { ...(instGet(gv).updated || {}), [done[0]]: file.replace(/\.disabled$/, '') } });
+    modsChanged(gv); return 'ok'; } catch (e) { return e.message; }
+});
+const modtools = require('./lib/modtools');
+const backupsDir = gv => path.join(rootDir(), 'instances', gv, 'mods-backups');
+ipcMain.handle('mods:rollback', (_, { gv, file } = {}) => {
+  if (!validVer(gv) || !safe(String(file || ''))) return false;
+  const next = modtools.rollback(modsDir(gv), path.join(rootDir(), 'instances', gv, 'mods-old'), instGet(gv).updated || {}, file);
+  if (!next) return false;
+  instSet(gv, { updated: next }); modsChanged(gv); return true;
+});
+ipcMain.handle('mods:snapshot', (_, gv) => (validVer(gv) ? modtools.snapshotMods(modsDir(gv), backupsDir(gv)) : null));
+ipcMain.handle('mods:snapshots', (_, gv) => (validVer(gv) ? modtools.listSnapshots(backupsDir(gv)) : []));
+ipcMain.handle('mods:restore', (_, { gv, id } = {}) => {
+  if (!validVer(gv) || (gamePid && gameInfo && gameInfo.version === gv)) return 0;
+  const n = modtools.restoreSnapshot(modsDir(gv), backupsDir(gv), id);
+  if (n) { instSet(gv, { updated: {} }); modsChanged(gv); }
+  return n;
+});
+// Przeniesienie modów (od 1.2.0): mody z ostatnio granej innej wersji, które mają wersję dla tej
+function migrateSource(to) {
+  let best = null, vs = [];
+  try { vs = fs.readdirSync(path.join(rootDir(), 'instances')); } catch {}
+  for (const v of vs) {
+    if (v === to || !validVer(v)) continue;
+    const n = mibmod.playerMods(modsDir(v), instGet(v).mibDeps || []).length;
+    if (!n) continue;
+    let t = 0; try { t = fs.statSync(path.join(rootDir(), 'instances', v, 'logs', 'latest.log')).mtimeMs; } catch { try { t = fs.statSync(modsDir(v)).mtimeMs; } catch {} }
+    if (!best || t > best.t) best = { v, t, n };
+  }
+  return best;
+}
+const migratePlans = {};
+ipcMain.handle('mods:migrate', async (_, to) => {
+  if (!validVer(to)) return null;
+  if (mibmod.playerMods(modsDir(to), instGet(to).mibDeps || []).length) return null; // ta wersja ma już mody gracza
+  const src = migrateSource(to);
+  if (!src) return null;
+  const loader = instGet(src.v).loader || 'fabric';
+  if (instGet(to).loader && instGet(to).loader !== loader) return null;
+  try {
+    const plan = await modtools.migratePlan({ fromDir: modsDir(src.v), ours: instGet(src.v).mibDeps || [], gv: to, loader, fetch: (...a) => fetch(...a) });
+    migratePlans[to] = { from: src.v, loader, plan };
+    return { from: src.v, total: plan.total, ok: plan.ok.map(x => x.name), missing: plan.missing.map(x => x.name) };
+  } catch { return null; }
+});
+ipcMain.handle('mods:migrateRun', async (_, to) => {
+  const m = migratePlans[to];
+  if (!m || !validVer(to)) return { added: 0, failed: 0 };
+  if (!instGet(to).loader) instSet(to, { loader: m.loader });
+  let added = 0, failed = 0;
+  for (const x of m.plan.ok) {
+    try { const done = []; done.gv = to; done.loader = m.loader; await getFile(x.version, modsDir(to), done); added++; send('mods:migrateProg', { done: added + failed, total: m.plan.ok.length }); }
+    catch (e) { failed++; modLog('Nie przeniesiono ' + x.name + ': ' + e.message); }
+  }
+  delete migratePlans[to]; modsChanged(to);
+  return { added, failed };
+});
+// „Napraw grę” (od 1.2.0, lib/gamefiles.js): sprawdza sumy plików wersji i usuwa uszkodzone (pobiorą się przy GRAJ)
+ipcMain.handle('repair:verify', async (_, gv) => {
+  if (typeof gv !== 'string' || !safe(gv)) return null;
+  if (gamePid && gameInfo && gameInfo.version === gv) return { error: 'playing' };
+  const r = await require('./lib/gamefiles').verifyGame({ inst: path.join(rootDir(), 'instances', gv), version: gv, onProgress: p => send('repair:prog', p) });
+  return r.installed ? { installed: true, checked: r.checked, missing: r.missing, broken: r.broken.length } : { installed: false };
 });
 ipcMain.handle('repair', (_, gv) => {
   const r = path.join(rootDir(), 'instances', gv); for (const p of ['libraries', 'natives', 'versions']) fs.rmSync(path.join(r, p), { recursive: true, force: true });

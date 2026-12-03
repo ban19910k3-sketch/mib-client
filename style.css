@@ -1286,3 +1286,36 @@ body:has(#ted.on) #toasts{bottom:96px}
 .cln-sum{font-size:13px;color:var(--t2);text-align:left}
 /* Launcher śpi w czasie gry (od 1.2.0): bez animacji i cząsteczek, postacie 3D zatrzymane */
 html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:paused!important}
+/* ===== MiB Hub i mody (od 1.2.0): filtry, ulubione, szczegóły moda z galerią, cofanie, kopie, przenoszenie ===== */
+.hfil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 4px}
+.hfil select{padding:7px 10px;font-size:13px;max-width:220px}
+.chip[aria-pressed=true]{background:var(--tint);color:var(--am-hi);border-color:color-mix(in srgb,var(--am) 45%,transparent)}
+.hc{position:relative}
+.hc .hfav{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--faint);cursor:pointer;display:grid;place-items:center;opacity:0;transition:opacity .15s,color .15s}
+.hc:hover .hfav,.hc .hfav:focus-visible,.hc .hfav.on{opacity:1}
+.hc .hfav:hover{background:var(--slab);color:var(--am-hi)}
+.hc .hfav.on{color:#f43f5e}
+.hc .hfav svg{width:18px;height:18px}
+.hc>div{padding-right:28px}
+.m.mdl-m{width:min(720px,92vw);max-height:86vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.mdl-head{display:flex;gap:12px;align-items:flex-start}
+.mdl-head>div{flex:1;min-width:0}
+.mdl-head img{border-radius:10px;background:var(--slab2);flex:none}
+.mdl-fav[aria-pressed=true]{color:#f43f5e;box-shadow:inset 0 0 0 1px color-mix(in srgb,#f43f5e 50%,transparent)}
+.mdl-info{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t2)}
+.mdl-info:empty{display:none}
+.mdl-info .tag{font-style:normal}
+.mdl-gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.mdl-gal figure{margin:0;flex:0 0 min(320px,70%);scroll-snap-align:start;display:flex;flex-direction:column;gap:4px}
+.mdl-gal img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--edge);background:var(--slab2);cursor:zoom-in}
+.mdl-gal figcaption{font-size:11px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdl-body{font-size:13px;line-height:1.55;color:var(--t2);max-height:220px;overflow:auto;padding-right:6px;border-top:1px solid var(--edge);padding-top:10px}
+.mdl-body p{margin:0 0 8px;white-space:pre-line}.mdl-body b{color:var(--t)}
+.mrow .b.u{flex:none}
+.mbk-list{display:flex;flex-direction:column;gap:6px;margin:6px 0;text-align:left}
+.mbk-list .r{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--edge);border-radius:var(--r-sm)}
+.mbk-list .r span{flex:1;font-size:13px}.mbk-list>.b{align-self:flex-start}.mbk-list small{color:var(--t2)}
+.mig{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px}
+.mig>span{flex:1;min-width:220px;font-size:13px}
+.mig b{display:block;font-size:14px}.mig small{color:var(--t2)}
+.mig .row{gap:8px}

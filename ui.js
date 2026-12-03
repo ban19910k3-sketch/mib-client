@@ -46,7 +46,9 @@ async function play(server,once){
   if(!logged){gate.open(()=>play(server,once));return}
   g.disabled=true;
   // za mało miejsca na dysku (od 1.2.0): pytanie przed pobieraniem, zamiast przerwanego pobierania w połowie
-  {const d=await mib.call('disk:check',$('sel').value).catch(()=>null);if(d&&d.free!=null&&d.free<d.need&&!await mibConfirm(tr('Mało miejsca na dysku')+': '+gbTxt(d.free)+' '+tr('wolne, a ta wersja gry potrzebuje ok.')+' '+gbTxt(d.need)+'. '+tr('Gra może się nie pobrać do końca.'),{ok:tr('Graj mimo to')})){g.disabled=false;return}}t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
+  {const d=await mib.call('disk:check',$('sel').value).catch(()=>null);if(d&&d.free!=null&&d.free<d.need&&!await mibConfirm(tr('Mało miejsca na dysku')+': '+gbTxt(d.free)+' '+tr('wolne, a ta wersja gry potrzebuje ok.')+' '+gbTxt(d.need)+'. '+tr('Gra może się nie pobrać do końca.'),{ok:tr('Graj mimo to')})){g.disabled=false;return}}
+  // pierwsze uruchomienie wersji (od 1.2.0): ustawienia gry z ostatnio granej wersji
+  {const v=$('sel').value,f=await mib.call('opts:first',v).catch(()=>null);if(f&&f.from&&await mibConfirm(tr('Pierwsze uruchomienie wersji')+' '+v+'. '+tr('Skopiować ustawienia gry (klawisze, grafika, dźwięk, język) z wersji')+' '+f.from+'?',{ok:tr('Kopiuj ustawienia'),cancel:tr('Nie, domyślne')}))await mib.call('opts:copy',{version:v,from:f.from})}t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
   const r=await mib.call('launch',{version:$('sel').value,server,...(once||{})});$('cancel').style.display='none';
   if(r==='ok'){t.textContent='GRA DZIAŁA'}else{log(r);toast(r,1);g.disabled=false;t.textContent=goLabel()}}
 $('go').onclick=()=>play();
@@ -68,9 +70,9 @@ $('s-opt').onclick=async()=>{const sys=await mib.call('sys:info').catch(()=>null
  if(!await mibConfirm(tr('Ustawienia dobrane do tego komputera:'),{ok:tr('Zastosuj'),body:box}))return;
  if(!$('s-ram').max||+$('s-ram').max<o.ram)$('s-ram').max=String(o.ram);$('s-ram').value=String(o.ram);$('s-ram').dispatchEvent(new Event('input'));
  $('s-jvm').value=PROF[o.jvm];$('s-prof').value=o.jvm;$('s-perf').checked=o.perfMods;$('s-pri').checked=o.priority;$('s-save').click();toast(tr('Zapisano ustawienia dobrane do tego komputera.'))};
-function fill(){for(const k in F)$(F[k]).value=S[k]??'';$('s-hu').checked=!!S.hideUpdates;$('s-pri').checked=S.priority!==false;$('s-dc').checked=S.discord!==false;$('s-err').checked=S.errorReports!==false;$('s-mib').checked=S.mibMod!==false;$('s-perf').checked=S.perfMods!==false;$('s-share').checked=S.shareServer!==false;$('s-fn').checked=S.friendNotify!==false;$('s-inv').checked=S.invisible===true;$('s-cf').checked=S.chatFilter!==false;ramLbl()}
+function fill(){for(const k in F)$(F[k]).value=S[k]??'';$('s-hu').checked=!!S.hideUpdates;$('s-pri').checked=S.priority!==false;$('s-dc').checked=S.discord!==false;$('s-err').checked=S.errorReports!==false;$('s-mib').checked=S.mibMod!==false;$('s-perf').checked=S.perfMods!==false;$('s-share').checked=S.shareServer!==false;$('s-fn').checked=S.friendNotify!==false;$('s-inv').checked=S.invisible===true;$('s-cf').checked=S.chatFilter!==false;$('s-shopt').checked=S.sharedOptions!==false;ramLbl()}
 $('s-pick').onclick=async()=>{const d=await mib.call('pickdir');if(d)$('s-root').value=d};
-$('s-save').onclick=async()=>{setTimeout(()=>mibSync.push(),0);for(const k in F)S[k]=['ram','width','height'].includes(k)?Math.max(1,+$(F[k]).value||1):$(F[k]).value;S.hideUpdates=$('s-hu').checked;S.priority=$('s-pri').checked;S.discord=$('s-dc').checked;S.errorReports=$('s-err').checked;S.mibMod=$('s-mib').checked;S.perfMods=$('s-perf').checked;S.shareServer=$('s-share').checked;S.friendNotify=$('s-fn').checked;S.invisible=$('s-inv').checked;S.chatFilter=$('s-cf').checked;await mib.call('settings:set',S);$('s-msg').textContent='Zapisano'};
+$('s-save').onclick=async()=>{setTimeout(()=>mibSync.push(),0);for(const k in F)S[k]=['ram','width','height'].includes(k)?Math.max(1,+$(F[k]).value||1):$(F[k]).value;S.hideUpdates=$('s-hu').checked;S.priority=$('s-pri').checked;S.discord=$('s-dc').checked;S.errorReports=$('s-err').checked;S.mibMod=$('s-mib').checked;S.perfMods=$('s-perf').checked;S.shareServer=$('s-share').checked;S.friendNotify=$('s-fn').checked;S.invisible=$('s-inv').checked;S.chatFilter=$('s-cf').checked;S.sharedOptions=$('s-shopt').checked;await mib.call('settings:set',S);$('s-msg').textContent='Zapisano'};
 // Aktualizacje launchera
 let pend=null;
 mib.on('upd:avail',i=>{pend=i;$('u-st').textContent='Dostępna wersja '+MibProfile.versionLabel(i.version)+' — kliknij „Sprawdź aktualizacje", aby zainstalować.';
@@ -182,7 +184,17 @@ $('w-lang').value=LANG;$('w-go').onclick=()=>{localStorage.setItem('mibfirst','1
 const wi=setInterval(()=>{if(sp.classList.contains('out')||sp.style.display==='none'){clearInterval(wi);if(!localStorage.getItem('mibfirst'))$('welcome').classList.add('on')}},300);
 // Anulowanie, naprawa, raport
 $('cancel').onclick=()=>mib.call('cancel');mib.on('started',()=>{$('cancel').style.display='none'});
-$('s-repair').onclick=async()=>{if(!await mibConfirm(tr('Naprawić instalację wersji')+' '+$('sel').value+'? '+tr('Pliki gry zostaną usunięte i pobrane ponownie przy następnym GRAJ.')))return;toast(await mib.call('repair',$('sel').value))};
+// „Napraw grę” (od 1.2.0): najpierw sprawdzenie sum plików (usuwa tylko uszkodzone), pobranie wszystkiego od nowa jako druga opcja
+let repairProg=null;mib.on('repair:prog',p=>{if(repairProg)repairProg(p)});
+$('s-repair').onclick=async()=>{const v=$('sel').value,b=$('s-repair');if(b.disabled)return;b.disabled=true;const was=b.textContent;
+ repairProg=p=>{b.textContent=tr('Sprawdzanie…')+' '+p+'%'};
+ let r=null;try{r=await mib.call('repair:verify',v)}catch{}finally{b.disabled=false;b.textContent=was;repairProg=null}
+ if(!r){toast(tr('Nie udało się sprawdzić plików gry.'),1);return}
+ if(r.error==='playing'){toast(tr('Zamknij grę, zanim ją naprawisz.'),1);return}
+ if(!r.installed){toast(tr('Ta wersja gry nie jest jeszcze pobrana — pobierze się przy GRAJ.'));return}
+ const n=r.broken+r.missing,txt=tr('Sprawdzono')+' '+r.checked.toLocaleString(LANG==='en'?'en-GB':'pl-PL')+' '+tr('plików gry')+'. ';
+ if(n){toast(txt+tr('Uszkodzone')+': '+r.broken+', '+tr('brakujące')+': '+r.missing+' — '+tr('pobiorą się przy następnym GRAJ.'));return}
+ if(await mibConfirm(txt+tr('Wszystkie są w porządku. Jeśli gra dalej nie działa, możesz pobrać jej pliki od nowa (światy, mody i ustawienia zostają).'),{ok:tr('Pobierz od nowa'),cancel:tr('Zamknij')}))toast(await mib.call('repair',v))};
 $('s-rep').onclick=async()=>{$('rep-t').value=await mib.call('report:build',$('sel').value);$('rep').classList.add('on')};
 $('rep-c').onclick=async()=>{let ok=false;try{ok=await mib.call('clip:write',$('rep-t').value)}catch{}if(!ok){try{await navigator.clipboard.writeText($('rep-t').value);ok=true}catch{$('rep-t').select();ok=document.execCommand('copy')}}toast(tr(ok?'Skopiowano':'Nie udało się skopiować'))};
 $('rep-s').onclick=async()=>{if(await mib.call('report:save',$('rep-t').value))toast(tr('Zapisano'))};$('rep-x').onclick=()=>$('rep').classList.remove('on');
@@ -194,36 +206,76 @@ $('rep-send').onclick=async()=>{if(await repSend($('rep-note').value,$('rep-send
 // ===== MiB Hub: wszystko w jednej liście (przewijanie lub wyszukiwarka) =====
 let hid=0,ht,hoff=0,hend=false,hbusy=false;
 const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?Math.round(n/1e3)+'k':String(n);
-const card=x=>`<div class="card hc" data-slug="${esc(x.slug)}" data-title="${esc(x.title)}" style="cursor:pointer"><img src="${esc(x.icon)}" width="44" height="44" onerror="this.style.visibility='hidden'"><div style="min-width:0"><b>${esc(x.title)}<em class="tag">${x.type==='resourcepack'?tr('paczka zasobów'):'mod'}</em></b><span class="mut">${esc(x.desc)}</span><span class="mut">${x.dl.toLocaleString(LANG==='en'?'en-GB':'pl-PL')} ${tr('pobrań')}</span></div></div>`;
+// ulubione mody (od 1.2.0): serduszko na karcie i w oknie moda, filtr „Ulubione” (localStorage mibmodfav)
+const modFavs=()=>{try{const a=JSON.parse(localStorage.getItem('mibmodfav')||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.slug==='string'):[]}catch{return[]}};
+const isModFav=slug=>modFavs().some(x=>x.slug===slug);
+function modFavToggle(x){const l=modFavs(),i=l.findIndex(y=>y.slug===x.slug);if(i<0)l.unshift({slug:x.slug,title:String(x.title||x.slug),icon:String(x.icon||''),desc:String(x.desc||''),type:x.type==='resourcepack'?'resourcepack':'mod',dl:+x.dl||0});else l.splice(i,1);try{localStorage.setItem('mibmodfav',JSON.stringify(l.slice(0,200)))}catch{}return i<0}
+const HEART='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 2H5v2H3v2H1v6h2v2h2v2h2v2h2v2h2v2h2v-2h2v-2h2v-2h2v-2h2v-2h2V6h-2V4h-2V2h-4v2h-2v2h-2V4H9V2zm0 2v2h2v2h2V6h2V4h4v2h2v6h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3V6h2V4h4z"/></svg>';
+const card=x=>`<div class="card hc" data-slug="${esc(x.slug)}" data-title="${esc(x.title)}" style="cursor:pointer"><img src="${esc(x.icon)}" width="44" height="44" onerror="this.style.visibility='hidden'"><div style="min-width:0"><b>${esc(x.title)}<em class="tag">${x.type==='resourcepack'?tr('paczka zasobów'):'mod'}</em></b><span class="mut">${esc(x.desc)}</span><span class="mut">${(+x.dl||0).toLocaleString(LANG==='en'?'en-GB':'pl-PL')} ${tr('pobrań')}</span></div><button type="button" class="hfav${isModFav(x.slug)?' on':''}" data-fav='${esc(JSON.stringify({slug:x.slug,title:x.title,icon:x.icon,desc:x.desc,type:x.type,dl:x.dl}))}' aria-label="${esc(tr('Ulubiony'))}" title="${esc(tr('Ulubiony'))}">${HEART}</button></div>`;
 // pusty stan Hub (brak wyników albo błąd sieci z przyciskiem ponowienia)
 const hubEmpty=(msg,retry)=>{$('hres').innerHTML='<div class="empty-state"><p>'+esc(msg)+'</p>'+(retry?'<button class="b" id="h-retry">'+tr('Spróbuj ponownie')+'</button>':'')+'</div>';if(retry)$('h-retry').onclick=()=>hubLoad(true)};
 async function hubLoad(reset){if(hbusy&&!reset)return;if(!reset&&hend)return;hbusy=true;if(reset){hoff=0;hend=false;$('hres').innerHTML='';hid++}const id=hid;
- try{const r=await mib.call('hub',{q:$('hq').value.trim(),version:$('sel').value,compat:$('hc').checked,offset:hoff});if(id!==hid)return;
+ if(hubFav){const q=$('hq').value.trim().toLowerCase(),l=modFavs().filter(x=>!q||(x.title+' '+x.desc).toLowerCase().includes(q));hend=true;hbusy=false;if(!l.length)hubEmpty(tr('Nie masz jeszcze ulubionych modów. Kliknij serduszko na karcie moda.'));else $('hres').innerHTML=l.map(card).join('');return}
+ try{const r=await mib.call('hub',{q:$('hq').value.trim(),version:$('sel').value,compat:$('hc').checked,offset:hoff,kind:$('h-kind').value,cat:$('h-cat').value,sort:$('h-sort').value,client:hubClient,pvp:hubPvp});if(id!==hid)return;
  if(r.error){hubEmpty(tr('Nie udało się połączyć z Modrinth. Sprawdź internet i wpisz wyszukiwanie ponownie.'),true);hend=true;return}if(!r.length)hend=true;else hoff+=r.length;$('hres').insertAdjacentHTML('beforeend',r.map(card).join(''));
  if(!$('hres').children.length)hubEmpty(tr('Brak wyników.'));else if($('hres').scrollHeight<=$('hres').clientHeight+50)hubLoad(false)}
  catch{if(id===hid)hubEmpty(tr('Nie udało się połączyć z Modrinth. Sprawdź internet i wpisz wyszukiwanie ponownie.'),true)}finally{if(id===hid)hbusy=false}}
 $('hq').oninput=()=>{clearTimeout(ht);ht=setTimeout(()=>hubLoad(true),250)};$('hc').onchange=()=>hubLoad(true);
+let hubFav=false,hubClient=false,hubPvp=false;
+for(const id of ['h-kind','h-cat','h-sort'])$(id).onchange=()=>hubLoad(true);
+const hubChip=(id,set)=>{$(id).onclick=()=>{const v=$(id).getAttribute('aria-pressed')!=='true';$(id).setAttribute('aria-pressed',String(v));set(v);hubLoad(true)}};
+hubChip('h-client',v=>{hubClient=v});hubChip('h-pvp',v=>{hubPvp=v;if(v){$('h-kind').value='';$('h-cat').value=''}});hubChip('h-fav',v=>{hubFav=v});
+document.addEventListener('click',e=>{const f=e.target.closest('.hc .hfav');if(!f)return;e.stopPropagation();let x;try{x=JSON.parse(f.dataset.fav)}catch{return}const on=modFavToggle(x);f.classList.toggle('on',on);if(hubFav&&!on)hubLoad(true)},true);
 $('hres').onscroll=()=>{const e=$('hres');if(e.scrollTop+e.clientHeight>=e.scrollHeight-250)hubLoad(false)};
 document.querySelector('.nav[data-p="hub"]').addEventListener('click',()=>{if(!$('hres').children.length)hubLoad(true)});
 // Okno instalacji (Hub i popularne mody w aktualnościach)
 let cur=null;
+// szczegóły moda (od 1.2.0): ikona, liczby, kategorie, galeria zdjęć i opis z Modrinth (Markdown jako zwykły tekst)
+const mdText=md=>String(md||'').replace(/<!--[\s\S]*?-->/g,'').replace(/!\[[^\]]*\]\([^)]*\)/g,'').replace(/<[^>]+>/g,' ').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/^\s*[-*+]\s+/gm,'• ').replace(/[*_`~]{1,3}/g,'').replace(/^\s*>\s?/gm,'').replace(/\n{3,}/g,'\n\n').trim();
+async function mdlDetails(slug){const p=await mib.call('hub:project',slug).catch(()=>null);if(!cur||cur.slug!==slug||!p)return;cur.p=p;
+ const ic=$('mdl-ic');if(p.icon){ic.src=p.icon;ic.hidden=false}
+ const nf=n=>(+n||0).toLocaleString(LANG==='en'?'en-GB':'pl-PL');
+ $('mdl-info').innerHTML=[`<span>${nf(p.downloads)} ${esc(tr('pobrań'))}</span>`,`<span>${nf(p.followers)} ${esc(tr('obserwujących'))}</span>`,p.client==='required'&&p.server==='unsupported'?`<span>${esc(tr('tylko w grze, bez serwera'))}</span>`:'',p.updated?`<span>${esc(tr('Aktualizacja'))}: ${esc(new Date(p.updated).toLocaleDateString(LANG==='en'?'en-GB':'pl-PL'))}</span>`:'',`<a href="#" class="mut" id="mdl-page">${esc(tr('Strona na Modrinth'))} ↗</a>`].filter(Boolean).join('');
+ $('mdl-page').onclick=e=>{e.preventDefault();mib.call('hub:page',p.page)};
+ const g=$('mdl-gal');g.innerHTML=p.gallery.map(x=>`<figure><img src="${esc(x.url)}" alt="${esc(x.title)}" loading="lazy">${x.title?`<figcaption>${esc(x.title)}</figcaption>`:''}</figure>`).join('');g.hidden=!p.gallery.length;
+ const b=$('mdl-body'),t=mdText(p.body).slice(0,3000);b.replaceChildren(...t.split(/\n\s*\n/).filter(Boolean).slice(0,14).map(par=>{const e=document.createElement('p');const h=/^#{1,6}\s+/.test(par);if(h){const x=document.createElement('b');x.textContent=par.replace(/^#{1,6}\s+/,'');e.append(x)}else e.textContent=par;return e}));b.hidden=!t}
+$('mdl-gal').addEventListener('click',e=>{const i=e.target.closest('img');if(i&&cur&&cur.p)mib.call('hub:page',cur.p.page)});
+$('mdl-fav').onclick=()=>{if(!cur)return;const p=cur.p||{};const on=modFavToggle({slug:cur.slug,title:p.title||$('mdl-t').textContent,icon:p.icon||'',desc:p.desc||'',type:p.type,dl:p.downloads});$('mdl-fav').setAttribute('aria-pressed',String(on));$('mdl-fav').textContent=tr(on?'W ulubionych':'Ulubiony');document.querySelectorAll('.hc[data-slug="'+CSS.escape(cur.slug)+'"] .hfav').forEach(f=>f.classList.toggle('on',on))};
 async function openInstall(slug,title){cur={slug};$('mdl-t').textContent=title;$('mdl-d').textContent='';$('mdl-s').textContent='…';$('mdl-v').innerHTML='';$('mdl-go').disabled=false;$('mdl').classList.add('on');
+ $('mdl-ic').hidden=true;$('mdl-info').innerHTML='';$('mdl-gal').hidden=true;$('mdl-gal').innerHTML='';$('mdl-body').hidden=true;$('mdl-body').textContent='';{const f=isModFav(slug);$('mdl-fav').setAttribute('aria-pressed',String(f));$('mdl-fav').textContent=tr(f?'W ulubionych':'Ulubiony')}mdlDetails(slug);
  try{const r=await mib.call('hub:versions',{slug});$('mdl-v').innerHTML=r.versions.map(v=>`<option ${v===$('sel').value?'selected':''}>${v}</option>`).join('');
  $('mdl-d').textContent=r.type==='resourcepack'?tr('Paczka zasobów'):(r.loaders.length?'Loader: '+r.loaders.join(', '):tr('Ten mod nie ma wersji na Fabric ani Forge — nie zostanie załadowany.'));$('mdl-s').textContent=r.versions.length?'':tr('Brak wersji.')}
  catch{$('mdl-s').textContent=tr('Nie udało się pobrać wersji.')}}
 document.addEventListener('click',e=>{const c=e.target.closest('.hc');if(c&&c.dataset.slug)openInstall(c.dataset.slug,c.dataset.title)});
-$('mdl-go').onclick=async()=>{$('mdl-go').disabled=true;$('mdl-s').textContent=tr('Instalowanie…');const r=await mib.call('hub:install',{slug:cur.slug,gv:$('mdl-v').value}),ok=r.startsWith('Zainstalowano');
+$('mdl-go').onclick=async()=>{$('mdl-go').disabled=true;$('mdl-s').textContent=tr('Instalowanie…');let r=await mib.call('hub:install',{slug:cur.slug,gv:$('mdl-v').value});
+ // znane konflikty (od 1.2.0): pytanie przed instalacją
+ if(r&&r.conflicts){if(!await mibConfirm(tr('Ten mod gryzie się z modem, który już masz')+': '+r.conflicts.join(', ')+'. '+tr('Gra może się nie uruchomić albo działać źle. Zainstalować mimo to?'),{ok:tr('Zainstaluj mimo to')})){$('mdl-go').disabled=false;$('mdl-s').textContent='';return}r=await mib.call('hub:install',{slug:cur.slug,gv:$('mdl-v').value,force:true})}
+ r=String(r||'');const ok=r.startsWith('Zainstalowano');
  $('mdl-s').textContent=r;toast(ok?tr('Zainstalowano'):r,!ok);$('mdl-go').disabled=false;if($('p-mods').classList.contains('on'))modsLoad()};
 $('mdl-x').onclick=()=>$('mdl').classList.remove('on');
 // ===== Moje mody =====
 async function modsLoad(){const gv=$('sel').value,l=await mib.call('mods:list',gv);if(window.mibProfileUI)mibProfileUI.modsShown(gv);$('mhead').textContent='MiB '+gv;$('mu').textContent='';
- $('mlist').innerHTML=l.length?l.map(m=>m.mib?`<div class="card mrow"><span>${tr('MiB Client — mod w grze')}</span><span class="mut" style="flex:none">${tr('część launchera')}</span></div>`:`<div class="card mrow" data-f="${esc(m.file)}"><span style="${m.on?'':'opacity:.5'}">${esc(m.file.replace(/\.disabled$/,''))}</span><span class="mut" style="flex:none">${(m.size/1048576).toFixed(1)} MB</span><button class="b ghost t">${tr(m.on?'Wyłącz':'Włącz')}</button><button class="b danger d">${tr('Usuń')}</button></div>`).join(''):'<div class="empty-state"><p>'+tr('Brak zainstalowanych modów dla tej wersji.')+'</p><button class="b" id="m-hub">'+tr('Przejdź do MiB Hub')+'</button></div>';
- const mh=$('m-hub');if(mh)mh.onclick=()=>document.querySelector('.nav[data-p="hub"]').click()}
+ $('mlist').innerHTML=l.length?l.map(m=>m.mib?`<div class="card mrow"><span>${tr('MiB Client — mod w grze')}</span><span class="mut" style="flex:none">${tr('część launchera')}</span></div>`:`<div class="card mrow" data-f="${esc(m.file)}"><span style="${m.on?'':'opacity:.5'}">${esc(m.file.replace(/\.disabled$/,''))}</span><span class="mut" style="flex:none">${(m.size/1048576).toFixed(1)} MB</span>${m.undo?`<button class="b ghost u" title="${esc(tr('Wróć do')+' '+m.undo)}">${tr('Cofnij aktualizację')}</button>`:''}<button class="b ghost t">${tr(m.on?'Wyłącz':'Włącz')}</button><button class="b danger d">${tr('Usuń')}</button></div>`).join(''):'<div class="empty-state"><p>'+tr('Brak zainstalowanych modów dla tej wersji.')+'</p><button class="b" id="m-hub">'+tr('Przejdź do MiB Hub')+'</button></div>';
+ const mh=$('m-hub');if(mh)mh.onclick=()=>document.querySelector('.nav[data-p="hub"]').click();modsAutoUpd(gv)}
 $('mlist').onclick=async e=>{const r=e.target.closest('.mrow');if(!r)return;const gv=$('sel').value,file=r.dataset.f;
+ if(e.target.classList.contains('u')){if(await mib.call('mods:rollback',{gv,file}))toast(tr('Przywrócono poprzednią wersję moda.'));else toast(tr('Nie udało się cofnąć aktualizacji.'),1);modsLoad();return}
  if(e.target.classList.contains('t')){await mib.call('mods:toggle',{gv,file});modsLoad()}else if(e.target.classList.contains('d')&&await mibConfirm(tr('Usunąć mod')+' '+file+'?',{danger:true,ok:tr('Usuń')})){await mib.call('mods:delete',{gv,file});modsLoad()}};
-$('mupd').onclick=async()=>{$('mu').textContent=tr('Sprawdzanie…');const r=await mib.call('mods:updates',$('sel').value);if(!r.length){$('mu').textContent=tr('Wszystkie mody są aktualne.');return}
- $('mu').innerHTML=r.map(x=>`<div class="card mu" data-f="${esc(x.file)}" data-id="${esc(x.id)}"><span>${esc(x.file)} → ${esc(x.ver)}</span><button class="b ghost">${tr('Aktualizuj')}</button></div>`).join('')+`<button class="b" id="mall">${tr('Aktualizuj wszystkie')}</button>`};
+// aktualizacje modów (od 1.2.0 sprawdzane same przy otwarciu Zainstalowanych, raz na 30 minut dla wersji)
+function showModUpd(r){$('mu').innerHTML=`<p class="mut">${esc(tr('Dostępne aktualizacje'))}: ${r.length}</p>`+r.map(x=>`<div class="card mu" data-f="${esc(x.file)}" data-id="${esc(x.id)}"><span>${esc(x.file)} → ${esc(x.ver)}</span><button class="b ghost">${tr('Aktualizuj')}</button></div>`).join('')+`<button class="b" id="mall">${tr('Aktualizuj wszystkie')}</button>`}
+const updAt={};
+async function modsAutoUpd(gv){if(PREVIEW||Date.now()-(updAt[gv]||0)<18e5)return;updAt[gv]=Date.now();const r=await mib.call('mods:updates',gv).catch(()=>[]);if($('sel').value===gv&&Array.isArray(r)&&r.length&&!$('mu').children.length)showModUpd(r)}
+$('mupd').onclick=async()=>{$('mu').textContent=tr('Sprawdzanie…');const gv=$('sel').value,r=await mib.call('mods:updates',gv);updAt[gv]=Date.now();if(!r.length){$('mu').textContent=tr('Wszystkie mody są aktualne.');return}showModUpd(r)};
+// kopie folderu mods (od 1.2.0): zapisywane przed „Aktualizuj wszystkie”, najwyżej 3; przywracanie dwoma kliknięciami
+const snapDate=id=>{const p=String(id).split('-').map(Number);const d=new Date(p[0],p[1]-1,p[2],p[3],p[4]);return isNaN(d)?id:d.toLocaleString(LANG==='en'?'en-GB':'pl-PL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})};
+$('mbak').onclick=async()=>{const gv=$('sel').value,l=await mib.call('mods:snapshots',gv).catch(()=>[]),box=document.createElement('div');box.className='mbk-list';
+ box.innerHTML=l.length?l.map(x=>`<div class="r"><span>${esc(snapDate(x.id))}<br><small>${x.count} ${esc(tr(x.count===1?'mod':x.count%10>=2&&x.count%10<=4&&(x.count%100<10||x.count%100>=20)?'mody':'modów'))}</small></span><button type="button" class="b ghost sm" data-id="${esc(x.id)}">${esc(tr('Przywróć'))}</button></div>`).join(''):`<p class="mut">${esc(tr('Nie ma jeszcze kopii. Launcher zapisze ją sam przed „Aktualizuj wszystkie”.'))}</p>`;
+ const mk=document.createElement('button');mk.type='button';mk.className='b ghost sm';mk.textContent=tr('Zrób kopię teraz');box.append(mk);
+ mk.onclick=async()=>{const r=await mib.call('mods:snapshot',gv);toast(r?tr('Zapisano kopię modów')+' ('+r.count+')':tr('Nie ma modów do skopiowania.'),!r);$('cfm-no').click()};
+ box.addEventListener('click',async e=>{const b=e.target.closest('[data-id]');if(!b)return;if(!b.dataset.sure){b.dataset.sure='1';b.textContent=tr('Na pewno? Przywróć');b.classList.add('danger');return}
+  const n=await mib.call('mods:restore',{gv,id:b.dataset.id});toast(n?tr('Przywrócono mody')+': '+n:tr('Nie udało się przywrócić kopii.'),!n);$('cfm-no').click();modsLoad()});
+ mibConfirm(tr('Kopie modów')+' — MiB '+gv,{body:box,single:true,ok:tr('Zamknij')})};
 $('mu').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const all=e.target.id==='mall',rows=all?[...$('mu').querySelectorAll('.mu')]:[e.target.closest('.mu')];
+ if(all){const sn=await mib.call('mods:snapshot',$('sel').value).catch(()=>null);if(sn)toast(tr('Zapisano kopię modów — przywrócisz ją w „Kopie modów”.'))}
  for(const r of rows){const x=await mib.call('mods:update',{gv:$('sel').value,file:r.dataset.f,id:r.dataset.id});if(x==='ok')r.remove();else toast(x,1)}toast(tr('Zaktualizowano'));modsLoad()};
 document.querySelector('.nav[data-p="mods"]').addEventListener('click',modsLoad);
 $('sel').addEventListener('change',()=>{if($('p-mods').classList.contains('on'))modsLoad()});
@@ -825,3 +877,31 @@ Object.assign(EN,{"Pobieranie": "Downloading", "Mało miejsca na dysku": "Low di
  "Nie udało się usunąć plików.": "Couldn't delete the files.", "Zwolniono": "Freed", "Wyczyść stare pliki…": "Clean up old files…", "Usuń pliki wersji gry, które launcher pobierze ponownie. Światy, mody, ustawienia i zrzuty ekranu zostają.": "Delete game version files the launcher can download again. Worlds, mods, settings and screenshots stay.",
  "Dźwięki interfejsu": "Interface sounds", "Ciche kliknięcia, dźwięk nagrody i powiadomienia w launcherze.": "Quiet clicks, reward and notification sounds in the launcher.", "Dla dyslektyków (OpenDyslexic)": "For dyslexia (OpenDyslexic)",
  "Ulubione": "Favourites", "Dodaj do ulubionych": "Add to favourites", "Usuń z ulubionych": "Remove from favourites"});
+// ===== Przeniesienie modów na inną wersję gry (od 1.2.0): po wyborze wersji bez modów gracza — mody z ostatnio granej
+// wersji, które mają wersję dla tej (mods:migrate → modtools.migratePlan); „Nie teraz” zapamiętuje wersję (mibmigskip) =====
+const migSkip=()=>{try{const a=JSON.parse(localStorage.getItem('mibmigskip')||'[]');return Array.isArray(a)?a:[]}catch{return[]}};
+let migT=0,migBusy=false;
+async function migCheck(){const v=$('sel').value,box=$('mig');if(migBusy)return;box.hidden=true;if(PREVIEW||!logged||migSkip().includes(v))return;
+ const r=await mib.call('mods:migrate',v).catch(()=>null);if(!r||$('sel').value!==v||!r.ok||!r.ok.length)return;
+ box.innerHTML=`<span><b>${esc(tr('Twoje mody z wersji'))} ${esc(r.from)}</b><small>${r.ok.length}/${r.total} ${esc(tr('ma wersję dla'))} ${esc(v)}: ${esc(r.ok.slice(0,6).join(', '))}${r.ok.length>6?'…':''}${r.missing.length?' · '+esc(tr('Bez wersji dla'))+' '+esc(v)+': '+esc(r.missing.slice(0,4).join(', '))+(r.missing.length>4?'…':''):''}</small></span><span class="row"><button type="button" class="b ghost sm" id="mig-no">${esc(tr('Nie teraz'))}</button><button type="button" class="b sm" id="mig-go">${esc(tr('Zainstaluj je'))}</button></span>`;
+ box.hidden=false;
+ $('mig-no').onclick=()=>{try{localStorage.setItem('mibmigskip',JSON.stringify([...migSkip(),v].slice(-50)))}catch{}box.hidden=true};
+ $('mig-go').onclick=async()=>{const b=$('mig-go');migBusy=true;b.disabled=$('mig-no').disabled=true;b.textContent=tr('Przenoszenie modów…');
+  const x=await mib.call('mods:migrateRun',v).catch(()=>null);migBusy=false;box.hidden=true;
+  if(!x||!x.added)toast(tr('Nie udało się przenieść modów.'),1);else toast(tr('Przeniesiono mody')+': '+x.added+(x.failed?', '+tr('nie udało się')+': '+x.failed:''),x.failed>0);
+  if($('p-mods').classList.contains('on'))modsLoad()}}
+mib.on('mods:migrateProg',p=>{const b=$('mig-go');if(b&&p&&p.total)b.textContent=tr('Przenoszenie modów…')+' '+p.done+'/'+p.total});
+$('sel').addEventListener('change',()=>{clearTimeout(migT);migT=setTimeout(migCheck,500)});setTimeout(migCheck,4000);
+Object.assign(EN,{"Sprawdzanie…": "Checking…", "Nie udało się sprawdzić plików gry.": "Couldn't check the game files.", "Zamknij grę, zanim ją naprawisz.": "Close the game before repairing it.", "Ta wersja gry nie jest jeszcze pobrana — pobierze się przy GRAJ.": "This game version isn't downloaded yet — it downloads when you press PLAY.",
+ "Sprawdzono": "Checked", "plików gry": "game files", "Uszkodzone": "Damaged", "brakujące": "missing", "pobiorą się przy następnym GRAJ.": "they'll download next time you press PLAY.", "Wszystkie są w porządku. Jeśli gra dalej nie działa, możesz pobrać jej pliki od nowa (światy, mody i ustawienia zostają).": "They're all fine. If the game still doesn't work, you can download its files again (worlds, mods and settings stay).",
+ "Pobierz od nowa": "Download again", "Napraw grę": "Repair game", "Wspólne ustawienia gry": "Shared game settings", "Czułość myszy, FOV, jasność, klawisze, głośność i język takie same na każdej wersji gry.": "Mouse sensitivity, FOV, brightness, keys, volume and language the same in every game version.",
+ "Pierwsze uruchomienie wersji": "First launch of version", "Skopiować ustawienia gry (klawisze, grafika, dźwięk, język) z wersji": "Copy game settings (keys, graphics, sound, language) from version", "Kopiuj ustawienia": "Copy settings", "Nie, domyślne": "No, defaults",
+ "Mody i paczki zasobów": "Mods and resource packs", "Tylko mody": "Mods only", "Tylko paczki zasobów": "Resource packs only", "Wszystkie kategorie": "All categories", "Paczki zasobów": "Resource packs", "Optymalizacja": "Optimization", "Narzędzia": "Utility", "Mechanika gry": "Game mechanics", "Dekoracje": "Decoration", "Przygoda": "Adventure", "Ekwipunek": "Equipment",
+ "Magia": "Magic", "Technologia": "Technology", "Przechowywanie": "Storage", "Moby": "Mobs", "Generowanie świata": "World generation", "Transport": "Transportation", "Społeczność": "Social", "Jedzenie": "Food", "Minigry": "Minigames", "Biblioteki": "Libraries", "Walka i PvP": "Combat and PvP", "Proste": "Simplistic", "Jak w grze": "Vanilla-like", "Realistyczne": "Realistic", "Interfejs": "GUI", "Tematyczne": "Themed",
+ "Najlepsze dopasowanie": "Best match", "Najpopularniejsze": "Most downloaded", "Najczęściej obserwowane": "Most followed", "Ostatnio zaktualizowane": "Recently updated", "Najnowsze": "Newest", "Tylko klienckie": "Client-side only", "Mody, które działają w grze bez instalowania ich na serwerze": "Mods that work in the game without installing them on the server", "Paczki PvP 16x": "PvP 16x packs",
+ "Ulubiony": "Favourite", "W ulubionych": "In favourites", "Nie masz jeszcze ulubionych modów. Kliknij serduszko na karcie moda.": "You don't have favourite mods yet. Click the heart on a mod card.", "obserwujących": "followers", "tylko w grze, bez serwera": "client only, no server needed", "Aktualizacja": "Updated", "Strona na Modrinth": "Modrinth page",
+ "Ten mod gryzie się z modem, który już masz": "This mod conflicts with a mod you already have", "Gra może się nie uruchomić albo działać źle. Zainstalować mimo to?": "The game may not start or may work badly. Install anyway?", "Zainstaluj mimo to": "Install anyway",
+ "Wróć do": "Go back to", "Cofnij aktualizację": "Undo update", "Przywrócono poprzednią wersję moda.": "The previous mod version is back.", "Nie udało się cofnąć aktualizacji.": "Couldn't undo the update.", "Dostępne aktualizacje": "Updates available", "Kopie modów": "Mod backups", "mody": "mods", "Przywróć": "Restore",
+ "Nie ma jeszcze kopii. Launcher zapisze ją sam przed „Aktualizuj wszystkie”.": "No backups yet. The launcher saves one before “Update all”.", "Zrób kopię teraz": "Back up now", "Zapisano kopię modów": "Mods backed up", "Nie ma modów do skopiowania.": "There are no mods to back up.", "Na pewno? Przywróć": "Sure? Restore", "Przywrócono mody": "Mods restored",
+ "Nie udało się przywrócić kopii.": "Couldn't restore the backup.", "Zapisano kopię modów — przywrócisz ją w „Kopie modów”.": "Mods backed up — restore them in “Mod backups”.",
+ "Twoje mody z wersji": "Your mods from version", "ma wersję dla": "have a version for", "Bez wersji dla": "No version for", "Zainstaluj je": "Install them", "Nie teraz": "Not now", "Przenoszenie modów…": "Moving mods…", "Nie udało się przenieść modów.": "Couldn't move the mods.", "Przeniesiono mody": "Mods moved", "nie udało się": "failed"});
