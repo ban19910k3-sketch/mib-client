@@ -66,6 +66,15 @@ public final class Config {
 		root.put("showPets", on);
 	}
 
+	/** Ruch peleryny i skrzydeł (od 1.2.0): falowanie peleryny i machanie skrzydłami przy skoku; domyślnie włączony. */
+	public boolean cosMotion() {
+		return !Boolean.FALSE.equals(root.get("cosMotion"));
+	}
+
+	public void setCosMotion(boolean on) {
+		root.put("cosMotion", on);
+	}
+
 	public ModuleState module(String id) {
 		return new ModuleState(this, id);
 	}

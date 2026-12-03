@@ -54,6 +54,9 @@ public abstract class LivingEntityRendererMixin {
 		int[] pet = p == null ? null : m.petSettings(p);
 		s.mib$extra(p == null ? null : m.petFor(p), p == null ? null : m.cosmeticFor(p, "tail"), p == null ? null : m.cosmeticFor(p, "back"),
 				pet == null ? 0 : pet[0], pet == null ? 1 : pet[1], p != null && m.petSleeping(p), p != null && p.isSprinting());
+		// emotki innych graczy MiB i ruch peleryny i skrzydeł (od 1.2.0)
+		s.mib$emote(p == null ? null : m.emoteFor(p));
+		s.mib$motion(p == null ? 0 : m.capeWave(p), p == null ? Float.NaN : m.wingSpread(p), p != null && m.fairyAir(p));
 	}
 	//#endif
 }

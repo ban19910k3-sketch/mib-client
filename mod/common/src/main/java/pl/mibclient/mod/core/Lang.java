@@ -71,6 +71,7 @@ public final class Lang {
 		put("cos.pet_left", "Lewa", "Left");
 		put("cos.pet_right", "Prawa", "Right");
 		put("cos.show_pets", "Pety innych graczy", "Other players' pets");
+		put("cos.motion", "Ruch peleryny i skrzydeł", "Cape & wing motion");
 		put("cos.working", "Zmieniam…", "Changing…");
 		put("cos.gift", "Prezent: %s", "Gift: %s");
 		put("cos.claim", "Odbierz", "Claim");
@@ -112,6 +113,7 @@ public final class Lang {
 		put("emotes.title", "Emotki", "Emotes");
 		put("emotes.hint", "Wskaż emotkę myszką", "Point at an emote");
 		put("emotes.release", "Puść B albo kliknij", "Release B or click");
+		put("emotes.page", "Kółko: strona %d/%d", "Scroll: page %d/%d");
 		put("cos.failed", "Nie udało się: %s", "Failed: %s");
 		put("menu.empty", "Nie znaleziono modułów", "No modules found");
 		put("menu.key_hint", "Klawisz zmienisz w Sterowaniu Minecrafta", "Change the key in Minecraft Controls");

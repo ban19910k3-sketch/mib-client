@@ -58,11 +58,29 @@ public abstract class WingsLayerMixin {
 		state.chestItem = mib$wingsItem;
 		//#endif
 		MibClient.hooks.add("wings_drawn");
+		// skok i spadanie (od 1.2.0): skrzydła MiB machają — kąty elytry na czas rysowania (Motion.wingSpread)
+		float spread = ((MibSelfState) state).mib$spread();
+		if (!Float.isNaN(spread)) {
+			mib$rot = new float[] {state.elytraRotX, state.elytraRotY, state.elytraRotZ};
+			float[] r = pl.mibclient.mod.core.Motion.elytraWing(spread);
+			state.elytraRotX = r[0];
+			state.elytraRotY = 0f;
+			state.elytraRotZ = r[1];
+		}
 		return false;
 	}
 
 	@Unique
+	private float[] mib$rot;
+
+	@Unique
 	private void mib$end(HumanoidRenderState state) {
+		if (mib$rot != null) {
+			state.elytraRotX = mib$rot[0];
+			state.elytraRotY = mib$rot[1];
+			state.elytraRotZ = mib$rot[2];
+			mib$rot = null;
+		}
 		if (mib$chest == null) return;
 		//#if MC >= 1.21.4
 		state.chestEquipment = mib$chest;

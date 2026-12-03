@@ -412,6 +412,11 @@ public class MibClientGameTest implements FabricClientGameTest {
 			context.waitTicks(3);
 			check(context.computeOnClient(c -> MibClient.get().freelook() && !c.options.getCameraType().isFirstPerson()), "Perspective nie włączył kamery 360°");
 			context.takeScreenshot("10-perspective");
+			// skok ze skrzydłami MiB (od 1.2.0): w powietrzu machają (jak elytra przy szybowaniu)
+			context.runOnClient(c -> c.player.setDeltaMovement(0, 0.42, 0));
+			for (int t = 0; t < 40 && !MibClient.hooks.contains("wings_flap"); t++) context.waitTick();
+			context.takeScreenshot("10b-wings-jump");
+			check(MibClient.hooks.contains("wings_flap"), "skrzydła MiB nie machają przy skoku");
 			input.releaseKey(MibClient.get().perspectiveKey);
 			context.waitTicks(3);
 			check(context.computeOnClient(c -> c.options.getCameraType().isFirstPerson()), "po puszczeniu klawisza Perspective widok nie wrócił");
@@ -462,6 +467,30 @@ public class MibClientGameTest implements FabricClientGameTest {
 			input.releaseKey(MibClient.get().perspectiveKey);
 			context.waitTicks(3);
 
+			// emotka innego gracza MiB (od 1.2.0): gracz obok z emotką z launchera (emotes.json) — tu podana wprost
+			java.util.UUID other = java.util.UUID.randomUUID();
+			context.runOnClient(c -> {
+				net.minecraft.client.player.RemotePlayer rp = new net.minecraft.client.player.RemotePlayer(c.level, new com.mojang.authlib.GameProfile(other, "Kolega"));
+				// patrzymy prosto przed siebie, kolega stoi 4 bloki dalej twarzą do nas
+				c.player.setXRot(0f);
+				net.minecraft.world.phys.Vec3 look = c.player.getLookAngle();
+				net.minecraft.world.phys.Vec3 at = c.player.position().add(look.x * 4, 0, look.z * 4);
+				rp.setPos(at.x, c.player.getY(), at.z);
+				rp.setYRot(c.player.getYRot() + 180f);
+				rp.setYHeadRot(c.player.getYRot() + 180f);
+				c.level.addEntity(rp);
+				MibClient.get().emotesForTest(new pl.mibclient.mod.core.PlayerEmotes(java.util.Collections.singletonList(
+						new pl.mibclient.mod.core.PlayerEmotes.Entry(other.toString(), "Kolega", "heart", System.currentTimeMillis(), 10000))));
+			});
+			for (int t = 0; t < 60 && !MibClient.hooks.contains("emote_other"); t++) context.waitTick();
+			context.waitTicks(10);
+			context.takeScreenshot("13b-emotka-innego");
+			check(MibClient.hooks.contains("emote_other"), "emotka innego gracza MiB nie widać");
+			context.runOnClient(c -> {
+				for (net.minecraft.world.entity.player.Player p : new java.util.ArrayList<>(c.level.players())) if (p.getUUID().equals(other)) p.discard();
+				MibClient.get().emotesForTest(pl.mibclient.mod.core.PlayerEmotes.NONE);
+			});
+
 			// menu pauzy z logo MiB
 			context.setScreen(() -> new PauseScreen(true));
 			context.waitTicks(3);
@@ -473,7 +502,7 @@ public class MibClientGameTest implements FabricClientGameTest {
 			for (String h : new String[] {"fov", "gamma", "click", "crosshair", "logo", "title-logo", "version", "freelook", "cape", "attack", "hit", "badge", "totem", "loading",
 					"saturation", "scoreboard", "boss_bar", "chat", "weather", "camera", "viewmodel", "own-name", "labels", "title", "tablist", "inventory", "drop",
 					"post_effect", "custom_fog", "block_overlay", "item_physic", "uhc_overlay", "light_level", "waypoints", "dark_mode", "anim_block", "anim_dip",
-					"emote", "keybind_search", "ui_scale", "post_ok", "chat_badge", "auto_sprint", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn", "back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn", "time", "hitbox", "hitbox_players", "world_marks", "cos_anim", "notice", "emote_wheel"
+					"emote", "keybind_search", "ui_scale", "post_ok", "chat_badge", "auto_sprint", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn", "back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn", "cape_wave", "time", "hitbox", "hitbox_players", "world_marks", "cos_anim", "notice", "emote_wheel"
 					//#if MC >= 1.21.2 && MC < 1.21.6
 					, "blur_previous"
 					//#endif

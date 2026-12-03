@@ -106,12 +106,16 @@ jobs:
           cache: npm
       - run: bash .github/workflows/retry.sh npm ci
         shell: bash
-      # pliki moda trafiają do instalatora jako resources/mod
+      # pliki moda: w instalatorze (resources/mod) tylko najczęściej grane wersje i spis z sumami (od 1.2.0, lib/modfetch.js),
+      # pozostałe launcher pobiera z tego wydania przy pierwszym GRAJ
       - uses: actions/download-artifact@v4
         with:
           pattern: mod-*
           merge-multiple: true
           path: mod-dist
+      - name: Spis plików moda
+        shell: bash
+        run: node build/mod-manifest.js mod-dist
       # Opis zmian w oknie aktualizacji launchera: build/release-notes.md tej wersji (Dodane / Zmienione / Usunięte), bez linków i podpisów
       - name: Opis zmian
         shell: bash
@@ -122,6 +126,12 @@ jobs:
       # electron-builder przy ponownej próbie nadpisuje pliki już wysłane do szkicu
       - run: bash .github/workflows/retry.sh npx electron-builder --win nsis --x64 --publish always
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # pliki moda do wydania (od 1.2.0): stąd launcher pobiera mod dla wersji gry spoza instalatora (suma ze spisu w instalatorze)
+      - name: Pliki moda do wydania
+        shell: bash
+        run: bash .github/workflows/retry.sh gh release upload "v$(node -p "require('./package.json').version")" mod-dist/mib-mod-*.jar mod-dist/mib-mods.json --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # skrót app.asar (od 1.2.0): launcher sprawdza po starcie, czy nikt go nie podmienił
@@ -163,6 +173,8 @@ jobs:
           path: mod-dist
       - name: Agent Docka (ikona Minecrafta w Docku dla gier na GLFW)
         run: bash build/dock-agent.sh mod-dist
+      - name: Spis plików moda
+        run: node build/mod-manifest.js mod-dist
       - name: Zbuduj dmg i zip
         run: bash .github/workflows/retry.sh npx electron-builder --mac --universal --publish never
         env:
@@ -193,6 +205,8 @@ jobs:
           pattern: mod-*
           merge-multiple: true
           path: mod-dist
+      - name: Spis plików moda
+        run: node build/mod-manifest.js mod-dist
       - run: bash .github/workflows/retry.sh npx electron-builder --linux AppImage --x64 --publish never
       - name: Do szkicu wydania
         run: |

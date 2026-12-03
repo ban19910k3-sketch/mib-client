@@ -44,6 +44,14 @@ public interface MenuActions {
 	default void setShowPets(boolean on) {
 	}
 
+	/** Ruch peleryny i skrzydeł (ustawienie moda, od 1.2.0). */
+	default boolean cosMotion() {
+		return true;
+	}
+
+	default void setCosMotion(boolean on) {
+	}
+
 	/** Zakłada zestaw kosmetyków (przez launcher, od 0.47.3); komunikat jak przy zmianie kosmetyku. */
 	default void wearOutfit(long id) {
 	}

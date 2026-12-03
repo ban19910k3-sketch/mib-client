@@ -640,7 +640,15 @@ async function doLaunch(version, server, once = {}) {
     const gameAcc = String((auth.profile && (auth.profile.id || auth.profile.name)) || 'unknown');
     try {
       const dirMib = path.join(s.root, 'mib');
-      const m = await mibmod.prepareMibMod({ gv: version, inst: instGet(version), settings: s, modsDir: modsDir(version), resDir: modResDir(), mibDir: dirMib, ensureDep, setInst: o => instSet(version, o), log: t => send('log', t) });
+      // mod MiB dla wersji gry spoza instalatora (od 1.2.0, lib/modfetch.js): pobrany z wydania tej wersji launchera, suma ze spisu
+      let resDir = modResDir();
+      const tj = mibmod.TARGETS[version];
+      if (tj && s.mibMod !== false) {
+        const mf = await require('./lib/modfetch').ensureModJar({ jar: tj.jar, resDir, cacheRoot: path.join(dir(), 'mod-cache'), appVersion: app.getVersion(), fetch: (...a) => fetch(...a), log: t => send('log', t) });
+        if (mf.dir) resDir = mf.dir;
+        else if (mf.error !== 'not_listed') send('log', 'Nie udało się pobrać moda MiB dla ' + version + ' (' + (mf.error === 'offline' ? 'brak internetu' : mf.error === 'checksum' ? 'plik się nie zgadza' : mf.error) + ') — gra uruchomi się bez niego.');
+      }
+      const m = await mibmod.prepareMibMod({ gv: version, inst: instGet(version), settings: s, modsDir: modsDir(version), resDir, mibDir: dirMib, ensureDep, setInst: o => instSet(version, o), log: t => send('log', t) });
       const peek = once.theme === 'none' || THEME_IDS.includes(once.theme), th = peek ? (once.theme === 'none' ? '' : once.theme) : theme;
       if (peek) send('log', 'Podgląd motywu w grze: ' + (th || 'bez święta') + ' (tylko to uruchomienie).');
       if (m.active) { opts.customArgs.push(...m.jvmArgs, '-Dmib.theme=' + (th || 'none'), ...(!th && !peek && styleColors ? ['-Dmib.colors=' + styleColors] : [])); mibDir = dirMib; }
@@ -666,6 +674,22 @@ async function doLaunch(version, server, once = {}) {
       for (const d of fx.disabled) send('log', 'Wyłączono mod ' + d.id + ' (' + d.file + '): ' + d.why);
       if (fx.disabled.length) send('modsOff', fx.disabled.map(d => ({ id: d.id, kind: d.kind, need: typeof d.need === 'string' ? d.need : JSON.stringify(d.need) })));
     } catch (e) { send('log', 'Sprawdzanie modów pominięte: ' + e.message); }
+    // Otwórz świat przez internet (od 1.2.0, ustawienie openWorld, Fabric od 1.17): mod e4mc z Modrinth — „Otwórz w sieci LAN”
+    // daje adres dla znajomych bez przekierowania portów (ruch przez serwery e4mc). Wyłączenie usuwa tylko pliki e4mc dodane przez MiB.
+    try {
+      const had = instGet(version).e4mc || [];
+      if (s.openWorld === true && loader === 'fabric') {
+        if (!mibmod.modFiles(modsDir(version)).some(m => m.id === 'e4mc' && m.on)) {
+          await mibmod.ensureModDep({ slug: 'e4mc', gv: version, loader: 'fabric', dest: modsDir(version), mr, fetch: (...a) => fetch(...a), log: modLog });
+          const mine = mibmod.modFiles(modsDir(version)).filter(m => m.id === 'e4mc').map(m => m.file.replace(/\.disabled$/, ''));
+          instSet(version, { e4mc: [...new Set([...had, ...mine])] });
+          send('log', 'Dodano e4mc: w grze „Otwórz w sieci LAN” da adres, przez który wejdą znajomi.');
+        }
+      } else if (had.length) {
+        for (const f of had) for (const x of [f, f + '.disabled']) { try { fs.unlinkSync(path.join(modsDir(version), x)); } catch {} }
+        instSet(version, { e4mc: [] });
+      } else if (s.openWorld === true) send('log', 'Otwieranie świata przez internet działa z Fabric od Minecrafta 1.17 (ta wersja: ' + (loader || 'bez modów') + ').');
+    } catch (e) { send('log', 'e4mc pominięty: ' + e.message); }
     if (loader === 'fabric') {
       send('log', 'Przygotowywanie Fabric…'); opts.version.custom = await ensureFabric(root, version);
       // bez internetu może zostać tylko stary loader: mod MiB wymaga nowszego, więc gra startuje bez niego
@@ -677,6 +701,9 @@ async function doLaunch(version, server, once = {}) {
       }
     }
     if (loader === 'forge') { send('log', 'Przygotowywanie Forge…'); opts.forge = await ensureForge(root, version); }
+    // Quilt jak Fabric (profil wersji), NeoForge jak nowy Forge (instalator przez ForgeWrapper w MCLC) — od 1.2.0
+    if (loader === 'quilt') { send('log', 'Przygotowywanie Quilt…'); opts.version.custom = await require('./lib/loaders').ensureQuilt({ root, mc: version, fetch: (...a) => fetch(...a) }); }
+    if (loader === 'neoforge') { send('log', 'Przygotowywanie NeoForge…'); opts.forge = await require('./lib/loaders').neoForgeInstaller({ root, mc: version, fetch: (...a) => fetch(...a) }); }
     // logo MiB przed nickiem: zgłoszenie konta przed startem gry (gra w tym czasie nie łączy się jeszcze z żadnym serwerem)
     if (mibDir) {
       presenceOn = true;
@@ -831,6 +858,43 @@ async function mojangNow(force) {
 }
 ipcMain.handle('status:mojang', (_, force) => mojangNow(force === true));
 const settingsNow = () => ({ ...defaults(), ...rd('settings.json', {}) });
+// ===== Serwer dla znajomych jednym kliknięciem (od 1.2.0, lib/gameserver.js) =====
+// Oficjalny serwer od Mojanga w <folder gry>/servers/<wersja>, Java z launchera, EULA tylko po zgodzie gracza w oknie,
+// zawsze tryb online (konta Microsoft). Jeden serwer naraz; zamknięcie launchera zatrzymuje serwer.
+const gameServer = require('./lib/gameserver');
+const srvRun = gameServer.createRunner({ onLog: l => send('server:log', l), onState: st => send('server:state', st) });
+ipcMain.handle('server:status', (_, version) => {
+  const sd = validVer(version) ? gameServer.serverDir(settingsNow().root, version) : null;
+  return { ...srvRun.status(), lan: gameServer.lanAddresses(), eula: !!(sd && gameServer.eulaAccepted(sd)), eulaUrl: gameServer.EULA_URL };
+});
+ipcMain.handle('server:start', async (_, { version, eula, ram } = {}) => {
+  if (!validVer(version)) return { error: 'version' };
+  if (srvRun.running) return { error: 'server_running' };
+  const s = settingsNow(), sd = gameServer.serverDir(s.root, version);
+  if (!sd) return { error: 'version' };
+  try {
+    fs.mkdirSync(sd, { recursive: true });
+    if (eula === true && !gameServer.eulaAccepted(sd)) fs.writeFileSync(path.join(sd, 'eula.txt'), gameServer.eulaText(true));
+    if (!gameServer.eulaAccepted(sd)) return { error: 'eula' };
+    const m = await (await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json();
+    const v = (m.versions || []).find(x => x.id === version);
+    if (!v) return { error: 'version' };
+    const vj = await (await fetch(v.url)).json(), dl = gameServer.serverDownload(vj);
+    if (!dl) return { error: 'no_server' };
+    send('server:log', 'Pobieranie serwera ' + version + ' od Mojanga…');
+    await gameServer.ensureServerJar({ dir: sd, dl, fetch: (...a) => fetch(...a) });
+    let props = ''; try { props = fs.readFileSync(path.join(sd, 'server.properties'), 'utf8'); } catch {}
+    fs.writeFileSync(path.join(sd, 'server.properties'), gameServer.serverProperties(props, { motd: 'Serwer MiB ' + version }));
+    const major = (vj.javaVersion && vj.javaVersion.majorVersion) || 8;
+    const java = s.java || await ensureJava(major === 16 ? 17 : major);
+    return srvRun.start({ java, dir: sd, version, ram: Math.min(Number(ram) || 2048, 16384) });
+  } catch (e) { return { error: 'start', detail: san(String(e.message || e)).slice(0, 200) }; }
+});
+ipcMain.handle('server:eula', () => { shell.openExternal(gameServer.EULA_URL).catch(() => {}); return true; });
+ipcMain.handle('server:stop', () => srvRun.stop());
+ipcMain.handle('server:cmd', (_, c) => srvRun.command(c));
+ipcMain.handle('server:folder', (_, version) => { const sd = validVer(version) ? gameServer.serverDir(settingsNow().root, version) : null; if (sd && fs.existsSync(sd)) shell.openPath(sd); return !!sd; });
+app.on('before-quit', () => { try { srvRun.stop(); } catch {} });
 const validVer = v => typeof v === 'string' && /^[0-9][0-9A-Za-z._-]{0,30}$/.test(v);
 // Miejsce przed GRAJ: ile wolne na dysku z folderem gry i ile potrzeba (nowa wersja, Java)
 async function diskFor(version) {
@@ -1057,9 +1121,11 @@ const instFile = gv => path.join(rootDir(), 'instances', gv, 'mib-instance.json'
 const instGet = gv => { try { return JSON.parse(fs.readFileSync(instFile(gv), 'utf8')); } catch { return {}; } };
 const instSet = (gv, o) => { fs.mkdirSync(path.dirname(instFile(gv)), { recursive: true }); fs.writeFileSync(instFile(gv), JSON.stringify({ ...instGet(gv), ...o })); };
 const modsDir = gv => path.join(rootDir(), 'instances', gv, 'mods');
-ipcMain.handle('hub:versions', async (_, { slug }) => {
+// od 1.2.0 także Quilt i NeoForge; cur — loader wybranej instalacji (null = gracz wybiera w oknie)
+ipcMain.handle('hub:versions', async (_, { slug, gv }) => {
   const r = await mr('/project/' + encodeURIComponent(slug));
-  return { versions: (r.game_versions || []).filter(v => /^\d+\.\d+(\.\d+)?$/.test(v)).reverse(), loaders: (r.loaders || []).filter(l => ['fabric', 'forge'].includes(l)), type: r.project_type };
+  return { versions: (r.game_versions || []).filter(v => /^\d+\.\d+(\.\d+)?$/.test(v)).reverse(), loaders: (r.loaders || []).filter(l => require('./lib/loaders').LOADERS.includes(l)), type: r.project_type,
+    cur: validVer(gv) ? instGet(gv).loader || null : null };
 });
 // od 0.47.0 w lib/mibmod.js (wspólne z testem gry z popularnymi modami): wymagane biblioteki i bez duplikatów
 const modLog = t => send('log', t);
@@ -1072,15 +1138,15 @@ async function ensureDep(slug, gv, loader) {
 // Plik moda MiB: w instalatorze w resources/mod, w trybie deweloperskim w mod-dist (kopia z mod/fabric-1.21.11/build/libs)
 const modResDir = () => app.isPackaged ? path.join(process.resourcesPath, 'mod') : path.join(__dirname, 'mod-dist');
 // Loader (Fabric/Forge) wybierany automatycznie przy instalacji pierwszego moda i zapamiętany dla wersji gry
-ipcMain.handle('hub:install', async (_, { slug, gv, force }) => {
+ipcMain.handle('hub:install', async (_, { slug, gv, force, loader: want }) => {
   try {
     const cur = instGet(gv).loader;
     // znane konflikty (od 1.2.0): np. VulkanMod przy Sodium — pytanie przed instalacją
     if (!force) { const c = modtools.knownConflicts(slug, mibmod.modFiles(modsDir(gv)).filter(m => m.on)); if (c.length) return { conflicts: c.map(x => x.name) }; }
     await badRules(10 * 60000);
-    const r = await mibmod.installFromModrinth({ slug, gv, cur, instDir: path.join(rootDir(), 'instances', gv), mr, fetch: (...a) => fetch(...a), log: modLog });
+    const r = await mibmod.installFromModrinth({ slug, gv, cur, want, instDir: path.join(rootDir(), 'instances', gv), mr, fetch: (...a) => fetch(...a), log: modLog });
     if (r.error && r.why) return 'Nie zainstalowano — ' + (/gryzie się/.test(r.why) ? 'ten mod gryzie się z modem, który już masz: ' : 'żadna wersja nie pasuje do tej gry: ') + r.why.replace(/^[^:]*: /, '') + '.';
-    if (r.error) return cur && !r.pack ? 'Brak wersji tego moda dla ' + gv + ' z loaderem ' + cur + ' (ta instalacja używa ' + cur + ').' : 'Brak wersji dla ' + gv + ' (Fabric/Forge).';
+    if (r.error) return cur && !r.pack ? 'Brak wersji tego moda dla ' + gv + ' z loaderem ' + cur + ' (ta instalacja używa ' + cur + ').' : 'Brak wersji dla ' + gv + ' (Fabric, Forge, Quilt ani NeoForge).';
     if (r.loader && !cur) instSet(gv, { loader: r.loader });
     if (!r.pack) modsChanged(gv);
     // „Popularne wśród graczy MiB” i liczba graczy z modem (od 1.2.0): tylko z profilem MiB, bez nazwy gracza na liście
@@ -1360,6 +1426,9 @@ function startHud(pid, mibDir, gameAcc) {
         petName: n => clean(n),
         // gracze MiB z listy Tab (logo przed nickiem) i tekstury ich peleryn w <gra>/mib/capes
         // członkowie mojego party z ikonką party przy nicku (0.38.0)
+        // emotki (od 1.2.0): własna do bazy MiB, emotki graczy MiB z listy Tab co 2 s (tylko gdy ktoś z MiB jest obok)
+        onEmote: em => mibPresence.emote(em),
+        emotes: req => mibPresence.emotes(req),
         players: async req => { const rows = await mibPresence.players(req, path.join(mibDir, 'capes')), pn = partyNames(); return Array.isArray(rows) ? rows.map(r => ({ ...r, party: !!(r && typeof r.name === 'string' && pn.has(r.name.toLowerCase())) })) : rows; },
         // moduł Screenshot: zrzut ekranu z gry od razu w schowku
         onScreenshot: file => { const img = nativeImage.createFromPath(file); if (!img.isEmpty()) clipboard.writeImage(img); },

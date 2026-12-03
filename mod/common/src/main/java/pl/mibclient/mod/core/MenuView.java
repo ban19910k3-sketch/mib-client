@@ -1180,14 +1180,26 @@ public final class MenuView {
 			}
 			y += 24;
 		}
+		// dwa przełączniki w jednym wierszu: pety innych graczy i ruch peleryny i skrzydeł (od 1.2.0)
 		box(c, x, y, w, 20, BOX, LINE);
-		c.text(Lang.t("cos.show_pets"), x + 8, y + 6, Theme.TEXT, false);
+		int half = w / 2;
+		c.text(Shapes.ellipsize(c, Lang.t("cos.show_pets"), half - 40, false), x + 8, y + 6, Theme.TEXT, false);
 		final boolean show = actions.showPets();
-		toggle(c, x + w - 26, y + 5, show);
-		hits.add(new Hit("pet:show", new int[] {x, y, w, 20}, new Runnable() {
+		toggle(c, x + half - 26, y + 5, show);
+		hits.add(new Hit("pet:show", new int[] {x, y, half, 20}, new Runnable() {
 			@Override
 			public void run() {
 				actions.setShowPets(!show);
+			}
+		}));
+		c.fill(x + half, y + 4, x + half + 1, y + 16, LINE);
+		c.text(Shapes.ellipsize(c, Lang.t("cos.motion"), w - half - 40, false), x + half + 8, y + 6, Theme.TEXT, false);
+		final boolean motion = actions.cosMotion();
+		toggle(c, x + w - 26, y + 5, motion);
+		hits.add(new Hit("cos:motion", new int[] {x + half, y, w - half, 20}, new Runnable() {
+			@Override
+			public void run() {
+				actions.setCosMotion(!motion);
 			}
 		}));
 		return y + 26;

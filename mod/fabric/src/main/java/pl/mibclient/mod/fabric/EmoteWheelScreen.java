@@ -17,11 +17,13 @@ import net.minecraft.client.input.MouseButtonEvent;
  */
 public final class EmoteWheelScreen extends Screen {
 	private final Extras extras;
-	private final EmoteWheel wheel = new EmoteWheel();
+	private final EmoteWheel wheel;
 
 	public EmoteWheelScreen(Extras extras) {
 		super(Component.literal("MiB Emotes"));
 		this.extras = extras;
+		// darmowe emotki i kupione w sklepie MiB (od 1.2.0); więcej niż 10 — strony pod kółkiem myszy
+		this.wheel = new EmoteWheel(extras.emotes());
 	}
 
 	public EmoteWheel wheel() {
@@ -106,6 +108,20 @@ public final class EmoteWheelScreen extends Screen {
 	@Override
 	public boolean keyReleased(int key, int scan, int mods) {
 		return keyUp(key) || super.keyReleased(key, scan, mods);
+	}
+	//#endif
+
+	//#if MC >= 1.20.2
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
+		wheel.scroll(vertical);
+		return true;
+	}
+	//#else
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double vertical) {
+		wheel.scroll(vertical);
+		return true;
 	}
 	//#endif
 

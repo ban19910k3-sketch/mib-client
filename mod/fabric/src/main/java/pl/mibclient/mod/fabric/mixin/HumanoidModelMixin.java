@@ -16,23 +16,26 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 //#endif
 
-/** Emotes: głowa, tułów, ręce i nogi własnej postaci w trakcie emotki (po ułożeniu modelu przez grę). */
+/** Emotes: głowa, tułów, ręce i nogi postaci w trakcie emotki (po ułożeniu modelu przez grę) — własnej i od 1.2.0 innych graczy MiB. */
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin {
 	//#if MC >= 1.21.2
 	@Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/HumanoidRenderState;)V", at = @At("TAIL"))
 	private void mib$emote(HumanoidRenderState state, CallbackInfo ci) {
-		if (((MibSelfState) state).mib$self()) apply();
+		MibSelfState ms = (MibSelfState) state;
+		apply(ms.mib$self() ? Looks.emote() : ms.mib$emote());
 	}
 	//#else
 	@Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
 	private void mib$emote(LivingEntity entity, float a, float b, float c, float d, float e, CallbackInfo ci) {
-		if (entity == Minecraft.getInstance().player) apply();
+		if (entity == Minecraft.getInstance().player) apply(Looks.emote());
+		// emotki innych graczy MiB (od 1.2.0)
+		else if (entity instanceof net.minecraft.client.player.AbstractClientPlayer && pl.mibclient.mod.fabric.MibClient.get() != null)
+			apply(pl.mibclient.mod.fabric.MibClient.get().emoteFor((net.minecraft.client.player.AbstractClientPlayer) entity));
 	}
 	//#endif
 
-	private void apply() {
-		float[] p = Looks.emote();
+	private void apply(float[] p) {
 		if (p == null) return;
 		HumanoidModel<?> m = (HumanoidModel<?>) (Object) this;
 		pose(m.head, p, Emotes.HEAD);

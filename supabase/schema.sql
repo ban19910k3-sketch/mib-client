@@ -4333,6 +4333,78 @@ revoke all on function public.rate_mod(text, integer), public.mod_installed(text
 grant execute on function public.rate_mod(text, integer), public.mod_installed(text, text) to authenticated;
 revoke all on function public.mod_ratings(text[]), public.popular_mods(integer) from public;
 grant execute on function public.mod_ratings(text[]), public.popular_mods(integer) to anon, authenticated;
+-- ===== Emotki ze sklepu widoczne w grze (od 1.2.0) =====
+-- Emotka ze sklepu to kosmetyk typu „emote” (id emote_<nazwa>) bez tekstury: ruch jest w modzie (Emotes.java) i w launcherze
+-- (emotePose w lib/profile.js, podgląd w sklepie). Nie zakłada się jej — kupiona jest w kole emotek w grze (cosmetics.json,
+-- pole emotes). Cenę, rzadkość i rabat zmienia się w panelu admina jak u innych przedmiotów.
+insert into public.cosmetics (id, name, type, price, rarity) values
+  ('emote_salute', 'Salut', 'emote', 250, 'common'),
+  ('emote_heart', 'Serce', 'emote', 400, 'rare'),
+  ('emote_shrug', 'Wzruszenie ramion', 'emote', 250, 'common'),
+  ('emote_think', 'Myślenie', 'emote', 300, 'rare'),
+  ('emote_robot', 'Robot', 'emote', 600, 'epic'),
+  ('emote_laugh', 'Śmiech', 'emote', 450, 'rare')
+on conflict (id) do nothing;
+alter table private.discounts drop constraint if exists discounts_kind_check;
+alter table private.discounts add constraint discounts_kind_check check (kind in ('all', 'cape', 'hat', 'mask', 'wings', 'aura', 'pet', 'tail', 'back', 'emote'));
+
+-- Emotka w grze widoczna dla innych graczy MiB: ostatnia emotka gracza w private.mib_players (zgłoszenie tokenem obecności jak
+-- mib_ping); launchery graczy obok pytają co 2 s, gdy w liście Tab jest ktoś z MiB. Darmowe emotki ma każdy, ze sklepu — kupione.
+alter table private.mib_players add column if not exists emote text, add column if not exists emote_at timestamptz, add column if not exists emote_len integer;
+create or replace function private.emote_ok(p_user uuid, p_emote text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select p_emote = any (array['wave', 'dance', 'clap', 'point', 'cheer', 'dab', 'take_l', 'floss', 'facepalm', 'zombie'])
+    or (p_emote = any (array['salute', 'heart', 'shrug', 'think', 'robot', 'laugh'])
+        and exists (select 1 from public.owned_cosmetics o where o.user_id = p_user and o.cosmetic_id = 'emote_' || p_emote));
+$$;
+create or replace function public.mib_emote(p_uuid uuid, p_token text, p_emote text, p_len integer) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare m private.mib_players;
+begin
+  select * into m from private.mib_players where uuid = p_uuid and token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex');
+  if not found or private.is_banned(m.user_id) or not private.emote_ok(m.user_id, p_emote) then return false; end if;
+  -- najwyżej jedna emotka na sekundę
+  if m.emote_at is not null and m.emote_at > now() - interval '1 second' then return false; end if;
+  update private.mib_players set emote = p_emote, emote_at = now(), emote_len = greatest(500, least(15000, coalesce(p_len, 5000))), seen_at = now()
+    where uuid = p_uuid;
+  return true;
+end $$;
+-- Trwające emotki podanych graczy (po UUID albo nicku jak mib_who): age — ile ms trwa, len — jak długo; bez własnej i zbanowanych
+create or replace function public.mib_emotes(p_uuid uuid, p_token text, p_ids uuid[], p_names text[])
+returns table (uuid uuid, name text, emote text, age integer, len integer)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from private.mib_players x where x.uuid = p_uuid and x.token_hash = encode(extensions.digest(coalesce(p_token, ''), 'sha256'), 'hex')) then return; end if;
+  return query
+    select m.uuid, m.name, m.emote, (extract(epoch from now() - m.emote_at) * 1000)::int, m.emote_len
+    from private.mib_players m
+    where m.emote is not null and m.emote_at > now() - make_interval(secs => greatest(coalesce(m.emote_len, 5000), 500) / 1000.0)
+      and m.uuid <> p_uuid and not private.is_banned(m.user_id)
+      and (m.uuid = any ((coalesce(p_ids, '{}'::uuid[]))[1:200])
+        or lower(m.name) = any (select lower(n) from unnest((coalesce(p_names, '{}'::text[]))[1:200]) n));
+end $$;
+-- Panel admina: emotki tylko do zmiany nazwy (ruch jest w modzie i launcherze), cena i rzadkość jak u innych przedmiotów
+create or replace function public.admin_save_cosmetic(p_id text, p_name text, p_type text, p_texture text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  if p_id !~ '^[a-z0-9_]{2,32}$' then raise exception 'cosmetic_id_invalid'; end if;
+  if length(trim(coalesce(p_name, ''))) not between 1 and 40 then raise exception 'cosmetic_name_invalid'; end if;
+  if p_type = 'emote' then
+    update public.cosmetics set name = trim(p_name) where id = p_id and type = 'emote';
+    if not found then raise exception 'emote_new'; end if;
+    return;
+  end if;
+  if p_type not in ('cape', 'hat', 'wings', 'aura', 'mask', 'pet', 'tail', 'back') then raise exception 'cosmetic_type_invalid'; end if;
+  if p_type = 'aura' and p_id !~ '_(souls|pumpkins|ghosts|magic|snow|burst)$' then raise exception 'aura_id_invalid'; end if;
+  if exists (select 1 from public.cosmetics where id = p_id and type = 'emote') then raise exception 'emote_new'; end if;
+  insert into public.cosmetics (id, name, type, texture) values (p_id, trim(p_name), p_type, p_texture)
+    on conflict (id) do update set name = excluded.name, type = excluded.type, texture = coalesce(excluded.texture, public.cosmetics.texture);
+end $$;
+revoke all on function private.emote_ok(uuid, text) from public, anon, authenticated;
+revoke all on function public.mib_emote(uuid, text, text, integer), public.mib_emotes(uuid, text, uuid[], text[]) from public;
+grant execute on function public.mib_emote(uuid, text, text, integer), public.mib_emotes(uuid, text, uuid[], text[]) to anon, authenticated;
+
 -- funkcje pomocnicze bez wcześniejszego odebrania praw (i tak niedostępne — schemat private jest zamknięty; test bezpieczeństwa
 -- w test/sql/schema.test.sql pilnuje, żeby żadna funkcja z private nie była dostępna dla anon/authenticated)
 revoke all on function private.ver_num(text), private.sync_admins(), private.admins_from_mc() from public, anon, authenticated;

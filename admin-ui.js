@@ -4,6 +4,7 @@
   const { h, msg, fmtDate, itemImage } = window.mibUI;
   const mibConfirm = (t, o) => window.mibConfirm(t, o); // okno potwierdzenia w launcherze (confirm() psuje pisanie w Electronie na Windowsie)
   const ERR = {
+    emote_new: 'Nowej emotki nie da się dodać w panelu — jej ruch jest w modzie i launcherze. Przy emotkach ze sklepu zmienisz nazwę, cenę i rzadkość.',
     min_version_invalid: 'Wersja w postaci 1.2.0 (trzy liczby z kropkami).',
     bad_mod_invalid: 'Id moda: małe litery, cyfry, _ . - (do 64 znaków); wersja gry jak 1.21 albo 1.21.11; powód od 3 do 200 znaków.',
     bad_mod_missing: 'Tego wpisu już nie ma.',
@@ -73,8 +74,8 @@
   const err = r => (r && ERR[r.error]) || msg(r && r.error || 'unknown', r && r.detail);
   const call = (fn, args) => mib.call('prof:admin', { fn, args });
   const failed = r => r && !Array.isArray(r) && r.error;
-  const TYPES = { cape: 'Peleryna', hat: 'Czapka', mask: 'Maska', wings: 'Skrzydła', aura: 'Aura', pet: 'Pet', tail: 'Ogon', back: 'Plecak' };
-  const TYPES_MANY = { cape: 'Peleryny', hat: 'Czapki', mask: 'Maski', wings: 'Skrzydła', aura: 'Aury', pet: 'Pety', tail: 'Ogony', back: 'Plecaki' };
+  const TYPES = { cape: 'Peleryna', hat: 'Czapka', mask: 'Maska', wings: 'Skrzydła', aura: 'Aura', pet: 'Pet', tail: 'Ogon', back: 'Plecak', emote: 'Emotka' };
+  const TYPES_MANY = { cape: 'Peleryny', hat: 'Czapki', mask: 'Maski', wings: 'Skrzydła', aura: 'Aury', pet: 'Pety', tail: 'Ogony', back: 'Plecaki', emote: 'Emotki' };
   const SOURCES = { code: 'kod', admin: 'od admina', gift: 'prezent', shop: 'sklep', theme: 'nagroda świąteczna', advent: 'kalendarz adwentowy', founder: 'pierwsze 1000 graczy' };
   const coins = n => Number(n || 0).toLocaleString('pl-PL');
   // Ruch cząsteczek aury: końcówka ID (launcher i mod znają tylko te)
@@ -702,7 +703,7 @@
       const l = catalog, needle = q.value.trim().toLowerCase();
       const shown = needle ? l.filter(c => (c.name + ' ' + c.id).toLowerCase().includes(needle)) : l;
       const card = c => h('div', { class: 'cosi' },
-        h('i', {}, c.texture ? itemImage({ type: c.type, imageUrl: c.texture }, 5) : '◆'),
+        h('i', {}, c.texture || c.type === 'emote' ? itemImage({ id: c.id, type: c.type, imageUrl: c.texture }, 5) : '◆'),
         h('b', {}, c.name), h('small', { class: 'mut' }, c.id + ', ' + (TYPES[c.type] || c.type)),
         c.price != null ? h('small', { class: 'price' }, coins(c.price) + ' coinsów') : h('small', { class: 'mut' }, 'nie na sprzedaż'),
         h('div', { class: 'row' },

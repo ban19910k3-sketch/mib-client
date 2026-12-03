@@ -42,6 +42,12 @@ final class Layers189 {
 				@SuppressWarnings("unchecked")
 				List<LayerRenderer<?>> list = (List<LayerRenderer<?>>) layers.get(r);
 				list.add(new Cosmetics189(mib, r));
+				// peleryna faluje (od 1.2.0): warstwa peleryny gry w opakowaniu z odchyleniem od pleców (Motion.cape)
+				for (int i = 0; i < list.size(); i++) {
+					if (list.get(i) instanceof net.minecraft.client.renderer.entity.layers.LayerCape) {
+						list.set(i, new WaveCape189(mib, (net.minecraft.client.renderer.entity.layers.LayerCape) list.get(i)));
+					}
+				}
 				//#if MC >= 1.12
 				for (int i = 0; i < list.size(); i++) {
 					if (list.get(i) instanceof net.minecraft.client.renderer.entity.layers.LayerElytra) {
@@ -54,6 +60,31 @@ final class Layers189 {
 			}
 		}
 		MinecraftForge.EVENT_BUS.register(new Aura189(mib));
+	}
+
+	/** Peleryna gry obrócona wokół szyi o falowanie (bieg, deszcz, burza) — przed ruchem peleryny z gry. */
+	static final class WaveCape189 implements LayerRenderer<AbstractClientPlayer> {
+		private final Mib189 mib;
+		private final net.minecraft.client.renderer.entity.layers.LayerCape cape;
+
+		WaveCape189(Mib189 mib, net.minecraft.client.renderer.entity.layers.LayerCape cape) {
+			this.mib = mib;
+			this.cape = cape;
+		}
+
+		@Override
+		public void doRenderLayer(AbstractClientPlayer p, float swing, float amount, float pt, float age, float yaw, float pitch, float scale) {
+			float wave = mib.capeWave(p);
+			GlStateManager.pushMatrix();
+			if (wave > 0.01f) GlStateManager.rotate(wave, 1f, 0f, 0f);
+			cape.doRenderLayer(p, swing, amount, pt, age, yaw, pitch, scale);
+			GlStateManager.popMatrix();
+		}
+
+		@Override
+		public boolean shouldCombineTextures() {
+			return cape.shouldCombineTextures();
+		}
 	}
 
 	//#if MC >= 1.12
@@ -145,8 +176,8 @@ final class Layers189 {
 			// skrzydła: szerokie na 128 jak u wróżki, węższe jak elytra
 			ResourceLocation wings = mib.cosmeticFor(p, "wings");
 			if (wings != null) {
-				if (Mib189.wide(wings)) fairy(wings, model, age);
-				else elytra(wings, model, p.isSneaking());
+				if (Mib189.wide(wings)) fairy(wings, model, age, mib.fairyAir(p));
+				else elytra(wings, model, p.isSneaking(), mib.wingSpread(p));
 			}
 			GlStateManager.popMatrix();
 		}
@@ -200,11 +231,11 @@ final class Layers189 {
 			}
 		}
 
-		/** Skrzydła jak u wróżki: płaszczyzny 16×20 przy łopatkach (o 20% mniejsze), odchylone do tyłu i machające. */
-		private void fairy(ResourceLocation tex, ModelPlayer model, float age) {
+		/** Skrzydła jak u wróżki: płaszczyzny 16×20 przy łopatkach (o 20% mniejsze), odchylone do tyłu i machające (w powietrzu szybciej, od 1.2.0). */
+		private void fairy(ResourceLocation tex, ModelPlayer model, float age, boolean air) {
 			Mib189.hooks.add("fairy_drawn");
 			bind(tex);
-			float a = (float) Math.toDegrees(0.8f + (float) Math.sin(age / 20f * 4.2f) * 0.22f);
+			float a = (float) Math.toDegrees(pl.mibclient.mod.core.Motion.fairy(age / 20.0, air));
 			GlStateManager.pushMatrix();
 			model.bipedBody.postRender(0.0625f);
 			for (int side = -1; side <= 1; side += 2) {
@@ -222,12 +253,19 @@ final class Layers189 {
 
 		/**
 		 * Skrzydła jak elytra (model elytry z 1.9: płyty 10×20×2 z tekstury od 22,0 przy x = ±5, odchylone o 15°, przy kucaniu
-		 * szerzej), 2 piksele za plecami.
+		 * szerzej), 2 piksele za plecami. Od 1.2.0 przy skoku i spadaniu machają (spread z Motion.wingSpread, NaN = zwykle).
 		 */
-		private void elytra(ResourceLocation tex, ModelPlayer model, boolean sneak) {
+		private void elytra(ResourceLocation tex, ModelPlayer model, boolean sneak, float spread) {
 			Mib189.hooks.add("wings_drawn");
 			bind(tex);
 			float ax = sneak ? 40f : 15f, az = sneak ? -45f : -15f, ay = sneak ? 5f : 0f, py = sneak ? 3f : 0f;
+			if (!Float.isNaN(spread)) {
+				float[] r = pl.mibclient.mod.core.Motion.elytraWing(spread);
+				ax = (float) Math.toDegrees(r[0]);
+				az = (float) Math.toDegrees(r[1]);
+				ay = 0f;
+				py = 0f;
+			}
 			GlStateManager.pushMatrix();
 			GlStateManager.translate(0f, 0f, 2f / 16f);
 			for (int side = 1; side >= -1; side -= 2) {

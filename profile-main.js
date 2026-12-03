@@ -387,6 +387,9 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       return supa.rpc('mib_hello', { p_name: name, p_server_id: serverId }, t || undefined);
     },
     mibPing: ({ uuid, token: tok, online }) => supa.rpc('mib_ping', { p_uuid: uuid, p_token: tok, p_online: online !== false }),
+    // emotki widoczne dla innych graczy MiB (od 1.2.0): ten sam token obecności co mib_ping
+    mibEmote: ({ uuid, token: tok, emote, len }) => supa.rpc('mib_emote', { p_uuid: uuid, p_token: tok, p_emote: emote, p_len: len | 0 }),
+    mibEmotes: ({ uuid, token: tok, ids, names }) => supa.rpc('mib_emotes', { p_uuid: uuid, p_token: tok, p_ids: ids, p_names: names }),
     mibWho: ({ ids, names }) => supa.rpc('mib_who', { p_ids: ids || [], p_names: names || [] }),
     // Tekstury kosmetyków innych graczy (tabela cosmetics jest publiczna); id tylko z bezpiecznych znaków
     async capeTextures({ ids }) {

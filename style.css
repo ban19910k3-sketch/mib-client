@@ -745,7 +745,7 @@ label.srow{cursor:pointer}
 .chip:hover{color:var(--t)}
 .chip.on{background:var(--tint);color:var(--am-hi);border-color:color-mix(in srgb,var(--am) 45%,transparent)}
 /* Rodzaje kosmetyków (od 0.35.0): jeden pasek kafelków z ikoną, nazwą i liczbą; przy wąskim oknie przewija się w bok */
-.kinds{display:grid;grid-template-columns:minmax(58px,1.3fr) repeat(8,minmax(46px,1fr));gap:2px;padding:4px;margin:2px 0 12px;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r);overflow-x:auto;scrollbar-width:none}
+.kinds{display:grid;grid-template-columns:minmax(58px,1.3fr) repeat(9,minmax(44px,1fr));gap:2px;padding:4px;margin:2px 0 12px;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r);overflow-x:auto;scrollbar-width:none}
 .kinds::-webkit-scrollbar{display:none}
 .kind{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:9px 2px 7px;border:0;border-radius:var(--r-sm);background:none;color:var(--m);font:inherit;font-size:11px;font-weight:600;letter-spacing:-.01em;cursor:pointer;transition:background-color .15s,color .15s}
 .kind .ki{position:relative;display:block;width:24px;height:24px}
@@ -1416,3 +1416,15 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 /* Panel admina (od 1.2.0 kilkanaście zakładek): zakładki w kilku rzędach zamiast przesuwania całej strony w bok */
 #admin-box>.seg{flex-wrap:wrap}
 #admin-box>.seg button{white-space:nowrap}
+.emo-thumb{max-height:100%;max-width:100%}
+/* Serwer dla znajomych (od 1.2.0) */
+#cfm .m:has(.srv){width:min(660px,92vw)}
+.srv{display:flex;flex-direction:column;gap:10px;text-align:left;min-width:0}
+.srv-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.srv-row.end{justify-content:flex-end}
+.srv-row label{display:flex!important;flex-direction:row!important;gap:6px;align-items:center;font-size:13px}
+.srv-st{margin-left:auto;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--slab2);color:var(--t2)}
+.srv-st[data-s=on]{background:color-mix(in srgb,#22c55e 18%,transparent);color:#4ade80}
+.srv-st[data-s=starting],.srv-st[data-s=stopping]{color:var(--am-hi)}
+.srv-addr{font-size:13px;line-height:1.5}
+.srv-con{background:var(--void);border:1px solid var(--edge);border-radius:var(--r-sm);padding:8px;height:160px;overflow:auto;font:11px/1.45 ui-monospace,Consolas,monospace;color:var(--t2);white-space:pre-wrap;user-select:text;margin:0}
+.srv-row input{flex:1;min-width:160px}

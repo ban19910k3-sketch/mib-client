@@ -145,6 +145,45 @@ public abstract class HumanoidRenderStateMixin implements MibSelfState {
 		mib$petAsleep = sleep;
 		mib$running = run;
 	}
+
+	@Unique
+	private float[] mib$emotePose;
+	@Unique
+	private float mib$capeAngle, mib$wingSpread = Float.NaN;
+	@Unique
+	private boolean mib$inAir;
+
+	@Override
+	public float[] mib$emote() {
+		return mib$emotePose;
+	}
+
+	@Override
+	public void mib$emote(float[] pose) {
+		mib$emotePose = pose;
+	}
+
+	@Override
+	public float mib$cape() {
+		return mib$capeAngle;
+	}
+
+	@Override
+	public float mib$spread() {
+		return mib$wingSpread;
+	}
+
+	@Override
+	public boolean mib$air() {
+		return mib$inAir;
+	}
+
+	@Override
+	public void mib$motion(float cape, float spread, boolean air) {
+		mib$capeAngle = cape;
+		mib$wingSpread = spread;
+		mib$inAir = air;
+	}
 }
 //#else
 @Mixin(HumanoidModel.class)

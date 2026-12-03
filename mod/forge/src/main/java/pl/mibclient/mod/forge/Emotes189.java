@@ -81,14 +81,22 @@ final class Emotes189 {
 		}
 	}
 
-	/** Włącza emotkę id na czas z ustawień (z koła albo krótkim naciśnięciem klawisza). */
+	/** Emotki gracza: darmowe i kupione w sklepie MiB (cosmetics.json, od 1.2.0). */
+	String[] available() {
+		pl.mibclient.mod.core.Cosmetics cs = mib.cosmetics();
+		return Emotes.available(cs == null ? null : cs.emotes);
+	}
+
+	/** Włącza emotkę id na czas z ustawień (z koła albo krótkim naciśnięciem klawisza); emotkę ze sklepu tylko kupioną. */
 	void play(String id) {
 		Minecraft c = Minecraft.getMinecraft();
-		if (c.thePlayer == null || Emotes.pose(id, 0) == null) return;
+		if (c.thePlayer == null || Emotes.pose(id, 0) == null || !java.util.Arrays.asList(available()).contains(id)) return;
 		long now = System.currentTimeMillis();
 		emote = id;
 		emoteStart = now;
 		emoteEnd = now + mib.intOpt("emotes", "seconds") * 1000L;
+		// inni gracze MiB zobaczą ją przez launcher (od 1.2.0)
+		if (mib.bridge != null) mib.bridge.requestEmote(id, emoteEnd - now, now);
 		if (mib.boolOpt("emotes", "camera") && cameraBefore < 0) {
 			cameraBefore = c.gameSettings.thirdPersonView;
 			c.gameSettings.thirdPersonView = 2;
@@ -116,7 +124,23 @@ final class Emotes189 {
 		return Emotes.pose(e, (System.currentTimeMillis() - emoteStart) / 1000.0);
 	}
 
-	/** Model gracza z pozą emotki (tylko własna postać, nie ręka w pierwszej osobie). */
+	// emotki innych graczy MiB (od 1.2.0): emotes.json od launchera, czytany co 5 ticków
+	private int othersTick;
+	private pl.mibclient.mod.core.PlayerEmotes others = pl.mibclient.mod.core.PlayerEmotes.NONE;
+
+	void tickOthers(Minecraft c) {
+		if (mib.bridge != null && c.theWorld != null && ++othersTick % 5 == 0) others = mib.bridge.emotes();
+	}
+
+	/** Emotka innego gracza (poza ciała) albo null. */
+	float[] poseOf(net.minecraft.entity.player.EntityPlayer p) {
+		if (!on()) return null;
+		float[] pose = others.pose(p.getUniqueID(), p.getName(), System.currentTimeMillis());
+		if (pose != null) Mib189.hooks.add("emote_other");
+		return pose;
+	}
+
+	/** Model gracza z pozą emotki (własna postać i od 1.2.0 inni gracze MiB, nie ręka w pierwszej osobie). */
 	static final class EmoteModel extends ModelPlayer {
 		EmoteModel(float size, boolean slim) {
 			super(size, slim);
@@ -127,8 +151,9 @@ final class Emotes189 {
 			super.setRotationAngles(swing, amount, age, yaw, pitch, scale, e);
 			Mib189 m = Mib189.get();
 			// ręka w pierwszej osobie: gra układa model z samymi zerami
-			if (m == null || e != Minecraft.getMinecraft().thePlayer || (swing == 0 && amount == 0 && age == 0 && yaw == 0 && pitch == 0)) return;
-			float[] p = m.emotes.pose();
+			if (m == null || (swing == 0 && amount == 0 && age == 0 && yaw == 0 && pitch == 0)) return;
+			float[] p = e == Minecraft.getMinecraft().thePlayer ? m.emotes.pose()
+					: e instanceof net.minecraft.entity.player.EntityPlayer ? m.emotes.poseOf((net.minecraft.entity.player.EntityPlayer) e) : null;
 			if (p == null) return;
 			pose(bipedHead, p, Emotes.HEAD);
 			pose(bipedBody, p, Emotes.BODY);
@@ -158,10 +183,19 @@ final class Emotes189 {
 	 */
 	static final class WheelScreen extends GuiScreen {
 		private final Emotes189 emotes;
-		private final EmoteWheel wheel = new EmoteWheel();
+		private final EmoteWheel wheel;
 
 		WheelScreen(Emotes189 emotes) {
 			this.emotes = emotes;
+			// darmowe i kupione emotki (od 1.2.0); więcej niż 10 — strony pod kółkiem myszy
+			this.wheel = new EmoteWheel(emotes.available());
+		}
+
+		@Override
+		public void handleMouseInput() throws IOException {
+			super.handleMouseInput();
+			int d = Mouse.getEventDWheel();
+			if (d != 0) wheel.scroll(d);
 		}
 
 		@Override

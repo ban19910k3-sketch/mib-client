@@ -5,18 +5,41 @@ import pl.mibclient.mod.core.modules.Emotes;
 /**
  * Koło emotek (przytrzymanie B): emotki rozłożone po okręgu wokół środka ekranu, pierwsza na górze, dalej zgodnie
  * z ruchem wskazówek zegara. Wybiera kierunek myszy od środka (jak w grach); środek koła to „nic”. W środku stoi
- * postać gracza i pokazuje wskazaną emotkę (gra ustawia jej pozę, gdy rysuje postać).
+ * postać gracza i pokazuje wskazaną emotkę (gra ustawia jej pozę, gdy rysuje postać). Od 1.2.0 z emotkami ze sklepu bywa
+ * ich więcej niż 10 — wtedy strony po 10, kółkiem myszy (scroll).
  */
 public final class EmoteWheel {
-	public static final int BW = 76, BH = 18, DEAD = 16, PW = 128, PH = 112;
-	private final String[] ids;
+	public static final int BW = 76, BH = 18, DEAD = 16, PW = 128, PH = 112, PAGE = 10;
+	private final String[] all;
+	private String[] ids;
+	private int page;
 
 	public EmoteWheel() {
 		this(Emotes.IDS);
 	}
 
 	public EmoteWheel(String[] ids) {
-		this.ids = ids;
+		this.all = ids;
+		showPage(0);
+	}
+
+	private void showPage(int p) {
+		page = Math.max(0, Math.min(pages() - 1, p));
+		ids = java.util.Arrays.copyOfRange(all, page * PAGE, Math.min(all.length, page * PAGE + PAGE));
+	}
+
+	public int pages() {
+		return Math.max(1, (all.length + PAGE - 1) / PAGE);
+	}
+
+	public int page() {
+		return page;
+	}
+
+	/** Kółko myszy: następna (dir < 0, w dół) albo poprzednia strona, w kółko. */
+	public void scroll(double dir) {
+		if (pages() < 2 || dir == 0) return;
+		showPage((page + (dir < 0 ? 1 : pages() - 1)) % pages());
 	}
 
 	public int size() {
@@ -89,7 +112,7 @@ public final class EmoteWheel {
 		int px = cx - PW / 2, py = cy - PH / 2;
 		Shapes.panel(c, px, py, PW, PH, Theme.SLAB, hovered >= 0 ? Theme.AM : Theme.EDGE2);
 		String title = hovered >= 0 ? Emotes.label(ids[hovered], Lang.pl()) : Lang.t("emotes.title");
-		String hint = Shapes.ellipsize(c, Lang.t(hovered >= 0 ? "emotes.release" : "emotes.hint"), PW - 8, false);
+		String hint = Shapes.ellipsize(c, hovered >= 0 ? Lang.t("emotes.release") : pages() > 1 ? Lang.t("emotes.page", page + 1, pages()) : Lang.t("emotes.hint"), PW - 8, false);
 		c.text(title, cx - c.textWidth(title) / 2, py + 5, Theme.AM_HI, hovered >= 0);
 		c.playerTurned(px + 4, py + 16, px + PW - 4, py + PH - 16, (PH - 32) * 2 / 5, 20);
 		c.text(hint, cx - c.textWidth(hint) / 2, py + PH - 12, hovered >= 0 ? Theme.TEXT : Theme.MUTED, false);

@@ -2211,6 +2211,54 @@ select pg_temp.expect_error($q$insert into public.bad_mods (mod_id, reason) valu
 reset role;
 delete from public.bad_mods; delete from public.app_config where key = 'min_version';
 
+-- ===== Emotki ze sklepu widoczne w grze (od 1.2.0) =====
+reset role;
+insert into private.mib_players (uuid, name, user_id, token_hash) values
+  ('a1a1a1a1-0000-4000-8000-000000000001', 'Tancerz', '77777777-7777-7777-7777-777777777777', encode(extensions.digest('tokA', 'sha256'), 'hex')),
+  ('b2b2b2b2-0000-4000-8000-000000000002', 'Widz', null, encode(extensions.digest('tokB', 'sha256'), 'hex'))
+  on conflict (uuid) do update set token_hash = excluded.token_hash, user_id = excluded.user_id;
+set role anon;
+do $$
+declare r record;
+begin
+  assert public.mib_emote('a1a1a1a1-0000-4000-8000-000000000001', 'tokA', 'wave', 3000), 'darmowa emotka';
+  assert not public.mib_emote('a1a1a1a1-0000-4000-8000-000000000001', 'tokA', 'dance', 3000), 'najwyżej jedna na sekundę';
+  assert not public.mib_emote('a1a1a1a1-0000-4000-8000-000000000001', 'zly', 'wave', 3000), 'zły token';
+  assert not public.mib_emote('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', 'heart', 3000), 'emotka ze sklepu tylko kupiona';
+  assert not public.mib_emote('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', 'nieznana', 3000), 'nieznana emotka';
+  select * into r from public.mib_emotes('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', array['a1a1a1a1-0000-4000-8000-000000000001']::uuid[], null);
+  assert r.emote = 'wave' and r.len = 3000 and r.age between 0 and 2000 and r.name = 'Tancerz', 'emotka gracza obok: ' || r::text;
+  assert (select count(*) from public.mib_emotes('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', null, array['TANCERZ'])) = 1, 'po nicku';
+  assert (select count(*) from public.mib_emotes('b2b2b2b2-0000-4000-8000-000000000002', 'zly', null, array['Tancerz'])) = 0, 'zły token: nic';
+  assert (select count(*) from public.mib_emotes('a1a1a1a1-0000-4000-8000-000000000001', 'tokA', null, array['Tancerz'])) = 0, 'bez własnej';
+end $$;
+reset role;
+-- kupiona emotka ze sklepu; po czasie emotki już jej nie widać
+insert into public.owned_cosmetics (user_id, cosmetic_id, source) values ('77777777-7777-7777-7777-777777777777', 'emote_heart', 'shop') on conflict do nothing;
+update private.mib_players set emote_at = now() - interval '5 seconds' where uuid = 'a1a1a1a1-0000-4000-8000-000000000001';
+set role anon;
+do $$ begin
+  assert (select count(*) from public.mib_emotes('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', null, array['Tancerz'])) = 0, 'po czasie emotki';
+  assert public.mib_emote('a1a1a1a1-0000-4000-8000-000000000001', 'tokA', 'heart', 99999), 'kupiona emotka';
+  assert (select len from public.mib_emotes('b2b2b2b2-0000-4000-8000-000000000002', 'tokB', null, array['Tancerz'])) = 15000, 'czas najwyżej 15 s';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+do $$
+declare s json := public.shop();
+begin
+  assert (select x ->> 'type' from json_array_elements(s -> 'items') x where x ->> 'id' = 'emote_robot') = 'emote', 'emotki w sklepie';
+  assert (select (x ->> 'rarity') from json_array_elements(s -> 'items') x where x ->> 'id' = 'emote_robot') = 'epic';
+end $$;
+select pg_temp.expect_error($q$select public.equip_cosmetic('emote', 'emote_heart')$q$, 'cosmetic_type_invalid');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+select public.admin_save_cosmetic('emote_heart', 'Serduszko', 'emote', null);
+select pg_temp.expect_error($q$select public.admin_save_cosmetic('emote_nowa', 'Nowa', 'emote', null)$q$, 'emote_new');
+select pg_temp.expect_error($q$select public.admin_save_cosmetic('emote_heart', 'Peleryna', 'cape', null)$q$, 'emote_new');
+do $$ begin assert (select name from public.cosmetics where id = 'emote_heart') = 'Serduszko', 'nazwa emotki zmieniona'; end $$;
+reset role;
+delete from private.mib_players where uuid in ('a1a1a1a1-0000-4000-8000-000000000001', 'b2b2b2b2-0000-4000-8000-000000000002');
+
 -- ===== Test bezpieczeństwa bazy (od 1.2.0; w CI zadanie „sql” w desktop.yml) =====
 -- Nowa tabela albo funkcja widoczna z zewnątrz musi trafić na jedną z list poniżej — świadomie, a nie przez przypadek.
 reset role;
@@ -2253,6 +2301,6 @@ begin
   select string_agg(p.oid::regprocedure::text, ', ') into x from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
       and p.proname not in ('nick_available', 'reset_password_with_code', 'mib_hello', 'mib_ping', 'mib_who', 'mib_online', 'report_launcher_error',
-                            'color_textures', 'live_broadcast', 'launcher_hello', 'mod_ratings', 'popular_mods');
+                            'color_textures', 'live_broadcast', 'launcher_hello', 'mod_ratings', 'popular_mods', 'mib_emote', 'mib_emotes');
   assert x is null, 'nowe funkcje dla anon: ' || x;
 end $$;

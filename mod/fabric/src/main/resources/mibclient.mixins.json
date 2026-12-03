@@ -28,6 +28,7 @@
 		"GuiMixin",
 		"HandTickMixin",
 		"HitboxMixin",
+		"ElytraModelMixin",
 		"HumanoidModelMixin",
 		"HumanoidRenderStateMixin",
 		"InventoryScreenMixin",

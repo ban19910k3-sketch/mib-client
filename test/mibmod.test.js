@@ -434,7 +434,11 @@ test('jarLoader i dropError: rozpoznanie moda z .jar i zgodność z loaderem wer
   assert.equal(m.dropError('fabric', 'fabric'), null);
   assert.equal(m.dropError('fabric', null), null, 'pierwszy mod wybiera loader');
   assert.equal(m.dropError('forge', 'fabric'), 'wrong_loader');
-  assert.equal(m.dropError('neoforge', null), 'wrong_loader', 'launcher obsługuje Fabric i Forge');
+  // od 1.2.0 także NeoForge i Quilt (Quilt ładuje mody Fabric)
+  assert.equal(m.dropError('neoforge', null), null);
+  assert.equal(m.dropError('fabric', 'quilt'), null);
+  assert.equal(m.dropError('quilt', 'fabric'), 'wrong_loader');
+  assert.equal(m.dropError('liteloader', null), 'wrong_loader');
   assert.equal(m.dropError(null, 'fabric'), 'not_mod');
 });
 

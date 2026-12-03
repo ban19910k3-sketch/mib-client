@@ -513,6 +513,7 @@
     return c;
   }
   const itemImage = (c, k) => {
+    if (c.type === 'emote') return emoteThumb(MibProfile.emoteOf(c), k);
     const png = c.imageUrl && c.imageUrl.startsWith('data:image/png');
     if (png && c.type === 'cape') return capeThumb(c.imageUrl, k);
     if (png && (c.type === 'hat' || c.type === 'mask')) return headThumb(c.imageUrl, c.type);
@@ -605,13 +606,42 @@
       p.skin.leftArm.rotation.z = 2.55 + 0.25 * Math.sin(t * 10); p.skin.rightArm.rotation.z = -2.55 - 0.25 * Math.sin(t * 10);
       p.skin.leftLeg.rotation.x = -0.25 * k; p.skin.rightLeg.rotation.x = 0.25 * k;
     });
+    // emotki z gry (od 1.2.0, także ze sklepu): ta sama poza co w modzie (MibProfile.emotePose), w osiach skinview3d
+    // x bez zmian, y i z odwrócone; emotka trwa 5 s jak w grze, potem zaczyna się od nowa
+    if (MibProfile.emotePose(id, 0)) return F((p, t) => applyPose(p, MibProfile.emotePose(id, t % 5)));
     return null;
+  }
+  const POSE_PARTS = [['head', 0], ['body', 3], ['rightArm', 6], ['leftArm', 9], ['rightLeg', 12], ['leftLeg', 15]];
+  function applyPose(p, pose) {
+    p.position.y = 0;
+    for (const [n, i] of POSE_PARTS) {
+      const r = p.skin[n] && p.skin[n].rotation;
+      if (!r) continue;
+      r.x = Number.isNaN(pose[i]) ? 0 : pose[i];
+      r.y = Number.isNaN(pose[i + 1]) ? 0 : -pose[i + 1];
+      r.z = Number.isNaN(pose[i + 2]) ? 0 : -pose[i + 2];
+    }
+  }
+  // Miniatura emotki (od 1.2.0): postać z przodu w pozie z emotePose (w chwili, w której ruch najlepiej widać), kolorem napisu
+  const EMOTE_SHOT = { shrug: 0.55, robot: 0.95, wave: 0.12, cheer: 0.12, floss: 0.18, take_l: 0.15 };
+  function emoteThumb(id, k) {
+    const pose = MibProfile.emotePose(id, EMOTE_SHOT[id] || 0.6) || new Array(18).fill(NaN), v = i => (Number.isNaN(pose[i]) ? 0 : pose[i]);
+    // kierunek części (w dół) po obrotach X, Y, Z z modelu gry — widok z przodu: x w prawo, y w dół
+    const dir = i => { const x = v(i), y = v(i + 1), z = v(i + 2); return [Math.sin(x) * Math.sin(y) * Math.cos(z) - Math.cos(x) * Math.sin(z), Math.sin(x) * Math.sin(y) * Math.sin(z) + Math.cos(x) * Math.cos(z)]; };
+    const limb = (x0, y0, i, len) => { const [dx, dy] = dir(i); return `<line x1="${x0}" y1="${y0}" x2="${(x0 + dx * len).toFixed(2)}" y2="${(y0 + dy * len).toFixed(2)}"/>`; };
+    const deg = r => (r * 180 / Math.PI).toFixed(1);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '-15 -14 30 40'); svg.setAttribute('width', String(12 * k)); svg.setAttribute('height', String(16 * k)); svg.setAttribute('class', 'emo-thumb');
+    svg.innerHTML = `<g stroke="currentColor" stroke-width="3.6" stroke-linecap="square" fill="none" opacity=".85">${limb(-2, 12, 12, 10)}${limb(2, 12, 15, 10)}${limb(-5.5, 1.5, 6, 10)}${limb(5.5, 1.5, 9, 10)}</g>`
+      + `<rect x="-4" y="0" width="8" height="12" fill="currentColor" transform="rotate(${deg(v(5))} 0 0)"/>`
+      + `<rect x="-4" y="-8" width="8" height="8" rx="1" fill="currentColor" transform="rotate(${deg(v(2))} 0 0)"/>`;
+    return svg;
   }
   function setEmote(id, bar) {
     emote = id;
     const v = cosViewer();
     if (v) { try { v.animation = id === 'stand' ? null : emoteAnim(id); } catch {} }
-    if (bar) bar.querySelectorAll('button').forEach(b => { const on = b.dataset.e === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    if (bar) { bar.dataset.now = id; bar.querySelectorAll('button').forEach(b => { const on = b.dataset.e === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); }
   }
   // url null = Steve
   async function showSkin(url, model) {
@@ -1017,7 +1047,7 @@
   // Kosmetyki mają zakładki: Moje przedmioty, Sklep (od 0.24.0, za MiB Coins), Historia coinsów i Skin (od 0.32.0);
   // z lewej postać 3D z obracaniem i założone przedmioty, nad siatką filtr rodzajów
   let cosTab = 'mine', cosKind = 'all';
-  const KINDS = [['all', 'Wszystko'], ['cape', 'Peleryny'], ['hat', 'Czapki'], ['mask', 'Maski'], ['wings', 'Skrzydła'], ['aura', 'Aury'], ['pet', 'Pety'], ['tail', 'Ogony'], ['back', 'Plecaki']];
+  const KINDS = [['all', 'Wszystko'], ['cape', 'Peleryny'], ['hat', 'Czapki'], ['mask', 'Maski'], ['wings', 'Skrzydła'], ['aura', 'Aury'], ['pet', 'Pety'], ['tail', 'Ogony'], ['back', 'Plecaki'], ['emote', 'Emotki']];
   const ofKind = c => cosKind === 'all' || c.type === cosKind;
   // Pasek rodzajów (od 0.35.0): jedna linia kafelków z pikselową ikoną, nazwą i liczbą przedmiotów (moich albo w sklepie).
   // Ikony z prostokątów na siatce 12×12 (1 = 2 px), w stylu pixelarticons z menu, zawsze 24 px.
@@ -1033,6 +1063,8 @@
     // party (0.38.0): dwie osoby, jak ikona „users” w menu gry
     party: [[2, 1, 4, 1], [7, 1, 3, 1], [1, 2, 2, 3], [5, 2, 2, 3], [9, 2, 2, 3], [2, 5, 4, 1], [7, 5, 3, 1], [2, 7, 4, 1], [8, 7, 2, 1], [1, 8, 1, 1], [6, 8, 1, 1], [10, 8, 1, 1], [0, 9, 1, 2], [7, 9, 1, 2], [11, 9, 1, 2]],
     back: [[4, 1, 4, 1], [3, 2, 1, 1], [8, 2, 1, 1], [2, 3, 8, 1], [2, 4, 1, 7], [9, 4, 1, 7], [3, 10, 6, 1], [4, 6, 4, 1], [4, 7, 1, 2], [7, 7, 1, 2]],
+    // emotki (od 1.2.0): postać z ręką w górze
+    emote: [[5, 1, 2, 2], [5, 3, 2, 4], [3, 3, 2, 1], [2, 2, 1, 1], [1, 1, 1, 1], [7, 4, 2, 1], [9, 5, 1, 2], [5, 7, 1, 4], [6, 7, 1, 4]],
   };
   const kindIcon = k => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1063,7 +1095,9 @@
         h('div', { class: 'row cosrot' }, rb('‹', 'Obróć w lewo', () => spin(-0.6)),
           rb('⟳', 'Obracaj samo', () => { if (!skinViewer) return; skinViewer.playerObject.rotation.y = 0; skinViewer.autoRotate = true; }), rb('›', 'Obróć w prawo', () => spin(0.6))),
         (() => { const bar = h('div', { class: 'cosemo', id: 'cos-emotes', role: 'group', 'aria-label': T('Ruch postaci') });
-          bar.append(...EMOTES.map(([id, l]) => h('button', { type: 'button', class: id === emote ? 'on' : '', 'data-e': id, 'aria-pressed': String(id === emote), on: { click: () => setEmote(id, bar) } }, T(l))));
+          // kupione emotki ze sklepu (od 1.2.0) dochodzą na koniec paska
+          const mine = items.filter(c => c.type === 'emote').map(c => [MibProfile.emoteOf(c), c.name]).filter(x => x[0]);
+          bar.append(...[...EMOTES, ...mine].map(([id, l]) => h('button', { type: 'button', class: id === emote ? 'on' : '', 'data-e': id, 'aria-pressed': String(id === emote), on: { click: () => setEmote(id, bar) } }, T(l))));
           return bar; })()),
       st.loggedIn ? h('div', { class: 'card cosworn' }, h('h4', {}, T('Założone')), h('div', { class: 'slots' },
         slot('cape', 'Peleryna'), slot('hat', 'Czapka'), slot('mask', 'Maska'), slot('wings', 'Skrzydła'), slot('aura', 'Aura'),
@@ -1161,6 +1195,8 @@
   }
   // Przymiarka: klik w przedmiot zakłada go na postać na górze strony (bez zakładania w grze); drugi klik zdejmuje
   function tryToggle(c, owned) {
+    // emotka (od 1.2.0): przymiarka to ruch postaci w podglądzie
+    if (c.type === 'emote') { const id = MibProfile.emoteOf(c); if (id) setEmote(id, $('cos-emotes')); return; }
     if (!c.texture || c.equipped) return;
     trying[c.type] = trying[c.type] && trying[c.type].id === c.id ? null : c;
     if (!trying[c.type]) delete trying[c.type];
@@ -1228,11 +1264,12 @@
     const grid = Array.isArray(list) && list.length && !shown.length ? h('p', { class: 'empty' }, T(mineFav ? 'Nie masz ulubionych przedmiotów tego rodzaju. Kliknij gwiazdkę na kafelku.' : 'Nie masz przedmiotów tego rodzaju.'))
       : Array.isArray(list) && list.length
       ? h('div', { class: 'cos-grid' }, ...shown.map(c => h('div', { class: 'cosi' + rarCls(c) + (c.equipped ? ' on' : '') + (trying[c.type] && trying[c.type].id === c.id ? ' try' : ''),
-          'data-id': c.id, title: c.texture && !c.equipped ? T('Kliknij, żeby przymierzyć') : null, on: { click: e => { if (!e.target.closest('button')) tryToggle(c, items); } } },
+          'data-id': c.id, title: (c.texture || c.type === 'emote') && !c.equipped ? T(c.type === 'emote' ? 'Kliknij, żeby zobaczyć ruch' : 'Kliknij, żeby przymierzyć') : null, on: { click: e => { if (!e.target.closest('button')) tryToggle(c, items); } } },
         iconBtn('cfav', STAR_SVG, T(favs.includes(c.id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'), favs.includes(c.id), e => { e.stopPropagation(); cosFavToggle(c.id); renderCos(); }),
         h('i', { 'aria-hidden': 'true' }, itemImage(c, 5)),
-        h('b', {}, c.name), rarTag(c.rarity), h('small', { class: 'mut' }, c.equipped ? '✓ ' + T('Założona — widać ją w grze') : T(c.source === 'shop' ? 'Kupiono' : 'Odebrano') + ' ' + fmtDate(c.acquiredAt)),
+        h('b', {}, c.name), rarTag(c.rarity), h('small', { class: 'mut' }, c.type === 'emote' ? T('W kole emotek w grze (przytrzymaj B)') : c.equipped ? '✓ ' + T('Założona — widać ją w grze') : T(c.source === 'shop' ? 'Kupiono' : 'Odebrano') + ' ' + fmtDate(c.acquiredAt)),
         colorRow(c),
+        c.type === 'emote' ? h('button', { class: 'b ghost', type: 'button', 'data-emote': MibProfile.emoteOf(c), on: { click: () => tryToggle(c, items) } }, T('Pokaż')) :
         h('button', { class: c.equipped ? 'b ghost' : 'b', type: 'button', on: { click: async e => {
           e.currentTarget.disabled = true;
           // peleryna i plecak się wykluczają (od 0.38.0, pilnuje baza): powiedz graczowi, co zdjęliśmy
@@ -1365,7 +1402,7 @@
       close();
       if (gift && r.deliver_at) toast(T('Prezent zaplanowany!') + ' ' + who.selectedOptions[0].textContent + ' ' + T('dostanie') + ' ' + item.name + ' ' + fmtDate(r.deliver_at) + '.');
       else if (gift) toast(T('Prezent wysłany!') + ' ' + who.selectedOptions[0].textContent + ' ' + T('dostanie') + ' ' + item.name + '.');
-      else if (window.mibUnlock) mibUnlock(offer ? { name: offer.name, label: T('Kupione!'), glyph: coinIcon() } : { name: item.name, type: item.type, imageUrl: item.texture, label: T('Kupione!') });
+      else if (window.mibUnlock) mibUnlock(offer ? { name: offer.name, label: T('Kupione!'), glyph: coinIcon() } : { id: item.id, name: item.name, type: item.type, imageUrl: item.texture, label: T('Kupione!') });
       else toast(T('Kupione!') + ' ' + what);
       refreshWallet();
       if ($('p-cos').classList.contains('on')) renderCos();
@@ -1405,6 +1442,9 @@
       if (v.disposed) return;
       await v.loadSkin(skin, { model: cur && cur.variant === 'slim' ? 'slim' : 'default' });
       if (!v.disposed) window.mibDress(v, outfit(offer ? items : [item]));
+      // emotka (od 1.2.0): postać w oknie zakupu pokazuje jej ruch
+      const em = !offer && item && MibProfile.emoteOf(item);
+      if (em && !v.disposed) { v.autoRotate = false; v.animation = emoteAnim(em); }
     } catch {}
   }
 
@@ -1516,7 +1556,7 @@
 
   // ===== Prezenty od MiB: okno „Masz prezent!” z podglądem na postaci, Odbierz i Załóż od razu =====
   let giftOpen = false, giftCount = 0;
-  const KIND = { cape: 'Peleryna', hat: 'Czapka', mask: 'Maska', wings: 'Skrzydła', aura: 'Aura', pet: 'Pet', tail: 'Ogon', back: 'Plecak' };
+  const KIND = { cape: 'Peleryna', hat: 'Czapka', mask: 'Maska', wings: 'Skrzydła', aura: 'Aura', pet: 'Pet', tail: 'Ogon', back: 'Plecak', emote: 'Emotka' };
   // licznik przy pozycji paska bocznego (Kosmetyki: prezenty, Pomysły: odpowiedzi)
   function navCount(page, n) {
     const nav = document.querySelector(`.nav[data-p="${page}"]`);
@@ -1555,7 +1595,9 @@
       const r = await mib.call('prof:claimGift', { id: g.id });
       if (r.error) { claim.disabled = false; toast(msg(r.error, r.detail), 1); return; }
       if (window.mibSfx) mibSfx.reward();
-      if (window.mibUnlock) mibUnlock({ name: g.name, type: g.type, imageUrl: g.texture });
+      if (window.mibUnlock) mibUnlock({ id: g.cosmetic_id, name: g.name, type: g.type, imageUrl: g.texture });
+      // emotki (od 1.2.0) się nie zakłada — są od razu w kole emotek w grze
+      if (g.type === 'emote') { toast(T('Emotka jest już w kole emotek w grze (przytrzymaj B).')); close(); return; }
       actions.replaceChildren(
         h('button', { class: 'b', id: 'gift-equip', type: 'button', on: { click: async e => {
           e.currentTarget.disabled = true;
@@ -1574,6 +1616,8 @@
       if (v.disposed) return;
       await v.loadSkin(skin, { model: cur && cur.variant === 'slim' ? 'slim' : 'default' });
       if (g.texture && !v.disposed) window.mibDress(v, outfit([{ type: g.type, id: g.cosmetic_id, texture: g.texture }]));
+      const em = g.type === 'emote' && MibProfile.emoteOf({ id: g.cosmetic_id });
+      if (em && !v.disposed) { v.autoRotate = false; v.animation = emoteAnim(em); }
     } catch {}
   }
   // launcher sprawdza prezenty i odpowiedzi co minutę (main.js); kliknięte powiadomienie otwiera okno albo Pomysły

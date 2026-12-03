@@ -187,6 +187,7 @@ public final class Mib189 implements MenuActions {
 		extras.tick(c);
 		marks.tick(c);
 		emotes.tick(c);
+		emotes.tickOthers(c);
 		effects.tick(c);
 		long now = System.currentTimeMillis();
 		tickOutbox(now);
@@ -582,6 +583,48 @@ public final class Mib189 implements MenuActions {
 	public void setShowPets(boolean on) {
 		config.setShowPets(on);
 		config.save();
+	}
+
+	// ===== Ruch peleryny i skrzydeł (od 1.2.0, liczby z Motion — te same co w kopii Fabric) =====
+	@Override
+	public boolean cosMotion() {
+		return config.cosMotion();
+	}
+
+	@Override
+	public void setCosMotion(boolean on) {
+		config.setCosMotion(on);
+		config.save();
+	}
+
+	/** Gracz w powietrzu (skok, spadanie): nie na wierzchowcu, w wodzie ani (1.12) przy szybowaniu na elytrze. */
+	static boolean airborne(net.minecraft.entity.player.EntityPlayer p) {
+		//#if MC >= 1.12
+		if (p.isElytraFlying()) return false;
+		//#endif
+		return !p.onGround && !p.isInWater() && !p.isRiding();
+	}
+
+	/** Odchylenie peleryny w stopniach (Motion.cape: bieg, deszcz, burza) albo 0 przy wyłączonym ruchu. */
+	float capeWave(net.minecraft.entity.player.EntityPlayer p) {
+		if (!cosMotion()) return 0;
+		double dx = p.posX - p.prevPosX, dz = p.posZ - p.prevPosZ;
+		net.minecraft.world.World w = Minecraft.getMinecraft().theWorld;
+		int wind = w == null ? 0 : pl.mibclient.mod.core.Motion.wind(w.isRaining(), w.isThundering());
+		hooks.add("cape_wave");
+		return pl.mibclient.mod.core.Motion.cape(System.currentTimeMillis() / 1000.0, Math.sqrt(dx * dx + dz * dz), wind, p.getUniqueID().hashCode());
+	}
+
+	/** Rozłożenie skrzydeł MiB (jak elytra) przy skoku i spadaniu albo NaN. */
+	float wingSpread(net.minecraft.entity.player.EntityPlayer p) {
+		if (!cosMotion()) return Float.NaN;
+		float s = pl.mibclient.mod.core.Motion.wingSpread(System.currentTimeMillis() / 1000.0, airborne(p), p.getUniqueID().hashCode());
+		if (!Float.isNaN(s)) hooks.add("wings_flap");
+		return s;
+	}
+
+	boolean fairyAir(net.minecraft.entity.player.EntityPlayer p) {
+		return cosMotion() && airborne(p);
 	}
 
 	@Override

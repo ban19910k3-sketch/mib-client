@@ -543,6 +543,34 @@ function png(w, h, px) {
       delete fake.cosmetics.wings_big; fake.st.owned = fake.st.owned.filter(o => o.cosmetic !== 'wings_big'); fake.st.colors = []; delete tester.colors; tester.coins = 0;
       delete fake.cosmetics.cape_shop.rarity; fake.st.wishlist = [];
       ok('(be) sklep i przedmioty 1.2.0: rzadkość, lista życzeń, Stać mnie, potwierdzenie dużego zakupu, kolory, sortowanie, ulubione');
+
+      // Etap 7 (1.2.0): emotka ze sklepu — rodzaj Emotki, miniatura z pozy, podgląd ruchu, zakup, „Pokaż” i pasek ruchu postaci
+      fake.cosmetics.emote_robot = { id: 'emote_robot', name: 'Robot', type: 'emote', image_url: null, texture: null, price: 600, rarity: 'epic' };
+      tester.coins = 700;
+      await w.click('#cos-tabs [data-t="shop"]');
+      await w.click('#cos-kinds [data-k="emote"]');
+      await w.waitForFunction(() => [...document.querySelectorAll('#cos-box .cosi.shopi')].map(e => e.dataset.id).join() === 'emote_robot');
+      assert.ok(await w.$('.cosi[data-id="emote_robot"] svg.emo-thumb'), 'miniatura emotki z pozy');
+      await w.click('.cosi[data-id="emote_robot"] b');
+      await w.waitForSelector('#cos-emotes[data-now="robot"]', { state: 'attached' });
+      await w.click('.cosi[data-id="emote_robot"] button:has-text("Kup")');
+      await w.waitForSelector('#buy-go');
+      await shot('emote-buy.png');
+      await w.click('#buy-go');
+      await until(() => fake.st.owned.some(o => o.user === tester.id && o.cosmetic === 'emote_robot'));
+      await w.waitForFunction(() => !document.getElementById('unlock'), null, { timeout: 5000 });
+      await w.click('#cos-tabs [data-t="mine"]');
+      await w.waitForSelector('.cosi[data-id="emote_robot"] button[data-emote="robot"]');
+      assert.match(await w.textContent('.cosi[data-id="emote_robot"]'), /W kole emotek w grze/);
+      assert.ok(await w.$('#cos-emotes button[data-e="robot"]'), 'kupiona emotka na pasku ruchu postaci');
+      await w.click('#cos-emotes button[data-e="stand"]');
+      await w.click('.cosi[data-id="emote_robot"] button[data-emote="robot"]');
+      await w.waitForSelector('#cos-emotes button.on[data-e="robot"]');
+      await shot('emote-mine.png');
+      await w.click('#cos-emotes button[data-e="stand"]');
+      await w.click('#cos-kinds [data-k="all"]');
+      delete fake.cosmetics.emote_robot; fake.st.owned = fake.st.owned.filter(o => o.cosmetic !== 'emote_robot'); tester.coins = 0;
+      ok('(bj) emotka ze sklepu: rodzaj Emotki, miniatura z pozy, podgląd ruchu, zakup, „Pokaż” i pasek ruchu postaci');
     }
 
     // Postać w Kosmetykach (0.47.3): okna z postacią 3D od razu oddają kontekst WebGL (wcześniej po kilkunastu przeglądarka
@@ -765,7 +793,7 @@ function png(w, h, px) {
     assert.equal(await w.textContent('#cos-kinds [data-k="pet"] .kn'), '1', 'jeden pet');
     assert.equal(await w.textContent('#cos-kinds [data-k="all"] .kn'), String(fake.st.owned.filter(o => o.user === tester.id).length), 'wszystkie moje');
     assert.equal(new Set(await w.$$eval('#cos-kinds .kind', l => l.map(b => Math.round(b.getBoundingClientRect().top)))).size, 1, 'rodzaje w jednej linii');
-    assert.equal(await w.$$eval('#cos-kinds .kind svg', l => l.length), 9, 'ikony');
+    assert.equal(await w.$$eval('#cos-kinds .kind svg', l => l.length), 10, 'ikony (od 1.2.0 także Emotki)');
     await w.locator('#cos-kinds').screenshot({ path: path.join(OUT, 'cos-kinds.png') });
     await w.click('#cos-kinds [data-k="pet"]');
     await w.waitForFunction(() => [...document.querySelectorAll('.cosi')].every(c => c.dataset.id.startsWith('pet_')) && document.querySelector('.cosi[data-id="pet_kotek"] canvas.modelth'));

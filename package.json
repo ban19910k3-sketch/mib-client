@@ -108,7 +108,10 @@
         "from": "mod-dist",
         "to": "mod",
         "filter": [
-          "*.jar"
+          "mib-mods.json",
+          "mib-dock.jar",
+          "mib-mod-forge-1.8.9.jar",
+          "mib-mod-fabric-1.21.11.jar"
         ]
       }
     ],

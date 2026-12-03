@@ -362,7 +362,7 @@ public final class ModuleCatalog {
 				new TextSetting("text3", "Wiadomość 3", "Message 3", "", 100))),
 		new ModuleDef("emotes", "Emotes", Category.OTHER, "Emotki postaci: przytrzymaj B, żeby wybrać z koła, krótkie B włącza emotkę z ustawień",
 			"Character emotes: hold B to pick one from the wheel, a quick B press plays the one from settings", "smile", false, null, list(
-				new ChoiceSetting("emote", "Emotka (krótkie B)", "Emote (quick B)", "wave", Emotes.IDS, Emotes.PL, Emotes.EN),
+				new ChoiceSetting("emote", "Emotka (krótkie B)", "Emote (quick B)", "wave", Emotes.IDS, java.util.Arrays.copyOf(Emotes.PL, Emotes.IDS.length), java.util.Arrays.copyOf(Emotes.EN, Emotes.IDS.length)),
 				new IntSetting("seconds", "Czas (sekundy)", "Duration (seconds)", 4, 2, 10, 1),
 				bool("camera", "Pokaż postać od przodu", "Show yourself from the front", true))),
 		new ModuleDef("keybind_search", "Keybind search", Category.OTHER, "Wyszukiwarka w ustawieniach klawiszy (Sterowanie)",

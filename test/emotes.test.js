@@ -1,0 +1,69 @@
+// Etap 7 (1.2.0): emotki ze sklepu widoczne w grze — pozy wspólne z modem (Emotes.java), most z grą (emote-request.json,
+// emotes.json), kosmetyki dla menu gry bez emotek (emotki idą osobno, do koła emotek)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs'), path = require('path'), os = require('os');
+const P = require('../lib/profile');
+const M = require('../lib/mibmod');
+
+test('emotePose: te same liczby co Emotes.java (Stage7Test)', () => {
+  for (const id of [...P.EMOTES_FREE, ...P.EMOTES_SHOP]) assert.ok(Array.isArray(P.emotePose(id, 0.3)) && P.emotePose(id, 0.3).length === 18, id);
+  assert.equal(P.emotePose('nope', 0), null);
+  const { HEAD, RIGHT_ARM, RIGHT_LEG } = P.EMOTE_PART;
+  const s = P.emotePose('salute', 1.0);
+  assert.equal(s[RIGHT_ARM], -0.35);
+  assert.equal(s[RIGHT_ARM + 2], -2.25);
+  assert.equal(s[HEAD], -0.12);
+  assert.ok(Number.isNaN(s[RIGHT_LEG]), 'salut nie rusza nóg');
+  assert.ok(Math.abs(P.emotePose('robot', 0.1)[RIGHT_ARM] + Math.PI / 2) < 1e-9);
+  assert.equal(P.emotePose('robot', 0.4)[RIGHT_ARM], 0);
+  assert.equal(P.emotePose('robot', 0.4)[HEAD + 1], -0.4);
+  assert.ok(Math.abs(P.emotePose('laugh', 1.0)[RIGHT_ARM] - (-0.75 + 0.07 * Math.sin(1.0 * Math.PI * 2 * 4))) < 1e-9);
+  // darmowe jak w Stage5LogicTest: machanie ręką w górze, nogi bez zmian
+  assert.ok(P.emotePose('wave', 0)[RIGHT_ARM] < -2);
+  assert.ok(Number.isNaN(P.emotePose('wave', 0)[RIGHT_LEG]));
+  assert.equal(P.emoteOf({ id: 'emote_heart' }), 'heart');
+  assert.equal(P.emoteOf({ id: 'emote_nope' }), null);
+  assert.equal(P.emoteOf({ id: 'cape_x' }), null);
+});
+
+test('kosmetyki dla menu gry: emotki osobno (koło emotek), bez kafelków', () => {
+  const j = JSON.parse(M.cosmeticsPayload({ loggedIn: true, items: [
+    { id: 'cape_a', name: 'Peleryna', type: 'cape', equipped: true, texture: 'data:image/png;base64,AAAA' },
+    { id: 'emote_heart', name: 'Serce', type: 'emote', texture: null },
+    { id: 'emote_robot', name: 'Robot', type: 'emote', texture: null },
+  ] }));
+  assert.deepEqual(j.items.map(x => x.id), ['cape_a']);
+  assert.deepEqual(j.emotes, ['heart', 'robot']);
+  assert.deepEqual(M.SHOP_EMOTES, P.EMOTES_SHOP, 'te same emotki w lib/mibmod.js i lib/profile.js');
+  assert.deepEqual(M.FREE_EMOTES, P.EMOTES_FREE);
+});
+
+test('most: emotka z gry do bazy i emotki graczy obok do emotes.json', async () => {
+  const now = 1_000_000;
+  assert.deepEqual(M.readEmote(JSON.stringify({ id: 'heart', len: 4000, at: now - 500 }), now), { id: 'heart', len: 4000 });
+  assert.equal(M.readEmote(JSON.stringify({ id: 'heart', len: 4000, at: now - 60000 }), now), null, 'stara prośba');
+  assert.equal(M.readEmote(JSON.stringify({ id: 'nope', at: now }), now), null);
+  assert.equal(M.readEmote('zły', now), null);
+  assert.equal(M.readEmote(JSON.stringify({ id: 'wave', len: 1e9, at: now }), now).len, 15000);
+  const out = JSON.parse(M.emotesPayload([{ uuid: '069A79F4-44E9-4726-A5BE-FCA90E38AAF5', name: 'Notch', emote: 'robot', age: 1500, len: 5000 }, { emote: 'zle', age: 1 }, { name: 'x y', emote: 'wave', age: 1 }], now));
+  assert.deepEqual(out.emotes[0], { uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Notch', id: 'robot', start: now - 1500, len: 5000 });
+  assert.equal(out.emotes.length, 2);
+  assert.equal(out.emotes[1].name, null, 'zły nick pominięty');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-emote-'));
+  const sent = [], asked = [];
+  let t = now;
+  const b = M.createBridge({ dir, accounts: () => ({ list: [] }), onSwitch: async () => {}, now: () => t,
+    players: async () => [{ uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Notch' }],
+    onEmote: async e => { sent.push(e); }, emotes: async req => { asked.push(req); return [{ uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Notch', emote: 'heart', age: 200, len: 3000 }]; } });
+  fs.writeFileSync(path.join(dir, 'players-request.json'), JSON.stringify({ ids: ['069a79f4-44e9-4726-a5be-fca90e38aaf5'], names: ['Notch'] }));
+  fs.writeFileSync(path.join(dir, 'emote-request.json'), JSON.stringify({ id: 'wave', len: 5000, at: t }));
+  for (let i = 0; i < 3; i++) { await b.pollOnce(); t += 1000; }
+  assert.deepEqual(sent, [{ id: 'wave', len: 5000 }], 'emotka zgłoszona raz');
+  assert.ok(!fs.existsSync(path.join(dir, 'emote-request.json')));
+  assert.ok(asked.length >= 1, 'gracz MiB obok: pytanie o emotki');
+  const e = JSON.parse(fs.readFileSync(path.join(dir, 'emotes.json'), 'utf8'));
+  assert.equal(e.emotes[0].id, 'heart');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

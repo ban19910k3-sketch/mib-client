@@ -93,9 +93,9 @@ public final class FairyWingsLayer extends RenderLayer<AbstractClientPlayer, Pla
 			leftLeg.visible = false;
 		}
 
-		/** Skrzydła odchylone do tyłu o 0,8 rad i machające (jak w launcherze: 4,2 rad na sekundę, ±0,22). */
-		void flap(float ageInTicks) {
-			float a = 0.8f + (float) Math.sin(ageInTicks / 20f * 4.2f) * 0.22f;
+		/** Skrzydła odchylone do tyłu o 0,8 rad i machające (jak w launcherze: 4,2 rad na sekundę, ±0,22); od 1.2.0 przy skoku i spadaniu szybciej i szerzej (Motion.fairy). */
+		void flap(float ageInTicks, boolean air) {
+			float a = pl.mibclient.mod.core.Motion.fairy(ageInTicks / 20.0, air);
 			right.yRot = a;
 			left.yRot = -a;
 		}
@@ -104,13 +104,13 @@ public final class FairyWingsLayer extends RenderLayer<AbstractClientPlayer, Pla
 		@Override
 		public void setupAnim(AvatarRenderState s) {
 			super.setupAnim(s);
-			flap(s.ageInTicks);
+			flap(s.ageInTicks, ((MibSelfState) s).mib$air());
 		}
 		//#elif MC >= 1.21.2
 		@Override
 		public void setupAnim(PlayerRenderState s) {
 			super.setupAnim(s);
-			flap(s.ageInTicks);
+			flap(s.ageInTicks, ((MibSelfState) s).mib$air());
 		}
 		//#endif
 	}
@@ -147,7 +147,7 @@ public final class FairyWingsLayer extends RenderLayer<AbstractClientPlayer, Pla
 		if (tex == null) return;
 		MibClient.hooks.add("fairy_drawn");
 		getParentModel().copyPropertiesTo(model);
-		model.flap(age);
+		model.flap(age, m.fairyAir(p));
 		//#if MC >= 1.21
 		model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutout(tex)), light, LivingEntityRenderer.getOverlayCoords(p, 0f));
 		//#else

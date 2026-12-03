@@ -13,16 +13,34 @@ public final class Emotes {
 	private Emotes() {
 	}
 
+	/** Darmowe emotki (każdy gracz ma je od razu). */
 	public static final String[] IDS = {"wave", "dance", "clap", "point", "cheer", "dab", "take_l", "floss", "facepalm", "zombie"};
-	public static final String[] PL = {"Machanie", "Taniec", "Klaskanie", "Wskazywanie", "Radość", "Dab", "Take the L", "Floss", "Facepalm", "Zombie"};
-	public static final String[] EN = {"Wave", "Dance", "Clap", "Point", "Cheer", "Dab", "Take the L", "Floss", "Facepalm", "Zombie"};
+	/** Emotki ze sklepu MiB (od 1.2.0): kosmetyk „emote_<id>” w bazie; gracz ma je w cosmetics.json (pole emotes). */
+	public static final String[] SHOP = {"salute", "heart", "shrug", "think", "robot", "laugh"};
+	public static final String[] PL = {"Machanie", "Taniec", "Klaskanie", "Wskazywanie", "Radość", "Dab", "Take the L", "Floss", "Facepalm", "Zombie",
+			"Salut", "Serce", "Wzruszenie ramion", "Myślenie", "Robot", "Śmiech"};
+	public static final String[] EN = {"Wave", "Dance", "Clap", "Point", "Cheer", "Dab", "Take the L", "Floss", "Facepalm", "Zombie",
+			"Salute", "Heart", "Shrug", "Think", "Robot", "Laugh"};
 
 	public static final int HEAD = 0, BODY = 3, RIGHT_ARM = 6, LEFT_ARM = 9, RIGHT_LEG = 12, LEFT_LEG = 15;
 	private static final float N = Float.NaN;
 
 	public static String label(String id, boolean pl) {
 		int i = Arrays.asList(IDS).indexOf(id);
+		if (i < 0 && (i = Arrays.asList(SHOP).indexOf(id)) >= 0) i += IDS.length;
 		return i < 0 ? id : (pl ? PL : EN)[i];
+	}
+
+	/** Czy to emotka ze sklepu (trzeba ją mieć). */
+	public static boolean shop(String id) {
+		return Arrays.asList(SHOP).contains(id);
+	}
+
+	/** Emotki gracza: darmowe i kupione (owned — id bez „emote_”, w kolejności sklepu). */
+	public static String[] available(java.util.Collection<String> owned) {
+		java.util.List<String> out = new java.util.ArrayList<String>(Arrays.asList(IDS));
+		if (owned != null) for (String id : SHOP) if (owned.contains(id)) out.add(id);
+		return out.toArray(new String[0]);
 	}
 
 	private static float[] keep() {
@@ -98,6 +116,51 @@ public final class Emotes {
 			set(p, RIGHT_ARM, -0.48 * in, 0, -2.44 * in);
 			set(p, LEFT_ARM, 0, 0, 0);
 			set(p, HEAD, 0.45 * in, 0.18 * Math.sin(t * Math.PI * 1.6), 0);
+			return p;
+		}
+		// ===== emotki ze sklepu (od 1.2.0; te same liczby w emotePose w lib/profile.js launchera — podgląd w sklepie) =====
+		if ("salute".equals(id)) {
+			// dłoń przy czole z boku, głowa lekko w górę
+			float[] p = keep();
+			set(p, RIGHT_ARM, -0.35 * in, -0.3 * in, -2.25 * in);
+			set(p, LEFT_ARM, 0, 0, 0);
+			set(p, HEAD, -0.12 * in, 0, 0);
+			return p;
+		}
+		if ("heart".equals(id)) {
+			// ręce nad głową złożone w serce, które bije
+			double b = 0.06 * Math.max(0, Math.sin(t * Math.PI * 2 * 1.2));
+			float[] p = arms(-2.75 * in, -0.42 * in - b, -2.75 * in, 0.42 * in + b);
+			set(p, HEAD, -0.15 * in, 0, 0);
+			return p;
+		}
+		if ("shrug".equals(id)) {
+			// ręce lekko przed siebie i w bok, głowa przechylona — co sekundę od nowa
+			double k = Math.abs(Math.sin(t * Math.PI * 0.9));
+			float[] p = arms(-0.55 * k, 0.55 * k, -0.55 * k, -0.55 * k);
+			set(p, HEAD, 0, 0, 0.22 * k);
+			return p;
+		}
+		if ("think".equals(id)) {
+			// prawa dłoń przy brodzie, lewa ręka pod łokciem, głowa przechylona i kiwa się powoli
+			float[] p = arms(-1.95 * in, -0.75 * in, -0.75 * in, 0.55 * in);
+			set(p, HEAD, 0.12 * in, 0.18 * in, 0.12 * in + 0.05 * Math.sin(t * Math.PI));
+			return p;
+		}
+		if ("robot".equals(id)) {
+			// ruchy skokowe co 0,3 s: ręce na zmianę zgięte do przodu i w górę, głowa w lewo i w prawo
+			int step = (int) Math.floor(t / 0.3) % 4;
+			double[] r = {-Math.PI / 2, 0, -Math.PI / 2, -Math.PI}, l = {0, -Math.PI / 2, -Math.PI, -Math.PI / 2};
+			float[] p = arms(r[step], 0, l[step], 0);
+			set(p, HEAD, 0, step % 2 == 0 ? 0.4 : -0.4, 0);
+			return p;
+		}
+		if ("laugh".equals(id)) {
+			// ręce na brzuchu, głowa odchylona do tyłu i trzęsie się ze śmiechu
+			double sh = 0.07 * Math.sin(t * Math.PI * 2 * 4);
+			float[] p = arms(-0.75 * in + sh, -0.45 * in, -0.75 * in - sh, 0.45 * in);
+			set(p, HEAD, -0.35 * in + sh, 0, 0);
+			set(p, BODY, -0.05 * in, 0, 0);
 			return p;
 		}
 		if ("zombie".equals(id)) {

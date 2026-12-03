@@ -45,6 +45,7 @@ import pl.mibclient.mod.core.Config;
 import pl.mibclient.mod.core.Cosmetics;
 import pl.mibclient.mod.core.MibPlayers;
 import pl.mibclient.mod.core.Pets;
+import pl.mibclient.mod.core.Motion;
 import pl.mibclient.mod.core.Friends;
 import pl.mibclient.mod.core.HudEditorModel;
 import pl.mibclient.mod.core.HudView;
@@ -331,6 +332,8 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		tickFreelook(c);
 		tickCosmetics(c);
 		tickPets(c);
+		// emotki innych graczy MiB (od 1.2.0): emotes.json czytany co 5 ticków, nie przy każdym rysowaniu postaci
+		if (bridge != null && c.level != null && !emotesFixed && ++emotesTick % 5 == 0) otherEmotes = bridge.emotes();
 		if (!tryIds.isEmpty() && !(Input.screen(c) instanceof MenuScreen)) endTryOn();
 		while (stopwatchKey.consumeClick()) {
 			if (modules.isOn("stopwatch") && Input.screen(c) == null) pvp.meters.stopwatch.press(System.currentTimeMillis());
@@ -947,6 +950,70 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		return e == null ? null : e.petName;
 	}
 
+	// ===== Ruch kosmetyków i emotki innych graczy (od 1.2.0) =====
+	private int emotesTick;
+	private pl.mibclient.mod.core.PlayerEmotes otherEmotes = pl.mibclient.mod.core.PlayerEmotes.NONE;
+	private boolean emotesFixed;
+
+	/** Test gry: emotki innych graczy bez launchera. */
+	public void emotesForTest(pl.mibclient.mod.core.PlayerEmotes e) {
+		otherEmotes = e;
+		emotesFixed = true;
+	}
+
+	/** Emotka innego gracza MiB (z launchera, emotes.json) jako poza ciała albo null. */
+	public float[] emoteFor(AbstractClientPlayer p) {
+		if (p == Minecraft.getInstance().player || !modules.isOn("emotes")) return null;
+		float[] pose = otherEmotes.pose(p.getUUID(), p.getScoreboardName(), System.currentTimeMillis());
+		if (pose != null) hooks.add("emote_other");
+		return pose;
+	}
+
+	/** Gracz w powietrzu (skok, spadanie): skrzydła machają; nie przy szybowaniu na elytrze, w wodzie i na wierzchowcu. */
+	public static boolean airborne(net.minecraft.world.entity.LivingEntity p) {
+		//#if MC >= 1.20
+		boolean ground = p.onGround();
+		//#else
+		boolean ground = p.isOnGround();
+		//#endif
+		return !ground && !p.isFallFlying() && !p.isInWater() && !p.isPassenger();
+	}
+
+	@Override
+	public boolean cosMotion() {
+		return config == null || config.cosMotion();
+	}
+
+	@Override
+	public void setCosMotion(boolean on) {
+		if (config == null) return;
+		config.setCosMotion(on);
+		config.save();
+	}
+
+	/** Odchylenie peleryny w stopniach (Motion.cape: bieg, deszcz, burza) albo 0 przy wyłączonym ruchu. */
+	public float capeWave(AbstractClientPlayer p) {
+		if (!cosMotion()) return 0;
+		double dx = p.getX() - p.xo, dz = p.getZ() - p.zo;
+		Minecraft c = Minecraft.getInstance();
+		int wind = c.level == null ? 0 : Motion.wind(c.level.isRaining(), c.level.isThundering());
+		hooks.add("cape_wave");
+		return Motion.cape(System.currentTimeMillis() / 1000.0, Math.sqrt(dx * dx + dz * dz), wind, p.getUUID().hashCode());
+	}
+
+	/** Rozłożenie skrzydeł MiB (jak elytra) przy skoku i spadaniu (Motion.wingSpread) albo NaN. */
+	public float wingSpread(AbstractClientPlayer p) {
+		if (!cosMotion() || elytraWingsFor(p) == null) return Float.NaN;
+		float s = Motion.wingSpread(System.currentTimeMillis() / 1000.0, airborne(p), p.getUUID().hashCode());
+		if (!Float.isNaN(s)) hooks.add("wings_flap");
+		return s;
+	}
+
+	/** Skrzydła wróżki w powietrzu machają szybciej (przy wyłączonym ruchu zawsze jak na ziemi). */
+	public boolean fairyAir(AbstractClientPlayer p) {
+		return cosMotion() && airborne(p);
+	}
+
 	/** Tekstura peta do narysowania: własny zawsze, innych graczy tylko przy włączonym „Pety innych graczy”. */
 	public MibId petFor(AbstractClientPlayer p) {
 		if (p != Minecraft.getInstance().player && !showPets()) return null;
@@ -1280,6 +1347,8 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					applyCosmetic("wings", "test:wings", cos("cape"));
 					applyCosmetic("hat", "test:hat", cos("cape"));
 					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+					// skok ze skrzydłami MiB (od 1.2.0): w powietrzu machają
+					c.player.setDeltaMovement(0, 0.42, 0);
 					break;
 				case 8:
 					shot(c, "07-cape");
@@ -1316,7 +1385,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					Input.open(c, null);
 					java.util.List<String> miss = new java.util.ArrayList<>();
 					for (String h : new String[] {"cape", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
-							"back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn"}) if (!hooks.contains(h)) miss.add(h);
+							"back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn", "cape_wave", "wings_flap"}) if (!hooks.contains(h)) miss.add(h);
 					System.out.println("[MIB-SMOKE] cosmetics " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 					// motyw świąteczny (-Dmib.theme): ozdoby na ekranie ładowania, tytułowym i w pauzie, przyciski święta
 					miss.clear();

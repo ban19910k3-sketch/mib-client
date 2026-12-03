@@ -181,14 +181,22 @@ public final class Extras {
 		}
 	}
 
-	/** Włącza emotkę id na czas z ustawień (z koła albo krótkim naciśnięciem klawisza). */
+	/** Emotki gracza: darmowe i kupione w sklepie MiB (cosmetics.json, od 1.2.0). */
+	public String[] emotes() {
+		pl.mibclient.mod.core.Cosmetics cs = mib.cosmetics();
+		return Emotes.available(cs == null ? null : cs.emotes);
+	}
+
+	/** Włącza emotkę id na czas z ustawień (z koła albo krótkim naciśnięciem klawisza); emotkę ze sklepu tylko kupioną. */
 	public void playEmote(String id) {
 		Minecraft c = Minecraft.getInstance();
-		if (c.player == null || Emotes.pose(id, 0) == null) return;
+		if (c.player == null || Emotes.pose(id, 0) == null || !java.util.Arrays.asList(emotes()).contains(id)) return;
 		long now = System.currentTimeMillis();
 		emote = id;
 		emoteStart = now;
 		emoteEnd = now + mib.intOpt("emotes", "seconds") * 1000L;
+		// inni gracze MiB zobaczą ją przez launcher (od 1.2.0)
+		if (mib.bridge != null) mib.bridge.requestEmote(id, emoteEnd - now, now);
 		if (mib.boolOpt("emotes", "camera") && emoteCameraBefore == null) {
 			emoteCameraBefore = c.options.getCameraType();
 			c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);

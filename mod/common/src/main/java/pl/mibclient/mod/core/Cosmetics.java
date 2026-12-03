@@ -15,6 +15,8 @@ public final class Cosmetics {
 	public String petName;
 	/** Zestawy kosmetyków z launchera (od 0.47.3): klik w menu zakłada cały strój. */
 	public List<Outfit> outfits = Collections.emptyList();
+	/** Emotki ze sklepu, które gracz ma (od 1.2.0; id bez „emote_”). */
+	public java.util.Set<String> emotes = Collections.emptySet();
 
 	/** Zestaw: id, nazwa (1–24 znaki) i ile jego przedmiotów gracz już nie ma. */
 	public static final class Outfit {

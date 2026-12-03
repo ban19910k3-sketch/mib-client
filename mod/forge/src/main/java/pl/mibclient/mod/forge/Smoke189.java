@@ -140,6 +140,8 @@ final class Smoke189 {
 				mib.applyCosmetic("wings", "test:wings", cos("cape"));
 				mib.applyCosmetic("hat", "test:hat", cos("cape"));
 				c.gameSettings.thirdPersonView = 1;
+				// skok ze skrzydłami MiB (od 1.2.0): w powietrzu machają
+				c.thePlayer.motionY = 0.42;
 				break;
 			}
 			case 11:
@@ -179,7 +181,7 @@ final class Smoke189 {
 				restore();
 				List<String> miss = new ArrayList<String>();
 				for (String h : new String[] {"cape", "cape_on_player", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
-						"back_drawn", "fairy_drawn", "aura_drawn", "hud"}) if (!Mib189.hooks.contains(h)) miss.add(h);
+						"back_drawn", "fairy_drawn", "aura_drawn", "hud", "cape_wave", "wings_flap"}) if (!Mib189.hooks.contains(h)) miss.add(h);
 				System.out.println("[MIB-SMOKE] cosmetics " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 				miss.clear();
 				String id = pl.mibclient.mod.core.Theme.ID;

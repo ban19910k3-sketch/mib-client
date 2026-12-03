@@ -120,6 +120,12 @@ public final class LauncherBridge {
 			}
 			c.outfits = java.util.Collections.unmodifiableList(outfits);
 		}
+		// emotki ze sklepu (od 1.2.0): id bez „emote_”, tylko znane
+		if (m.get("emotes") instanceof List) {
+			java.util.Set<String> em = new java.util.LinkedHashSet<String>();
+			for (Object o : (List<?>) m.get("emotes")) if (o instanceof String && pl.mibclient.mod.core.modules.Emotes.shop((String) o)) em.add((String) o);
+			c.emotes = java.util.Collections.unmodifiableSet(em);
+		}
 		if (m.get("pet") instanceof Map) {
 			Map<?, ?> p = (Map<?, ?>) m.get("pet");
 			c.petMode = Pets.mode(p.get("mode") instanceof String ? (String) p.get("mode") : null);
@@ -160,6 +166,33 @@ public final class LauncherBridge {
 		playersBytes = b;
 		playersParsed = b == null ? MibPlayers.NONE : MibPlayers.parse(new String(b, StandardCharsets.UTF_8));
 		return playersParsed;
+	}
+
+	private byte[] emotesBytes;
+	private PlayerEmotes emotesParsed = PlayerEmotes.NONE;
+
+	/** Emotki innych graczy MiB z emotes.json (od 1.2.0; plik parsowany tylko po zmianie). */
+	public PlayerEmotes emotes() {
+		byte[] b;
+		try {
+			File f = new File(dir, "emotes.json");
+			b = f.isFile() ? Files.readAllBytes(f.toPath()) : null;
+		} catch (IOException e) {
+			b = null;
+		}
+		if (java.util.Arrays.equals(b, emotesBytes)) return emotesParsed;
+		emotesBytes = b;
+		emotesParsed = b == null ? PlayerEmotes.NONE : PlayerEmotes.parse(new String(b, StandardCharsets.UTF_8));
+		return emotesParsed;
+	}
+
+	/** Własna emotka dla innych graczy MiB (od 1.2.0): launcher zgłasza ją do bazy MiB; len = czas emotki w ms. */
+	public void requestEmote(String id, long len, long now) {
+		Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+		m.put("id", id);
+		m.put("len", len);
+		m.put("at", now);
+		write("emote-request.json", m);
 	}
 
 	/** Katalogi z obrazkami od launchera (od 0.40.0): główki znajomych i miniatury kosmetyków. */

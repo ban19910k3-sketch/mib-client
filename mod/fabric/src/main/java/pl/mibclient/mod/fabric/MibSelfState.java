@@ -53,4 +53,18 @@ public interface MibSelfState {
 	boolean mib$run();
 
 	void mib$extra(MibId pet, MibId tail, MibId back, int petMode, int petSide, boolean sleep, boolean run);
+
+	/** Emotka innego gracza MiB (od 1.2.0): poza ciała (Emotes.pose) albo null. */
+	float[] mib$emote();
+
+	void mib$emote(float[] pose);
+
+	/** Ruch kosmetyków (od 1.2.0): odchylenie peleryny w stopniach, rozłożenie skrzydeł MiB (NaN = zwykły ruch gry), gracz w powietrzu. */
+	float mib$cape();
+
+	float mib$spread();
+
+	boolean mib$air();
+
+	void mib$motion(float cape, float spread, boolean air);
 }
