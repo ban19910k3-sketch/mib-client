@@ -1389,3 +1389,18 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 .sess-r.cur{border-color:color-mix(in srgb,var(--am) 45%,var(--edge))}
 .sess>.b{align-self:flex-start;margin-top:4px}
 .msg:not(.me) .mtools{right:auto;left:6px}
+/* ===== Panel admina (od 1.2.0) ===== */
+.mod-box{display:flex;flex-direction:column;gap:8px}
+.mod-row select{padding:7px 10px;font-size:13px}
+.pview{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px;font-size:13px}
+.pv-l{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pv-l b{font-weight:600;overflow-wrap:anywhere}
+.lv{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.lv-row{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.lv-bar{height:10px;border-radius:999px;background:var(--slab2);overflow:hidden}
+.lv-bar i{display:block;height:100%;background:var(--am);border-radius:999px}
+.appeal{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.appeal textarea{width:100%}
+#bcast{position:fixed;top:calc(var(--top-h,56px) + 8px);left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;max-width:min(720px,90vw);padding:10px 14px;border-radius:var(--r-sm);background:var(--slab);border:1px solid color-mix(in srgb,var(--am) 55%,var(--edge2));box-shadow:0 12px 32px -8px rgba(0,0,0,.5);font-size:13px}
+#bcast b{color:var(--am-hi);white-space:nowrap}
+#bcast span{flex:1;min-width:0}

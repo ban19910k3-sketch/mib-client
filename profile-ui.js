@@ -50,6 +50,7 @@
     code_used_up: 'Ten kod został już wykorzystany.',
     code_already_used: 'Ten kod został już odebrany na Twoim profilu.',
     already_owned: 'Masz już ten przedmiot.',
+    appeal_length: 'Odwołanie: od 10 do 1000 znaków.', appeal_open: 'Masz już odwołanie, które czeka na odpowiedź.', appeal_wait: 'Następne odwołanie możesz napisać po 7 dniach od odpowiedzi.', not_banned: 'Twoje konto nie jest zablokowane.',
     secret_like: 'Ta wiadomość wygląda na hasło albo token. Nie wysyłaj ich nikomu — nawet znajomemu ani administracji MiB.', muted: 'Administracja MiB wyciszyła Twój czat na jakiś czas.', message_missing: 'Tej wiadomości już nie ma.', reaction_invalid: 'Tej reakcji nie ma na liście.',
     not_owned: 'Nie masz tego przedmiotu.', color_missing: 'Tego koloru już nie ma — odśwież Kosmetyki.', wishlist_full: 'Lista życzeń jest pełna (najwyżej 50 przedmiotów).', gift_date_invalid: 'Wybierz dzień od jutra do roku naprzód.',
     loader_mismatch: 'Kopia używa innego loadera (Fabric/Forge) niż ta wersja na tym komputerze. Usuń mody tej wersji albo wybierz inną wersję gry.',
@@ -272,7 +273,8 @@
         st.bugsFound ? h('em', { class: 'tag hunter', id: 'pf-hunter', title: T('Nagrodzone zgłoszenia błędów') }, T('Łowca błędów') + (st.bugsFound > 1 ? ' ×' + st.bugsFound : '')) : null),
       st.banned ? h('div', { class: 'card ban', id: 'pf-ban', role: 'alert' }, h('b', {}, T('Konto MiB zablokowane')),
         h('p', {}, T('Twórca MiB Client zablokował to konto za łamanie zasad.') + (st.banReason ? ' ' + T('Powód:') + ' ' + st.banReason : '')),
-        h('p', { class: 'mut' }, T('Grać możesz dalej, ale nie napiszesz do znajomych, nie zaprosisz nikogo i nie wyślesz pomysłu, a w grze nie widać Twojego logo MiB i kosmetyków.')))
+        st.bannedUntil ? h('p', {}, T('Blokada kończy się') + ' ' + new Date(st.bannedUntil).toLocaleString(LANG === 'en' ? 'en-GB' : 'pl-PL', { dateStyle: 'medium', timeStyle: 'short' }) + '.') : null,
+        h('p', { class: 'mut' }, T('Grać możesz dalej, ale nie napiszesz do znajomych, nie zaprosisz nikogo i nie wyślesz pomysłu, a w grze nie widać Twojego logo MiB i kosmetyków.')), appealBox())
         : st.warnings ? h('p', { class: 'warnline', id: 'pf-warn' }, T('Ostrzeżenia od twórcy MiB Client') + ': ' + st.warnings + '/4') : null,
       h('div', { class: 'idrow' }, h('span', { class: 'mono', id: 'pf-id' }, st.mibId),
         h('button', { class: 'b ghost', id: 'pf-copy', on: { click: async () => toast(T(await copyText(st.mibId) ? 'Skopiowano' : 'Nie udało się skopiować')) } }, T('Kopiuj ID'))),
@@ -294,6 +296,27 @@
         h('div', { class: 'row' },
           h('button', { class: 'b danger', on: { click: () => { $('pdel-n').value = ''; $('pdel-go').disabled = true; $('pdel').classList.add('on'); $('pdel-n').focus(); } } }, T('Usuń profil')))),
     ];
+  }
+  // Odwołanie od bana (od 1.2.0): jedno naraz; po odrzuceniu następne po 7 dniach
+  function appealBox() {
+    const box = h('div', { class: 'appeal', id: 'pf-appeal' }, h('p', { class: 'mut' }, T('Wczytywanie…')));
+    mib.call('prof:myAppeal').then(a => {
+      const ST = { open: 'Twoje odwołanie czeka na odpowiedź administracji.', accepted: 'Odwołanie przyjęte.', rejected: 'Odwołanie odrzucone.' };
+      const wait = a && a.status === 'rejected' && Date.now() - new Date(a.answered_at) < 7 * 864e5;
+      const info = a && !a.error && a.status ? [h('p', {}, h('b', {}, T(ST[a.status] || '')), a.answer ? ' ' + T('Odpowiedź') + ': „' + a.answer + '”' : '')] : [];
+      if ((a && a.status === 'open') || wait) { box.replaceChildren(...info, wait ? h('p', { class: 'mut' }, T('Następne odwołanie możesz napisać po 7 dniach od odpowiedzi.')) : ''); return; }
+      const ta = h('textarea', { id: 'pf-appeal-body', maxlength: 1000, rows: 3, placeholder: T('Napisz, dlaczego blokada powinna zostać zdjęta (co najmniej 10 znaków).') }), err = errBox();
+      const go = h('button', { class: 'b', type: 'button', id: 'pf-appeal-go', on: { click: async () => {
+        go.disabled = true; err.textContent = '';
+        const r = await mib.call('prof:appeal', { body: ta.value });
+        go.disabled = false;
+        if (r && r.error) { err.textContent = msg(r.error); return; }
+        toast(T('Odwołanie wysłane. Administracja odpowie w launcherze.'));
+        box.replaceChildren(h('p', {}, h('b', {}, T(ST.open))));
+      } } }, T('Wyślij odwołanie'));
+      box.replaceChildren(...info, h('h4', {}, T('Odwołanie od blokady')), ta, err, h('div', { class: 'row' }, go));
+    });
+    return box;
   }
   // Wizytówka (od 1.1.0): opis i ulubiony serwer — znajomi widzą je na Twojej karcie razem z odznakami
   function cardSection() {
@@ -2093,6 +2116,29 @@
     $('news-ok').focus();
   }
   mib.on('news:popup', showNews);
+  // Wiadomość od administracji (od 1.2.0): okno z „Przeczytane”, kolejne po kolei
+  async function showStaff(list) {
+    const m = (list || [])[0];
+    if (!m || $('staff-pop')) return;
+    const close = async () => { ov.remove(); await mib.call('prof:staffRead', { id: m.id }); const l = await mib.call('prof:staffMessages'); if (Array.isArray(l) && l.length) showStaff(l); };
+    const ov = h('div', { class: 'ov on', id: 'staff-pop' }, h('div', { class: 'm news-m', role: 'dialog', 'aria-label': T('Wiadomość od administracji MiB') },
+      h('small', { class: 'gift-kicker' }, T('Wiadomość od administracji MiB') + ' · ' + fmtDate(m.created_at)),
+      h('h3', {}, m.title), h('p', { class: 'lg' }, m.body),
+      h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'b', id: 'staff-ok', type: 'button', on: { click: close } }, T('Przeczytane')))));
+    document.body.append(ov);
+    $('staff-ok').focus();
+  }
+  mib.on('staff:msg', l => { if (st.loggedIn) showStaff(l); });
+  // Komunikat do grających (od 1.2.0): pasek u góry, do zamknięcia albo końca komunikatu
+  mib.on('broadcast', b => {
+    const old = $('bcast'); if (old) old.remove();
+    const el = h('div', { id: 'bcast', role: 'alert' }, h('b', {}, T('Komunikat MiB')), h('span', {}, b.body),
+      h('button', { class: 'b ghost sm', type: 'button', on: { click: () => el.remove() } }, T('OK')));
+    document.body.append(el);
+    if (window.mibSfx) mibSfx.note();
+    const left = new Date(b.until) - Date.now();
+    if (left > 0) setTimeout(() => el.remove(), Math.min(left, 3600000));
+  });
 
   // ===== Kopia modów na stronie Moje mody =====
   async function modsShown(gv) {
@@ -2248,6 +2294,7 @@
     st = r && (r.loggedIn || r.offline || r.needsProfile) ? r : { loggedIn: false };
     mibSync.profile = !!st.loggedIn;
     // Panel admina tylko dla konta admina (i tak pilnuje tego baza)
+    window.mibStaffRole = st.staffRole || (st.admin ? 'admin' : null);
     document.querySelector('.nav[data-p="admin"]').hidden = !st.admin;
     if (!st.admin && $('p-admin').classList.contains('on')) go('home');
     if (st.admin && window.mibAdminBadge) mibAdminBadge();

@@ -1346,6 +1346,8 @@ function png(w, h, px) {
     await w.waitForFunction(() => /^1500$/.test(document.getElementById('ap-coins-bal').textContent));
     await w.fill('#ap-coins', '-9999999');
     await w.click('#ap-coins-go');
+    await w.waitForSelector('#cfm:has-text("To duża kwota")'); // 1.2.0: duża kwota — jeszcze jedno pytanie
+    await w.click('#cfm-ok');
     await w.waitForSelector('.toast:has-text("najwyżej milion")');
     assert.equal(fake.st.users.find(u => u.nick === 'Tester_1').coins, 1500, 'saldo po zmianach w panelu');
     await w.click('#ap-coins-hist');
@@ -1368,6 +1370,50 @@ function png(w, h, px) {
     await until(() => !fake.st.owned.some(o => o.user === tid));
     await w.waitForFunction(() => !document.querySelector('#ap-owned') && !document.querySelector('#ap-grant-all').disabled);
     ok('(ap) gracze: daj wszystkie i zabierz wszystkie przedmioty, zwijana lista');
+    // (bg) 1.2.0: podgląd gracza, wyciszenie, wiadomość od administracji, rola i znaczek twórcy
+    {
+      const t1 = fake.st.users.find(u => u.nick === 'Tester_1');
+      await w.waitForSelector('#ap-view');
+      await w.selectOption('#ap-detail .mute-for', '60');
+      await w.click('#ap-detail .mod-row button:has-text("Wycisz")');
+      await until(() => t1.mutedUntil > Date.now());
+      await w.waitForSelector('#ap-view:has-text("Wyciszony do")');
+      await w.fill('#ap-msg-t', 'Zasady czatu');
+      await w.fill('#ap-msg-b', 'Prosimy o kulturę na czacie.');
+      await w.click('#ap-msg-go');
+      await until(() => (fake.st.staffMsgs || []).some(m => m.user === t1.id && m.title === 'Zasady czatu'));
+      await w.check('#ap-creator');
+      await until(() => t1.creator === true);
+      await w.selectOption('#ap-role', 'helper');
+      await until(() => t1.role === 'helper');
+      await w.selectOption('#ap-role', '');
+      await until(() => !t1.role);
+      await w.uncheck('#ap-creator');
+      t1.mutedUntil = null;
+      // komunikat do grających i rabat na rodzaj
+      await w.click('[data-tab="ann"]');
+      await w.fill('#ab-text', 'Prace na serwerze za 5 minut');
+      await w.click('#ab-go'); await w.click('#cfm-ok');
+      await until(() => fake.st.bcast && fake.st.bcast.body === 'Prace na serwerze za 5 minut');
+      await w.click('[data-tab="cos"]');
+      await w.waitForSelector('#ad-add');
+      await w.selectOption('#ad-kind', 'pet');
+      await w.fill('#ad-pct', '30');
+      await w.fill('#ad-until-d', new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
+      await w.click('#ad-add');
+      await w.waitForSelector('#ad-list .arow:has-text("−30% · Pety")');
+      fake.st.discounts = []; fake.st.bcast = null;
+      // nowe zakładki: Odwołania i Nazwy
+      await w.click('[data-tab="appeals"]');
+      await w.waitForSelector('#aa2-list .empty');
+      await w.click('[data-tab="names"]');
+      await w.waitForSelector('#an-list');
+      await w.click('[data-tab="players"]');
+      await w.waitForFunction(() => /Tester_1/.test(document.getElementById('ap-res').textContent));
+      await w.click('#ap-res .arow:has-text("Tester_1")');
+      await w.waitForSelector('#ap-del');
+      ok('(bg) panel admina 1.2.0: podgląd gracza, wyciszenie, wiadomość, rola, twórca, komunikat, rabat, odwołania, nazwy');
+    }
     assert.equal(await w.isDisabled('#ap-del'), true, 'najpierw trzeba wpisać nick');
     await w.fill('#ap-del-nick', 'Tester_1');
     await w.click('#ap-del');

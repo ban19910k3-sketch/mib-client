@@ -5,7 +5,7 @@ const P = require('./lib/profile');
 const SESSION = 'mib-session.json', QUEUE = 'mib-stats-queue.json', REVIEW = 'mib-mod-review.json';
 const QUEUE_MAX = 200;
 // Funkcje panelu admina; baza i tak sprawdza, czy wywołuje je admin
-const ADMIN_FNS = new Set(['admin_set_creator', 'admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
+const ADMIN_FNS = new Set(['admin_set_staff', 'admin_list_staff', 'admin_mute', 'admin_player_view', 'admin_appeals', 'admin_answer_appeal', 'admin_message', 'admin_broadcast', 'admin_end_broadcast', 'admin_names', 'admin_clear_name', 'admin_launcher_stats', 'admin_refund', 'admin_save_discount', 'admin_discounts', 'admin_delete_discount', 'admin_set_creator', 'admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
   'admin_save_cosmetic', 'admin_delete_cosmetic', 'admin_create_codes', 'admin_list_codes', 'admin_delete_code',
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
@@ -119,7 +119,9 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     // baza bez schema.sql z 0.35.0
     if (s === 'old') return authed(t => supa.rpc('is_admin', {}, t)).then(Boolean, () => false);
     if (!s || !s.admin) return false;
-    return !!s.unlocked || adminUnlock();
+    // rola od 1.2.0: admin, moderator albo pomocnik (stara baza: admin)
+    const role = s.role || 'admin';
+    return (s.unlocked || (await adminUnlock())) ? role : false;
   }
 
   async function state() {
@@ -130,16 +132,18 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     try {
       const sel = cols => authed(t2 => supa.select('profiles', 'select=' + cols + '&id=eq.' + sess.userId, t2)), base = 'nick,num,founder,created_at,playtime_min,launches,version_stats,bugs_found';
       // ostrzeżenia i ban od 0.20.0, konto Minecraft od 0.26.0; baza bez nowego schema.sql: profil działa bez nich
-      const [p] = await sel(base + ',warnings,banned_at,ban_reason,mc_name,mc_uuid')
+      // ban czasowy od 1.2.0 (banned_until); starsza baza bez niego
+      const [p] = await sel(base + ',warnings,banned_at,banned_until,ban_reason,mc_name,mc_uuid')
+        .catch(e => (e.code === 'schema_outdated' ? sel(base + ',warnings,banned_at,ban_reason,mc_name,mc_uuid') : Promise.reject(e)))
         .catch(e => (e.code === 'schema_outdated' ? sel(base + ',warnings,banned_at,ban_reason') : Promise.reject(e)))
         .catch(e => (e.code === 'schema_outdated' ? sel(base) : Promise.reject(e)));
       if (!p) return { needsProfile: true }; // konto bez profilu: gracz wybiera nick i dokańcza profil
       const admin = await adminCheck();
       safe.presence({ soft: true }); // znajomi od razu widzą, że launcher działa (nie częściej niż co minutę)
       return {
-        admin,
+        admin: !!admin, staffRole: admin === true ? 'admin' : admin || null,
         loggedIn: true, nick: p.nick, mibId: P.formatMibId(p.num), founder: p.founder, createdAt: p.created_at, bugsFound: p.bugs_found || 0,
-        warnings: p.warnings || 0, banned: !!p.banned_at, banReason: p.ban_reason || null,
+        warnings: p.warnings || 0, banned: !!p.banned_at && !(p.banned_until && new Date(p.banned_until) <= new Date(now())), bannedUntil: p.banned_until || null, banReason: p.ban_reason || null,
         playtimeMin: p.playtime_min, launches: p.launches, versionStats: p.version_stats || {}, mcName: p.mc_name || null, mcUuid: p.mc_uuid || null,
       };
     } catch (e) {
@@ -501,6 +505,13 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       if (P.secretLike(b)) return { error: 'secret_like' };
       return { result: await authed(t => supa.rpc('message_send', { p_to: id, p_body: b, ...(Number.isInteger(reply) ? { p_reply: reply } : {}) }, t)) };
     },
+    // ===== 1.2.0: odwołanie od bana, wiadomości od administracji, komunikat do grających, wersja launchera =====
+    appeal: ({ body }) => authed(t => supa.rpc('ban_appeal', { p_body: String(body || '').slice(0, 1000) }, t)).then(id => ({ id })),
+    myAppeal: () => authed(t => supa.rpc('my_appeal', {}, t)),
+    staffMessages: () => authed(t => supa.rpc('my_staff_messages', {}, t)),
+    staffRead: ({ id }) => authed(t => supa.rpc('staff_message_read', { p_id: id }, t)).then(() => ({ ok: true })),
+    broadcast: () => supa.rpc('live_broadcast', {}),
+    launcherHello: ({ install, version, os }) => supa.rpc('launcher_hello', { p_install: install, p_version: version, p_os: os }).then(() => ({ ok: true })),
     // ===== 1.2.0: reakcje, „pisze…”, aktywne sesje =====
     react: ({ id, emoji }) => authed(t => supa.rpc('message_react', { p_id: id, p_emoji: emoji || null }, t)).then(() => ({ ok: true })),
     typing: ({ id }) => authed(t => supa.rpc('typing_ping', { p_to: id }, t)).then(() => ({ ok: true })),
@@ -581,7 +592,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
-  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors', react: 'prof:react', typing: 'prof:typing', isTyping: 'prof:isTyping', sessionHello: 'prof:sessionHello', sessions: 'prof:sessions', endSession: 'prof:endSession', endOthers: 'prof:endOthers',
+  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors', appeal: 'prof:appeal', myAppeal: 'prof:myAppeal', staffMessages: 'prof:staffMessages', staffRead: 'prof:staffRead', react: 'prof:react', typing: 'prof:typing', isTyping: 'prof:isTyping', sessionHello: 'prof:sessionHello', sessions: 'prof:sessions', endSession: 'prof:endSession', endOthers: 'prof:endOthers',
   outfits: 'prof:outfits', outfitSave: 'prof:outfitSave', outfitWear: 'prof:outfitWear', outfitDelete: 'prof:outfitDelete' };
 
 function register(ipcMain, api) {

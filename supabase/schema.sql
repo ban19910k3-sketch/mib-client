@@ -1349,6 +1349,7 @@ declare
 begin
   if v_me is null then raise exception 'not_logged_in'; end if;
   if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if private.muted(v_me) then raise exception 'muted'; end if;
   if v_party is null then raise exception 'party_none'; end if;
   if length(v_body) = 0 then raise exception 'message_empty'; end if;
   if length(v_body) > 300 then raise exception 'message_long'; end if;
@@ -3385,6 +3386,19 @@ language sql stable security definer set search_path = '' as $$
       or lower(m.name) = any (select lower(x) from unnest((coalesce(p_names, '{}'::text[]))[1:200]) x));
 $$;
 
+-- Rabat na rodzaj przedmiotów (od 1.2.0, panel admina): np. −30% na wszystkie pety do niedzieli; z okazją dnia liczy się niższa cena
+create table if not exists private.discounts (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('all', 'cape', 'hat', 'mask', 'wings', 'aura', 'pet', 'tail', 'back')),
+  percent integer not null check (percent between 5 and 90),
+  ends_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create or replace function private.sale_percent(p_type text) returns integer
+language sql stable security definer set search_path = '' as $$
+  select coalesce(max(percent), 0) from private.discounts where ends_at > now() and (kind = 'all' or kind = p_type);
+$$;
+revoke all on function private.sale_percent(text) from public, anon, authenticated;
 -- Okazje dnia: 4 przedmioty ze sklepu 25% taniej, wybierane na każdy dzień tak samo dla wszystkich (skrót id i daty)
 create or replace function private.deal_ids(p_day date) returns text[]
 language sql stable security definer set search_path = '' as $$
@@ -3396,7 +3410,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 create or replace function private.deal_price(p_cosmetic text, p_day date) returns integer
 language sql stable security definer set search_path = '' as $$
-  select case when p_cosmetic = any (private.deal_ids(p_day)) then greatest(1, round(c.price * 0.75)::int) else c.price end
+  select least(case when p_cosmetic = any (private.deal_ids(p_day)) then greatest(1, round(c.price * 0.75)::int) else c.price end,
+    greatest(1, round(c.price * (100 - private.sale_percent(c.type)) / 100.0)::int))
   from public.cosmetics c where c.id = p_cosmetic;
 $$;
 revoke all on function private.deal_ids(date), private.deal_price(text, date) from public, anon, authenticated;
@@ -3445,6 +3460,7 @@ language sql stable security definer set search_path = '' as $$
         'price', case when private.on_sale(c.id, me.day) then private.deal_price(c.id, me.day) end,
         'full', case when private.on_sale(c.id, me.day) then c.price end,
         'deal', c.price is not null and c.id = any (private.deal_ids(me.day)),
+        'sale', private.sale_percent(c.type),
         'colors', (select count(*) from public.cosmetic_colors k where k.cosmetic_id = c.id),
         'wish', exists (select 1 from private.wishlist w where w.user_id = me.id and w.cosmetic_id = c.id),
         'owned', private.has_cosmetic(me.id, c.id)) order by c.price nulls last, c.name)
@@ -3748,6 +3764,439 @@ revoke all on function public.message_send(uuid, text, bigint), public.messages_
   public.friends_list(), public.session_hello(text), public.my_sessions(), public.end_session(uuid), public.end_other_sessions() from public, anon;
 grant execute on function public.message_send(uuid, text, bigint), public.messages_with(uuid, bigint), public.message_react(bigint, text), public.typing_ping(uuid), public.is_typing(uuid),
   public.friends_list(), public.session_hello(text), public.my_sessions(), public.end_session(uuid), public.end_other_sessions() to authenticated;
+
+-- ===== Panel admina (od 1.2.0) =====
+-- Role: moderator (zgłoszenia, ostrzeżenia, wyciszenia, bany, odwołania, nazwy, wizytówki) i pomocnik (zgłoszenia,
+-- ostrzeżenia, wyciszenie do 24 godzin). Panel w ich launcherze ma tylko te zakładki; sesję potwierdza Mojang jak u admina
+-- (admin_unlock: konto Minecraft profilu). Ról nie da się nadać adminowi ani odebrać mu uprawnień.
+create table if not exists private.staff (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  role text not null check (role in ('moderator', 'helper')),
+  added_at timestamptz not null default now()
+);
+create or replace function private.staff_role(p_user uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when exists (select 1 from private.admins where user_id = p_user) then 'admin' else (select role from private.staff where user_id = p_user) end;
+$$;
+create or replace function private.unlocked() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.admin_unlocks u where u.user_id = auth.uid() and u.session_id = private.session_id() and u.until > now());
+$$;
+-- p_helper: pomocnik też może; wynik: rola wołającego
+create or replace function private.need_mod(p_helper boolean default false) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare v_role text := private.staff_role(auth.uid());
+begin
+  if v_role is null then raise exception 'not_admin'; end if;
+  if not private.unlocked() then raise exception 'admin_locked'; end if;
+  if v_role = 'helper' and not p_helper then raise exception 'not_admin'; end if;
+  return v_role;
+end $$;
+revoke all on function private.staff_role(uuid), private.unlocked(), private.need_mod(boolean) from public, anon, authenticated;
+-- konto chronione: admin i ludzie z rolą (moderator może ukarać pomocnika, admin każdego z rolą)
+create or replace function private.protected(p_target uuid, p_by text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case private.staff_role(p_target) when 'admin' then true when 'moderator' then p_by <> 'admin' when 'helper' then p_by = 'helper' else false end;
+$$;
+revoke all on function private.protected(uuid, text) from public, anon, authenticated;
+
+create or replace function public.admin_status() returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('admin', private.staff_role(auth.uid()) is not null, 'role', private.staff_role(auth.uid()), 'unlocked', private.unlocked() and private.staff_role(auth.uid()) is not null);
+$$;
+create or replace function public.admin_unlock(p_name text, p_server_id text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v json;
+  v_sid uuid := private.session_id();
+  v_mc uuid;
+  v_until timestamptz := now() + interval '12 hours';
+begin
+  if private.staff_role(auth.uid()) is null then raise exception 'not_admin'; end if;
+  if v_sid is null then raise exception 'no_session'; end if;
+  v := private.mojang_verify(p_name, p_server_id);
+  if v ->> 'error' is not null then return v; end if;
+  select mc_uuid into v_mc from public.profiles where id = auth.uid();
+  if v_mc is null or v_mc <> (v ->> 'uuid')::uuid then return json_build_object('error', 'not_admin_account'); end if;
+  delete from private.admin_unlocks where until < now();
+  insert into private.admin_unlocks (session_id, user_id, until) values (v_sid, auth.uid(), v_until)
+    on conflict (session_id) do update set user_id = excluded.user_id, until = excluded.until;
+  return json_build_object('ok', true, 'until', v_until);
+end $$;
+create or replace function public.admin_set_staff(p_user uuid, p_role text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  if p_role is not null and p_role not in ('moderator', 'helper') then raise exception 'role_invalid'; end if;
+  if exists (select 1 from private.admins where user_id = p_user) then raise exception 'cannot_ban_admin'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'player_missing'; end if;
+  if p_role is null then delete from private.staff where user_id = p_user;
+  else insert into private.staff (user_id, role) values (p_user, p_role) on conflict (user_id) do update set role = excluded.role; end if;
+  delete from private.admin_unlocks where user_id = p_user and p_role is null;
+end $$;
+create or replace function public.admin_list_staff() returns table (id uuid, nick text, num bigint, role text, added_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  return query select p.id, p.nick, p.num, s.role, s.added_at from private.staff s join public.profiles p on p.id = s.user_id order by s.role, p.nick;
+end $$;
+
+-- Ban czasowy (1, 7, 30 dni …): po czasie konto samo wraca (is_banned patrzy na banned_until)
+alter table public.profiles add column if not exists banned_until timestamptz;
+create or replace function private.is_banned(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = p and banned_at is not null and (banned_until is null or banned_until > now()));
+$$;
+
+-- Zgłoszenia i kary z rolami
+create or replace function public.admin_list_reports()
+returns table (id bigint, reporter text, user_id uuid, nick text, num bigint, warnings integer, banned boolean, reason text, note text, messages jsonb, status text, created_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_mod(true);
+  return query
+    select r.id, rp.nick, p.id, p.nick, p.num, p.warnings, private.is_banned(p.id), r.reason, r.note, r.messages, r.status, r.created_at
+    from private.reports r join public.profiles p on p.id = r.user_id left join public.profiles rp on rp.id = r.reporter_id
+    order by r.status = 'new' desc, r.created_at desc limit 200;
+end $$;
+create or replace function public.admin_count_new_reports() returns integer
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_mod(true);
+  return (select count(*) from private.reports where status = 'new');
+end $$;
+create or replace function public.admin_dismiss_report(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_mod(true);
+  update private.reports set status = 'dismissed' where id = p_id;
+  if not found then raise exception 'report_missing'; end if;
+end $$;
+-- Ostrzeżenia wygasają po 90 dniach: do bana (4.) liczą się tylko świeże
+-- (zdjęcie bana i przyjęte odwołanie zerują je: cleared_at)
+alter table private.warnings add column if not exists cleared_at timestamptz;
+create or replace function public.admin_warn(p_user uuid, p_reason text, p_report bigint) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_by text := private.need_mod(true);
+  v_n integer;
+begin
+  if v_reason is null or length(v_reason) > 300 then raise exception 'warn_reason'; end if;
+  if private.protected(p_user, v_by) then raise exception 'cannot_ban_admin'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'player_missing'; end if;
+  if private.is_banned(p_user) then raise exception 'already_banned'; end if;
+  v_n := (select count(*) from private.warnings where user_id = p_user and created_at > now() - interval '90 days' and cleared_at is null) + 1;
+  update public.profiles set warnings = v_n where id = p_user;
+  insert into private.warnings (user_id, num, reason) values (p_user, v_n, v_reason);
+  if v_n >= 4 then
+    update public.profiles set banned_at = now(), banned_until = null, ban_reason = v_reason where id = p_user;
+    delete from private.presence where user_id = p_user;
+  end if;
+  if p_report is not null then update private.reports set status = case when v_n >= 4 then 'banned' else 'warned' end where id = p_report; end if;
+  return json_build_object('warnings', v_n, 'banned', v_n >= 4);
+end $$;
+-- Liczba świeżych ostrzeżeń dla gracza i panelu
+create or replace function private.active_warnings(p_user uuid) returns integer
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int from private.warnings where user_id = p_user and created_at > now() - interval '90 days' and cleared_at is null;
+$$;
+revoke all on function private.active_warnings(uuid) from public, anon, authenticated;
+drop function if exists public.admin_ban(uuid, text, bigint);
+create or replace function public.admin_ban(p_user uuid, p_reason text, p_report bigint, p_days integer default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_by text := private.need_mod(false);
+begin
+  if v_reason is null or length(v_reason) > 300 then raise exception 'warn_reason'; end if;
+  if p_days is not null and (p_days < 1 or p_days > 365) then raise exception 'ban_days'; end if;
+  if private.protected(p_user, v_by) then raise exception 'cannot_ban_admin'; end if;
+  if private.is_banned(p_user) then raise exception 'already_banned'; end if;
+  update public.profiles set banned_at = now(), ban_reason = v_reason, banned_until = case when p_days is null then null else now() + make_interval(days => p_days) end where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+  delete from private.presence where user_id = p_user;
+  if p_report is not null then update private.reports set status = 'banned' where id = p_report; end if;
+end $$;
+create or replace function public.admin_unban(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  update public.profiles set banned_at = null, banned_until = null, ban_reason = null, warnings = 0 where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+  update private.warnings set seen_at = coalesce(seen_at, now()), cleared_at = coalesce(cleared_at, now()) where user_id = p_user;
+  update private.appeals set status = 'accepted', answered_at = coalesce(answered_at, now()) where user_id = p_user and status = 'open';
+end $$;
+create or replace function public.admin_list_banned()
+returns table (id uuid, nick text, num bigint, banned_at timestamptz, ban_reason text, warnings integer)
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  return query select p.id, p.nick, p.num::bigint, p.banned_at, p.ban_reason || case when p.banned_until is not null then ' (do ' || to_char(p.banned_until at time zone 'Europe/Warsaw', 'DD.MM.YYYY HH24:MI') || ')' else '' end,
+    private.active_warnings(p.id)
+    from public.profiles p where private.is_banned(p.id) order by p.banned_at desc;
+end $$;
+-- Wyciszenie czatu (znajomi i party): minuty, 0 = koniec; pomocnik najwyżej 24 godziny
+create or replace function public.admin_mute(p_user uuid, p_minutes integer) returns timestamptz
+language plpgsql security definer set search_path = '' as $$
+declare v_by text := private.need_mod(true); v_until timestamptz;
+begin
+  if p_minutes is null or p_minutes < 0 or p_minutes > 525600 or (v_by = 'helper' and p_minutes > 1440) then raise exception 'mute_minutes'; end if;
+  if private.protected(p_user, v_by) then raise exception 'cannot_ban_admin'; end if;
+  v_until := case when p_minutes = 0 then null else now() + make_interval(mins => p_minutes) end;
+  update public.profiles set muted_until = v_until where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+  return v_until;
+end $$;
+create or replace function public.admin_find_players(p_q text)
+returns table (id uuid, num bigint, nick text, email text, created_at timestamptz, founder boolean, playtime_min integer, launches integer,
+  warnings integer, banned boolean, ban_reason text, coins integer, bio text, fav_server text)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  q text := trim(coalesce(p_q, ''));
+  like_q text := '%' || replace(replace(replace(trim(coalesce(p_q, '')), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  v_admin boolean := private.need_mod(true) = 'admin';
+begin
+  -- moderator i pomocnik nie widzą e-maili ani coinsów
+  return query
+    select p.id, p.num, p.nick, case when v_admin then u.email::text end, p.created_at, p.founder, p.playtime_min, p.launches, private.active_warnings(p.id), private.is_banned(p.id), p.ban_reason,
+      case when v_admin then p.coins end, p.bio, p.fav_server
+    from public.profiles p join auth.users u on u.id = p.id
+    where q = ''
+       or (q ~* '^(MIB-)?[0-9]{1,12}$' and p.num = regexp_replace(upper(q), '^MIB-', '')::bigint)
+       or p.nick ilike like_q or (v_admin and u.email ilike like_q)
+    order by p.num desc limit 20;
+end $$;
+create or replace function public.admin_clear_card(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  update public.profiles set bio = null, fav_server = null where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+end $$;
+
+-- Gracz oczami admina: rola, twórca, wyciszenie, ban czasowy, świeże ostrzeżenia, saldo, przedmioty, lista życzeń, sesje
+create or replace function public.admin_player_view(p_user uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_admin boolean := private.need_mod(true) = 'admin'; p public.profiles;
+begin
+  select * into p from public.profiles where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+  return json_build_object('nick', p.nick, 'num', p.num, 'role', private.staff_role(p.id), 'creator', p.creator, 'muted_until', case when p.muted_until > now() then p.muted_until end,
+    'banned', private.is_banned(p.id), 'banned_until', p.banned_until, 'warnings', private.active_warnings(p.id), 'bio', p.bio, 'fav_server', p.fav_server,
+    'coins', case when v_admin then p.coins end, 'equipped', p.equipped, 'pet', p.pet,
+    'owned', (select count(*) from public.owned_cosmetics where user_id = p.id), 'friends', (select count(*) from private.friends where accepted and (from_id = p.id or to_id = p.id)),
+    'wishlist', (select coalesce(json_agg(c.name order by w.created_at desc), '[]'::json) from private.wishlist w join public.cosmetics c on c.id = w.cosmetic_id where w.user_id = p.id),
+    'sessions', case when v_admin then (select count(*) from auth.sessions where user_id = p.id) end,
+    'appeal', (select json_build_object('id', a.id, 'body', a.body, 'status', a.status, 'created_at', a.created_at) from private.appeals a where a.user_id = p.id order by a.id desc limit 1),
+    'playtime_min', p.playtime_min, 'created_at', p.created_at);
+end $$;
+
+-- Odwołania od bana: jedno otwarte naraz, po odrzuceniu następne po 7 dniach; przyjęcie zdejmuje bana
+create table if not exists private.appeals (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  body text not null check (length(body) between 10 and 1000),
+  status text not null default 'open' check (status in ('open', 'accepted', 'rejected')),
+  answer text check (answer is null or length(answer) <= 500),
+  created_at timestamptz not null default now(),
+  answered_at timestamptz
+);
+create or replace function public.ban_appeal(p_body text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid(); v_body text := btrim(regexp_replace(coalesce(p_body, ''), '[[:cntrl:]]+', ' ', 'g')); v_id bigint;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not private.is_banned(v_me) then raise exception 'not_banned'; end if;
+  if length(v_body) < 10 or length(v_body) > 1000 then raise exception 'appeal_length'; end if;
+  if exists (select 1 from private.appeals where user_id = v_me and status = 'open') then raise exception 'appeal_open'; end if;
+  if exists (select 1 from private.appeals where user_id = v_me and status = 'rejected' and answered_at > now() - interval '7 days') then raise exception 'appeal_wait'; end if;
+  insert into private.appeals (user_id, body) values (v_me, v_body) returning id into v_id;
+  return v_id;
+end $$;
+create or replace function public.my_appeal() returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', a.id, 'status', a.status, 'answer', a.answer, 'created_at', a.created_at, 'answered_at', a.answered_at)
+  from private.appeals a where a.user_id = (select auth.uid()) order by a.id desc limit 1;
+$$;
+create or replace function public.admin_appeals(p_open boolean default true)
+returns table (id bigint, user_id uuid, nick text, num bigint, ban_reason text, body text, status text, answer text, created_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  return query select a.id, p.id, p.nick, p.num, p.ban_reason, a.body, a.status, a.answer, a.created_at
+    from private.appeals a join public.profiles p on p.id = a.user_id where (not coalesce(p_open, true) or a.status = 'open') order by a.status = 'open' desc, a.id desc limit 100;
+end $$;
+create or replace function public.admin_answer_appeal(p_id bigint, p_accept boolean, p_answer text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_user uuid;
+begin
+  perform private.need_mod(false);
+  update private.appeals set status = case when p_accept then 'accepted' else 'rejected' end, answer = nullif(left(btrim(coalesce(p_answer, '')), 500), ''), answered_at = now()
+    where id = p_id and status = 'open' returning user_id into v_user;
+  if v_user is null then raise exception 'appeal_missing'; end if;
+  if p_accept then
+    update public.profiles set banned_at = null, banned_until = null, ban_reason = null, warnings = 0 where id = v_user;
+    update private.warnings set seen_at = coalesce(seen_at, now()), cleared_at = coalesce(cleared_at, now()) where user_id = v_user;
+  end if;
+end $$;
+
+-- Wiadomość od administracji do jednego gracza: okno w launcherze i powiadomienie w grze
+create table if not exists private.staff_messages (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null check (length(title) between 1 and 80),
+  body text not null check (length(body) between 1 and 1000),
+  by_user uuid,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create or replace function public.admin_message(p_user uuid, p_title text, p_body text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v_id bigint;
+begin
+  perform private.need_mod(false);
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'player_missing'; end if;
+  if nullif(btrim(coalesce(p_title, '')), '') is null or nullif(btrim(coalesce(p_body, '')), '') is null then raise exception 'message_empty'; end if;
+  insert into private.staff_messages (user_id, title, body, by_user) values (p_user, left(btrim(p_title), 80), left(btrim(p_body), 1000), auth.uid()) returning id into v_id;
+  return v_id;
+end $$;
+create or replace function public.my_staff_messages() returns table (id bigint, title text, body text, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select m.id, m.title, m.body, m.created_at from private.staff_messages m where m.user_id = (select auth.uid()) and m.read_at is null order by m.id;
+$$;
+create or replace function public.staff_message_read(p_id bigint) returns void
+language sql security definer set search_path = '' as $$
+  update private.staff_messages set read_at = now() where id = p_id and user_id = (select auth.uid()) and read_at is null;
+$$;
+
+-- Komunikat do wszystkich, którzy mają teraz włączony launcher (np. „Prace za 5 minut”): okienko i powiadomienie w grze
+create table if not exists private.broadcasts (
+  id bigint generated always as identity primary key,
+  body text not null check (length(body) between 1 and 200),
+  until timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create or replace function public.admin_broadcast(p_body text, p_minutes integer) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v_id bigint;
+begin
+  perform private.need_admin();
+  if nullif(btrim(coalesce(p_body, '')), '') is null or length(btrim(p_body)) > 200 then raise exception 'message_long'; end if;
+  if p_minutes is null or p_minutes < 1 or p_minutes > 1440 then raise exception 'broadcast_minutes'; end if;
+  insert into private.broadcasts (body, until) values (btrim(p_body), now() + make_interval(mins => p_minutes)) returning id into v_id;
+  return v_id;
+end $$;
+create or replace function public.admin_end_broadcast() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  update private.broadcasts set until = now() where until > now();
+end $$;
+create or replace function public.live_broadcast() returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', b.id, 'body', b.body, 'until', b.until) from private.broadcasts b where b.until > now() order by b.id desc limit 1;
+$$;
+grant execute on function public.live_broadcast() to anon, authenticated;
+
+-- Moderacja nazw: imiona petów i nazwy zestawów (panel sprawdza filtrem przekleństw), „Wyczyść” zmienia je na domyślne
+create or replace function public.admin_names() returns table (kind text, id text, user_id uuid, nick text, name text)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  return query
+    select 'pet'::text, p.id::text, p.id, p.nick, p.pet ->> 'name' from public.profiles p where coalesce(p.pet ->> 'name', '') <> ''
+    union all
+    select 'outfit'::text, o.id::text, p.id, p.nick, o.name from private.outfits o join public.profiles p on p.id = o.user_id
+    order by 4 limit 1000;
+end $$;
+create or replace function public.admin_clear_name(p_kind text, p_id text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_mod(false);
+  if p_kind = 'pet' then update public.profiles set pet = coalesce(pet, '{}'::jsonb) || '{"name": ""}'::jsonb where id = p_id::uuid;
+  elsif p_kind = 'outfit' then update private.outfits set name = 'Zestaw ' || id where id = p_id::bigint;
+  else raise exception 'name_kind'; end if;
+  if not found then raise exception 'name_missing'; end if;
+end $$;
+
+-- Wersje launchera i systemy: losowy numer instalacji (jak przy raportach błędów), wersja i system, raz na uruchomienie
+create table if not exists private.launcher_installs (
+  install text primary key check (install ~ '^[0-9a-f]{16}$'),
+  version text not null check (version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'),
+  os text not null check (os in ('win32', 'darwin', 'linux')),
+  seen_at timestamptz not null default now()
+);
+create or replace function public.launcher_hello(p_install text, p_version text, p_os text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_install !~ '^[0-9a-f]{16}$' or p_version !~ '^[0-9]+\.[0-9]+\.[0-9]+$' or p_os not in ('win32', 'darwin', 'linux') then return; end if;
+  insert into private.launcher_installs (install, version, os) values (p_install, p_version, p_os)
+    on conflict (install) do update set version = excluded.version, os = excluded.os, seen_at = now();
+end $$;
+revoke all on function public.launcher_hello(text, text, text) from public;
+grant execute on function public.launcher_hello(text, text, text) to anon, authenticated;
+create or replace function public.admin_launcher_stats() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  return json_build_object(
+    'total', (select count(*) from private.launcher_installs where seen_at > now() - interval '30 days'),
+    'versions', coalesce((select json_agg(x order by x.n desc) from (select version, count(*) as n from private.launcher_installs where seen_at > now() - interval '30 days' group by version) x), '[]'::json),
+    'systems', coalesce((select json_agg(x order by x.n desc) from (select os, count(*) as n from private.launcher_installs where seen_at > now() - interval '30 days' group by os) x), '[]'::json));
+end $$;
+
+-- Zwrot zakupu: coinsy wracają, przedmiot znika (zakup dla siebie) albo nieodebrany prezent znika; raz na wpis
+alter table private.coin_log add column if not exists refunded_at timestamptz;
+alter table private.coin_log drop constraint if exists coin_log_kind_check;
+alter table private.coin_log add constraint coin_log_kind_check check (kind in ('admin', 'buy', 'gift', 'offer', 'daily', 'theme', 'advent', 'code', 'refund'));
+create or replace function public.admin_refund(p_log bigint) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare l private.coin_log; v integer;
+begin
+  perform private.need_admin();
+  select * into l from private.coin_log where id = p_log for update;
+  if not found or l.kind not in ('buy', 'gift') or l.delta >= 0 then raise exception 'refund_invalid'; end if;
+  if l.refunded_at is not null then raise exception 'refund_done'; end if;
+  if l.kind = 'buy' then
+    delete from public.owned_cosmetics where user_id = l.user_id and cosmetic_id = l.item and source = 'shop';
+    update public.profiles set equipped = (select coalesce(jsonb_object_agg(k, e.value), '{}'::jsonb) from jsonb_each(equipped) e(k, value) where e.value #>> '{}' <> l.item) where id = l.user_id;
+  else
+    delete from private.gifts where id = (select g.id from private.gifts g where g.from_user = l.user_id and g.user_id = l.to_user and g.cosmetic_id = l.item and g.claimed_at is null order by g.id desc limit 1);
+    if not found then raise exception 'refund_claimed'; end if;
+  end if;
+  update public.profiles set coins = coins - l.delta where id = l.user_id returning coins into v;
+  update private.coin_log set refunded_at = now() where id = l.id;
+  insert into private.coin_log (user_id, delta, balance, reason, kind, item, by_admin) values (l.user_id, -l.delta, v, 'Zwrot: ' || coalesce(l.reason, l.item), 'refund', l.item, auth.uid());
+  return v;
+end $$;
+
+-- Rabaty na rodzaj przedmiotów (tabela i liczenie ceny w sekcji sklepu 1.2.0)
+create or replace function public.admin_save_discount(p_kind text, p_percent integer, p_ends timestamptz) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v_id bigint;
+begin
+  perform private.need_admin();
+  if p_ends is null or p_ends <= now() then raise exception 'discount_end'; end if;
+  insert into private.discounts (kind, percent, ends_at) values (p_kind, p_percent, p_ends) returning id into v_id;
+  return v_id;
+exception when check_violation then raise exception 'discount_invalid';
+end $$;
+create or replace function public.admin_discounts() returns table (id bigint, kind text, percent integer, ends_at timestamptz, active boolean)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  return query select d.id, d.kind, d.percent, d.ends_at, d.ends_at > now() from private.discounts d order by d.ends_at > now() desc, d.ends_at desc limit 50;
+end $$;
+create or replace function public.admin_delete_discount(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  delete from private.discounts where id = p_id;
+end $$;
+
+revoke all on function public.ban_appeal(text), public.my_appeal(), public.my_staff_messages(), public.staff_message_read(bigint) from public, anon;
+grant execute on function public.ban_appeal(text), public.my_appeal(), public.my_staff_messages(), public.staff_message_read(bigint) to authenticated;
 
 -- panel admina: wywołać może każdy zalogowany, ale każda funkcja sama sprawdza, czy to admin
 revoke all on function private.need_admin() from public, anon, authenticated;

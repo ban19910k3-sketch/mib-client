@@ -19,7 +19,7 @@ function createFake() {
   const norm = c => String(c || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
   // Peleryna 1000 graczy (0.38.0): jak private.make_profile — profile do MIB-001000, gdy cape_1k jest w bazie
   const founderCape = u => { if (u.num <= 1000 && cosmetics.cape_1k) st.owned.push({ user: u.id, cosmetic: 'cape_1k', source: 'founder', at: new Date().toISOString() }); };
-  const profileRow = u => ({ id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, settings: u.settings || null, settings_updated_at: u.settingsAt || null, playtime_min: u.playtime || 0, launches: u.launches || 0, version_stats: u.vs || {}, equipped: u.equipped || {}, pet: u.pet || { mode: 'fly', side: 'left', name: '' }, coins: u.coins || 0, bugs_found: u.bugs || 0, warnings: u.warnings || 0, banned_at: u.banned || null, ban_reason: u.banReason || null, mc_name: u.mcName || null, mc_uuid: u.mcUuid || null, colors: u.colors || {} });
+  const profileRow = u => ({ id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, settings: u.settings || null, settings_updated_at: u.settingsAt || null, playtime_min: u.playtime || 0, launches: u.launches || 0, version_stats: u.vs || {}, equipped: u.equipped || {}, pet: u.pet || { mode: 'fly', side: 'left', name: '' }, coins: u.coins || 0, bugs_found: u.bugs || 0, warnings: u.warnings || 0, banned_at: u.banned || null, ban_reason: u.banReason || null, mc_name: u.mcName || null, mc_uuid: u.mcUuid || null, colors: u.colors || {}, banned_until: u.bannedUntil || null });
   const banned = u => !!(u && u.banned);
   // Motywy: tak jak private.theme_season, on_sale i advent_today w schema.sql (st.today podmienia dzień)
   const today = () => (st.today ? new Date(st.today + 'T12:00:00') : new Date());
@@ -87,6 +87,9 @@ function createFake() {
       }
       if (p.startsWith('/rest/v1/rpc/')) {
         const fn = p.slice(13);
+        // 1.2.0: komunikat do grających i wersja launchera — bez logowania
+        if (fn === 'live_broadcast') return json(res, 200, st.bcast && new Date(st.bcast.until) > new Date() ? st.bcast : null);
+        if (fn === 'launcher_hello') { st.installs = st.installs || []; if (!st.installs.includes(body.p_install)) st.installs.push(body.p_install); return json(res, 204); }
         // gracze MiB online (1.2.0): bez logowania, obecność z ostatnich 5 minut
         if (fn === 'mib_online') { const t = Date.now() - 300000, l = Object.values(st.presence).filter(p => (p.at || 0) > t); return json(res, 200, { online: l.length, playing: l.filter(p => p.playing).length }); }
         if (fn === 'nick_available') return json(res, 200, !st.users.some(u => u.nick.toLowerCase() === String(body.p_nick).toLowerCase()));
@@ -309,7 +312,28 @@ function createFake() {
               const r = st.reports.find(x => x.id === body.p_report); if (r) r.status = u.warnings >= 4 ? 'banned' : 'warned';
               return { warnings: u.warnings, banned: u.warnings >= 4 };
             },
-            admin_ban: () => { const u = st.users.find(x => x.id === body.p_user); u.banned = new Date().toISOString(); u.banReason = body.p_reason; const r = st.reports.find(x => x.id === body.p_report); if (r) r.status = 'banned'; return null; },
+            admin_ban: () => { const u = st.users.find(x => x.id === body.p_user); u.banned = new Date().toISOString(); u.banReason = body.p_reason; u.bannedUntil = body.p_days ? new Date(Date.now() + body.p_days * 864e5).toISOString() : null; const r = st.reports.find(x => x.id === body.p_report); if (r) r.status = 'banned'; return null; },
+            // 1.2.0: jak w schema.sql (bez ról — w atrapie zawsze admin)
+            admin_mute: () => { const u = st.users.find(x => x.id === body.p_user); if (!u) throw Object.assign(new Error('player_missing'), { pg: true }); u.mutedUntil = body.p_minutes ? Date.now() + body.p_minutes * 60000 : null; return u.mutedUntil ? new Date(u.mutedUntil).toISOString() : null; },
+            admin_player_view: () => { const u = st.users.find(x => x.id === body.p_user); if (!u) throw Object.assign(new Error('player_missing'), { pg: true });
+              return { nick: u.nick, num: u.num, role: u.role || null, creator: !!u.creator, muted_until: u.mutedUntil && u.mutedUntil > Date.now() ? new Date(u.mutedUntil).toISOString() : null, banned: !!u.banned, banned_until: u.bannedUntil || null,
+                warnings: u.warnings || 0, coins: u.coins || 0, owned: st.owned.filter(o => o.user === u.id).length, friends: st.friends.filter(f => f.accepted && (f.from === u.id || f.to === u.id)).length,
+                wishlist: (st.wishlist || []).filter(w => w.user === u.id).map(w => (cosmetics[w.cosmetic] || {}).name).filter(Boolean), sessions: 1, appeal: null, bio: u.bio || null, fav_server: u.favServer || null }; },
+            admin_set_staff: () => { const u = st.users.find(x => x.id === body.p_user); u.role = body.p_role || null; return null; },
+            admin_set_creator: () => { const u = st.users.find(x => x.id === body.p_user); u.creator = !!body.p_on; u.verified = u.creator ? 'creator' : null; return null; },
+            admin_message: () => { st.staffMsgs = st.staffMsgs || []; const m = { id: st.staffMsgs.length + 1, user: body.p_user, title: body.p_title, body: body.p_body, created_at: new Date().toISOString(), read: false }; st.staffMsgs.push(m); return m.id; },
+            admin_broadcast: () => { st.bcast = { id: (st.bcast ? st.bcast.id : 0) + 1, body: body.p_body, until: new Date(Date.now() + body.p_minutes * 60000).toISOString() }; return st.bcast.id; },
+            admin_end_broadcast: () => { if (st.bcast) st.bcast.until = new Date().toISOString(); return null; },
+            admin_appeals: () => (st.appeals || []).filter(a => body.p_open === false || a.status === 'open').map(a => { const u = st.users.find(x => x.id === a.user); return { id: a.id, user_id: a.user, nick: u.nick, num: u.num, ban_reason: u.banReason || null, body: a.body, status: a.status, answer: a.answer || null, created_at: a.at }; }),
+            admin_answer_appeal: () => { const a = (st.appeals || []).find(x => x.id === body.p_id && x.status === 'open'); if (!a) throw Object.assign(new Error('appeal_missing'), { pg: true }); a.status = body.p_accept ? 'accepted' : 'rejected'; a.answer = body.p_answer || null; if (body.p_accept) { const u = st.users.find(x => x.id === a.user); u.banned = null; u.banReason = null; u.warnings = 0; } return null; },
+            admin_names: () => st.users.filter(u => u.pet && u.pet.name).map(u => ({ kind: 'pet', id: u.id, user_id: u.id, nick: u.nick, name: u.pet.name })),
+            admin_clear_name: () => { const u = st.users.find(x => x.id === body.p_id); if (!u) throw Object.assign(new Error('name_missing'), { pg: true }); u.pet = { ...u.pet, name: '' }; return null; },
+            admin_launcher_stats: () => ({ total: (st.installs || []).length, versions: [], systems: [] }),
+            admin_discounts: () => (st.discounts || []).map(d => ({ ...d, active: new Date(d.ends_at) > new Date() })),
+            admin_save_discount: () => { st.discounts = st.discounts || []; const d = { id: st.discounts.length + 1, kind: body.p_kind, percent: body.p_percent, ends_at: body.p_ends }; if (!(d.percent >= 5 && d.percent <= 90)) throw Object.assign(new Error('discount_invalid'), { pg: true }); st.discounts.push(d); return d.id; },
+            admin_delete_discount: () => { st.discounts = (st.discounts || []).filter(d => d.id !== body.p_id); return null; },
+            admin_refund: () => { throw Object.assign(new Error('refund_invalid'), { pg: true }); },
+            admin_list_staff: () => st.users.filter(u => u.role).map(u => ({ id: u.id, nick: u.nick, num: u.num, role: u.role, added_at: u.created })),
             admin_list_banned: () => st.users.filter(u => u.banned).map(u => ({ id: u.id, nick: u.nick, num: u.num, banned_at: u.banned, ban_reason: u.banReason || null, warnings: u.warnings || 0 })),
             admin_unban: () => { const u = st.users.find(x => x.id === body.p_user); u.banned = null; u.banReason = null; u.warnings = 0; st.warnings.forEach(w => { if (w.user === u.id) w.seen = true; }); return null; },
             admin_dismiss_report: () => { const r = st.reports.find(x => x.id === body.p_id); if (!r) throw new Error('report_missing'); r.status = 'dismissed'; return null; },
@@ -594,6 +618,18 @@ function createFake() {
             return json(res, 200, { day: a.day, ...give(a.coins, a.cosmetic_id, 'advent', 'advent', String(a.day), 'Kalendarz adwentowy') });
           }
         }
+        // 1.2.0: odwołanie od bana i wiadomości od administracji
+        if (fn === 'ban_appeal') {
+          if (!banned(user)) return json(res, 400, { code: 'P0001', message: 'not_banned' });
+          const b = String(body.p_body || '').trim();
+          if (b.length < 10) return json(res, 400, { code: 'P0001', message: 'appeal_length' });
+          st.appeals = st.appeals || [];
+          if (st.appeals.some(a => a.user === user.id && a.status === 'open')) return json(res, 400, { code: 'P0001', message: 'appeal_open' });
+          const a = { id: st.appeals.length + 1, user: user.id, body: b, status: 'open', at: new Date().toISOString() }; st.appeals.push(a); return json(res, 200, a.id);
+        }
+        if (fn === 'my_appeal') { const a = (st.appeals || []).filter(x => x.user === user.id).pop(); return json(res, 200, a ? { id: a.id, status: a.status, answer: a.answer || null, created_at: a.at, answered_at: a.status === 'open' ? null : new Date().toISOString() } : null); }
+        if (fn === 'my_staff_messages') return json(res, 200, (st.staffMsgs || []).filter(m => m.user === user.id && !m.read).map(m => ({ id: m.id, title: m.title, body: m.body, created_at: m.created_at })));
+        if (fn === 'staff_message_read') { for (const m of st.staffMsgs || []) if (m.user === user.id && m.id === body.p_id) m.read = true; return json(res, 204); }
         // 1.2.0: lista życzeń i kolor kosmetyku (jak wish_toggle, friend_wishlist, set_cosmetic_color, color_textures)
         if (fn === 'wish_toggle') {
           st.wishlist = st.wishlist || [];

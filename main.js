@@ -258,6 +258,23 @@ async function watchHoliday() {
   for (const x of fresh) friendPopup({ type: 'holiday', nick: 'MiB', kind: x.kind, name: x.name, day: x.day });
 }
 // Ważna aktualność (okno): każda raz, z ostatnich 7 dni; obejrzane w mib-state.json (osobno od ustawień, które zapisuje okno)
+// Wiadomości od administracji (od 1.2.0) co minutę: okno w launcherze i okienko w grze; komunikat do grających: każdy
+// z włączonym launcherem (także bez profilu) dostaje go raz
+let staffSeen = new Set(), bcastSeen = 0;
+async function watchStaff() {
+  const l = await prof.staffMessages();
+  if (Array.isArray(l)) {
+    const fresh = l.filter(m => !staffSeen.has(m.id));
+    for (const m of fresh) { staffSeen.add(m.id); friendPopup({ type: 'news', nick: 'MiB', text: m.title, ann: { title: m.title, body: m.body } }); }
+    if (fresh.length) send('staff:msg', l);
+  }
+  const b = await prof.broadcast().catch(() => null);
+  if (b && b.id && b.id !== bcastSeen) { bcastSeen = b.id; send('broadcast', b); if (bridge) { try { bridge.notice({ type: 'news', nick: 'MiB', text: b.body }); } catch {} } }
+}
+setInterval(() => watchStaff().catch(() => {}), 60000);
+setTimeout(() => watchStaff().catch(() => {}), 9000);
+// wersja launchera i system do statystyk admina (od 1.2.0): losowy numer instalacji jak przy raportach błędów, raz na uruchomienie
+setTimeout(() => { try { const s = settingsNow(); if (s.errorReports !== false) Promise.resolve(prof.launcherHello({ install: errInstall(), version: app.getVersion(), os: process.platform })).catch(() => {}); } catch {} }, 12000);
 async function watchNews() {
   const l = await prof.announcements();
   if (!Array.isArray(l)) return;

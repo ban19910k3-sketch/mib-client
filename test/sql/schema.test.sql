@@ -2036,3 +2036,123 @@ update public.profiles set creator = false where id = '55555555-5555-5555-5555-5
 set role anon;
 select pg_temp.expect_error($q$select public.my_sessions()$q$, 'permission denied');
 reset role;
+
+-- 1.2.0 panel admina: role, ochrona kont, ban czasowy, wyciszenie, odwołania, wiadomość od administracji, komunikat,
+-- nazwy, wersje launchera, zwrot zakupu, rabat na rodzaj
+reset role;
+insert into private.admin_unlocks (session_id, user_id, until) values ('5e550000-0000-0000-0000-0000000000ad', 'aaaaaaaa-0000-0000-0000-0000000ad001', now() + interval '1 hour')
+  on conflict (session_id) do update set user_id = excluded.user_id, until = excluded.until;
+insert into private.admin_unlocks (session_id, user_id, until) values ('5e550000-0000-0000-0000-0000000000c1', '55555555-5555-5555-5555-555555555555', now() + interval '1 hour')
+  on conflict (session_id) do update set user_id = excluded.user_id, until = excluded.until;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000ad';
+select public.admin_set_staff('55555555-5555-5555-5555-555555555555', 'helper');
+select pg_temp.expect_error($q$select public.admin_set_staff('aaaaaaaa-0000-0000-0000-0000000ad001', 'helper')$q$, 'cannot_ban_admin');
+select pg_temp.expect_error($q$select public.admin_set_staff('55555555-5555-5555-5555-555555555555', 'szef')$q$, 'role_invalid');
+do $$ begin
+  assert (select role from public.admin_list_staff() where nick = 'Zapraszam') = 'helper', 'lista ról';
+  perform public.admin_set_creator('77777777-7777-7777-7777-777777777777', true);
+end $$;
+-- pomocnik: zgłoszenia, ostrzeżenia i wyciszenie do 24 h; bez banów, e-maili i coinsów
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000c1';
+do $$ begin
+  assert (public.admin_status() ->> 'role') = 'helper' and (public.admin_status() ->> 'unlocked')::boolean, 'pomocnik odblokowany';
+  assert public.admin_count_new_reports() >= 0, 'pomocnik widzi zgłoszenia';
+  assert (select email is null and coins is null from public.admin_find_players('MIB-000007')), 'pomocnik bez e-maila i coinsów';
+  assert public.admin_mute('77777777-7777-7777-7777-777777777777', 60) > now(), 'wyciszenie na godzinę';
+end $$;
+select pg_temp.expect_error($q$select public.admin_mute('77777777-7777-7777-7777-777777777777', 2000)$q$, 'mute_minutes');
+select pg_temp.expect_error($q$select public.admin_ban('77777777-7777-7777-7777-777777777777', 'x', null, 1)$q$, 'not_admin');
+select pg_temp.expect_error($q$select public.admin_give_coins('77777777-7777-7777-7777-777777777777', 5, null)$q$, 'not_admin');
+select pg_temp.expect_error($q$select public.admin_warn('aaaaaaaa-0000-0000-0000-0000000ad001', 'x', null)$q$, 'cannot_ban_admin');
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select pg_temp.expect_error($q$select public.party_send('hej')$q$, 'muted');
+-- ban czasowy i odwołanie
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+set request.jwt.claim.session_id = '5e550000-0000-0000-0000-0000000000ad';
+select pg_temp.expect_error($q$select public.admin_warn('55555555-5555-5555-5555-555555555555', 'x', null)$q$, 'cannot_ban_admin');
+select public.admin_mute('77777777-7777-7777-7777-777777777777', 0);
+select public.admin_ban('77777777-7777-7777-7777-777777777777', 'Spam w czacie', null, 7);
+select pg_temp.expect_error($q$select public.admin_ban('77777777-7777-7777-7777-777777777777', 'x', null, 400)$q$, 'ban_days');
+do $$ begin
+  assert (select ban_reason like 'Spam w czacie (do %' from public.admin_list_banned() where id = '77777777-7777-7777-7777-777777777777'), 'ban czasowy z datą';
+  assert (public.admin_player_view('77777777-7777-7777-7777-777777777777') ->> 'creator')::boolean, 'twórca w podglądzie';
+end $$;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select pg_temp.expect_error($q$select public.ban_appeal('krótko')$q$, 'appeal_length');
+do $$ begin perform set_config('test.appeal', public.ban_appeal('To był mój brat, przepraszam i obiecuję poprawę.')::text, false); end $$;
+select pg_temp.expect_error($q$select public.ban_appeal('Jeszcze jedno odwołanie od razu.')$q$, 'appeal_open');
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+do $$ begin
+  assert exists (select 1 from public.admin_appeals(true) where id = current_setting('test.appeal')::bigint), 'odwołanie w panelu';
+  perform public.admin_answer_appeal(current_setting('test.appeal')::bigint, true, 'Dajemy szansę.');
+end $$;
+reset role;
+do $$ begin assert not private.is_banned('77777777-7777-7777-7777-777777777777'), 'przyjęte odwołanie zdejmuje bana'; end $$;
+update public.profiles set banned_at = now() - interval '10 days', banned_until = now() - interval '1 day' where id = '66666666-6666-6666-6666-666666666666';
+do $$ begin assert not private.is_banned('66666666-6666-6666-6666-666666666666'), 'ban czasowy wygasa sam'; end $$;
+update public.profiles set banned_at = null, banned_until = null where id = '66666666-6666-6666-6666-666666666666';
+-- wiadomość od administracji i komunikat do grających
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+do $$ begin
+  perform public.admin_message('77777777-7777-7777-7777-777777777777', 'Witaj ponownie', 'Pamiętaj o zasadach czatu.');
+  perform public.admin_broadcast('Prace na serwerze MiB za 5 minut', 15);
+end $$;
+select pg_temp.expect_error($q$select public.admin_broadcast('x', 5000)$q$, 'broadcast_minutes');
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+do $$
+declare m bigint;
+begin
+  select id into m from public.my_staff_messages() where title = 'Witaj ponownie';
+  assert m is not null, 'gracz widzi wiadomość od administracji';
+  perform public.staff_message_read(m);
+  assert not exists (select 1 from public.my_staff_messages()), 'przeczytana';
+end $$;
+set role anon;
+do $$ begin assert (public.live_broadcast() ->> 'body') = 'Prace na serwerze MiB za 5 minut', 'komunikat widać bez logowania'; end $$;
+select public.launcher_hello('0123456789abcdef', '1.2.0', 'win32');
+select public.launcher_hello('zle', '1.2.0', 'win32');
+select pg_temp.expect_error($q$select public.my_staff_messages()$q$, 'permission denied');
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+do $$
+declare s json := public.admin_launcher_stats();
+begin
+  assert (s ->> 'total')::int = 1 and (s -> 'versions' -> 0 ->> 'version') = '1.2.0' and (s -> 'systems' -> 0 ->> 'os') = 'win32', 'wersje i systemy: ' || s::text;
+  perform public.admin_end_broadcast();
+end $$;
+-- rabat na rodzaj i zwrot zakupu
+do $$ begin
+  perform public.admin_save_discount('cape', 50, now() + interval '1 day');
+  perform public.admin_give_coins('77777777-7777-7777-7777-777777777777', 1000, 'test');
+end $$;
+select pg_temp.expect_error($q$select public.admin_save_discount('cape', 95, now() + interval '1 day')$q$, 'discount_invalid');
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+do $$
+declare s json := public.shop(); r json; c0 integer;
+begin
+  assert (select (x ->> 'sale')::int from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_e') = 50, 'rabat −50% na peleryny';
+  assert (select (x ->> 'price')::int from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_e') = 200, 'cena po rabacie';
+  c0 := (s ->> 'coins')::int;
+  r := public.buy_cosmetic('t12_cape_e');
+  assert (r ->> 'coins')::int = c0 - 200, 'zakup po rabacie';
+end $$;
+reset role;
+select set_config('test.refund', id::text, false) from private.coin_log where user_id = '77777777-7777-7777-7777-777777777777' and kind = 'buy' and item = 't12_cape_e' order by id desc limit 1;
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+do $$
+declare l bigint := current_setting('test.refund')::bigint; v integer;
+begin
+  v := public.admin_refund(l);
+  assert v > 0, 'saldo po zwrocie';
+  perform public.admin_set_staff('55555555-5555-5555-5555-555555555555', null);
+  perform public.admin_set_creator('77777777-7777-7777-7777-777777777777', false);
+end $$;
+select pg_temp.expect_error($q$select public.admin_refund(current_setting('test.refund')::bigint)$q$, 'refund_done');
+reset role;
+delete from private.discounts;
+do $$ begin assert not exists (select 1 from public.owned_cosmetics where user_id = '77777777-7777-7777-7777-777777777777' and cosmetic_id = 't12_cape_e'), 'zwrot zabiera przedmiot'; end $$;

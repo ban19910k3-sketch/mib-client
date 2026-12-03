@@ -16,7 +16,7 @@
     aura_id_invalid: 'Wybierz ruch aury: ID aury kończy się na _souls, _pumpkins, _ghosts albo _magic.',
     cosmetic_in_use: 'Tego przedmiotu nie można usunąć: mają go gracze albo są do niego kody.',
     cosmetic_missing: 'Najpierw dodaj ten przedmiot w zakładce Kosmetyki.',
-    rarity_invalid: 'Nieznana rzadkość.', colors_invalid: 'Kolory: najwyżej 8 tekstur PNG.',
+    rarity_invalid: 'Nieznana rzadkość.', role_invalid: 'Nieznana rola.', mute_minutes: 'Pomocnik może wyciszyć najwyżej na 24 godziny.', ban_days: 'Ban czasowy: od 1 do 365 dni.', appeal_missing: 'To odwołanie jest już rozpatrzone.', broadcast_minutes: 'Komunikat: od 1 minuty do 1 dnia.', discount_end: 'Rabat musi kończyć się w przyszłości.', discount_invalid: 'Rabat: od 5 do 90%.', refund_invalid: 'Tego wpisu nie da się zwrócić.', refund_done: 'Ten zakup jest już zwrócony.', refund_claimed: 'Znajomy odebrał już ten prezent — zabierz go ręcznie w Przedmiotach.', name_missing: 'Tej nazwy już nie ma.', message_empty: 'Wpisz tytuł i treść.', message_long: 'Za długi komunikat (najwyżej 200 znaków).', colors_invalid: 'Kolory: najwyżej 8 tekstur PNG.',
     codes_invalid: 'Kody: od 1 do 100 naraz, użyć od 1 do 100 000, MiB Coins od 0 do 1 000 000, data końca w przyszłości; kod o własnej nazwie tylko jeden.',
     code_name_invalid: 'Nazwa kodu: 4–24 znaki, litery A–Z, cyfry i myślnik.',
     code_exists: 'Taki kod już istnieje. Wybierz inną nazwę.',
@@ -232,7 +232,23 @@
     load();
   }
 
+  // Komunikat do grających (od 1.2.0): okienko w launcherach z włączonym launcherem i w grze, na kilka minut
+  function broadcastBox() {
+    const t = h('input', { id: 'ab-text', maxlength: 200, placeholder: 'np. Prace na serwerze MiB za 5 minut — zapiszcie postępy.' });
+    const m = h('select', { id: 'ab-min' }, ...[[15, '15 minut'], [60, '1 godzina'], [240, '4 godziny'], [1440, '1 dzień']].map(([v, l]) => h('option', { value: v }, l)));
+    const go = h('button', { class: 'b', type: 'button', id: 'ab-go', on: { click: async () => {
+      if (!t.value.trim()) return toast('Wpisz treść komunikatu.', 1);
+      if (!(await mibConfirm('Wysłać komunikat do wszystkich z włączonym launcherem?', { ok: 'Wyślij' }))) return;
+      const r = await call('admin_broadcast', { p_body: t.value, p_minutes: Number(m.value) });
+      if (failed(r)) return toast(err(r), 1);
+      t.value = ''; toast('Komunikat wysłany. Gracze zobaczą go w ciągu minuty.');
+    } } }, 'Wyślij komunikat');
+    const end = h('button', { class: 'b ghost', type: 'button', on: { click: async () => { const r = await call('admin_end_broadcast'); if (failed(r)) return toast(err(r), 1); toast('Komunikat zakończony.'); } } }, 'Zakończ trwający');
+    return h('div', { class: 'sec', id: 'ab' }, h('h3', {}, 'Komunikat do grających'), h('p', { class: 'mut' }, 'Krótkie okienko u każdego, kto ma teraz włączony launcher (także w grze), np. przed przerwą techniczną.'),
+      h('div', { class: 'row' }, t, m, go, end));
+  }
   async function viewAnn(box) {
+    box.append(broadcastBox());
     const title = h('input', { maxlength: 80, id: 'ad-title', placeholder: 'np. Nowa peleryna w Kosmetykach' });
     const body = h('textarea', { maxlength: 1000, id: 'ad-body', placeholder: 'Treść (opcjonalnie)' });
     const pin = h('input', { type: 'checkbox', id: 'ad-pin' }), until = h('input', { type: 'date', id: 'ad-until' }), popup = h('input', { type: 'checkbox', id: 'ad-popup' });
@@ -382,31 +398,53 @@
   }
 
   // ===== Zgłoszenia graczy: ostrzeżenie (4. = ban), ban od razu, odrzucenie =====
-  const REASON = { insult: 'Wyzwiska', spam: 'Spam', scam: 'Oszustwo', other: 'Inne' };
-  const WARN_TEXT = { insult: 'Obrażanie innych graczy', spam: 'Spam w wiadomościach', scam: 'Próba oszustwa', other: '' };
+  const REASON = { insult: 'Wyzwiska', spam: 'Spam', scam: 'Oszustwo', impersonation: 'Podszywanie się', other: 'Inne' };
+  // szablony powodów (od 1.2.0): gotowe do wybrania przy ostrzeżeniu, wyciszeniu i banie; własne dopisane zostają na tym komputerze
+  const TEMPLATES = ['Obrażanie innych graczy', 'Spam w wiadomościach', 'Próba oszustwa (konto albo przedmioty)', 'Podszywanie się pod administrację MiB', 'Nieodpowiedni nick albo opis', 'Reklamowanie innych serwerów', 'Wysyłanie niebezpiecznych linków'];
+  const myTemplates = () => { try { const a = JSON.parse(localStorage.getItem('mibadmintpl') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+  function rememberTemplate(t) { t = String(t || '').trim(); if (!t || TEMPLATES.includes(t)) return; const l = myTemplates().filter(x => x !== t); l.unshift(t); try { localStorage.setItem('mibadmintpl', JSON.stringify(l.slice(0, 20))); } catch {} }
+  const tplList = () => { const id = 'adm-tpl'; let d = document.getElementById(id); if (!d) { d = h('datalist', { id }); document.body.append(d); } d.replaceChildren(...[...TEMPLATES, ...myTemplates()].map(t => h('option', { value: t }))); return id; };
+  const role = () => window.mibStaffRole || 'admin';
+  const WARN_TEXT = { insult: 'Obrażanie innych graczy', spam: 'Spam w wiadomościach', scam: 'Próba oszustwa', impersonation: 'Podszywanie się pod administrację MiB', other: '' };
   const REP_ST = { new: 'Nowe', warned: 'Ostrzeżony', banned: 'Zbanowany', dismissed: 'Odrzucone' };
   // Ostrzeż / Zbanuj / Odbanuj dla gracza; report = zgłoszenie, które to załatwia; done() po zmianie
   function moderation(p, report, done) {
+    const uid = p.user_id || p.id, mod = role() !== 'helper';
     if (p.banned) return h('div', { class: 'row mod-row', style: 'align-items:center' }, h('em', { class: 'tag ban' }, 'Zbanowany'),
-      h('button', { class: 'b ghost', type: 'button', on: { click: async () => {
+      mod ? h('button', { class: 'b ghost', type: 'button', on: { click: async () => {
         if (!(await mibConfirm('Zdjąć bana graczowi ' + p.nick + '? Ostrzeżenia wrócą do zera.'))) return;
-        const r = await call('admin_unban', { p_user: p.user_id || p.id });
+        const r = await call('admin_unban', { p_user: uid });
         if (failed(r)) return toast(err(r), 1);
         toast('Ban zdjęty.'); done();
-      } } }, 'Odbanuj'));
-    const why = h('input', { class: 'warn-why', maxlength: 300, placeholder: 'Powód (gracz go zobaczy)', value: report ? WARN_TEXT[report.reason] || '' : '' });
-    return h('div', { class: 'row mod-row', style: 'align-items:center' }, h('span', { class: 'mut' }, 'Ostrzeżenia: ' + (p.warnings || 0) + '/4'), why,
-      h('button', { class: 'b', type: 'button', on: { click: async () => {
-        const r = await call('admin_warn', { p_user: p.user_id || p.id, p_reason: why.value, p_report: report ? report.id : null });
-        if (failed(r)) return toast(err(r), 1);
-        toast(r.banned ? 'Czwarte ostrzeżenie: konto zbanowane.' : 'Ostrzeżenie ' + r.warnings + '/4 wysłane.'); done();
-      } } }, 'Ostrzeż (' + Math.min(4, (p.warnings || 0) + 1) + '/4)'),
-      h('button', { class: 'b danger', type: 'button', on: { click: async () => {
-        if (!(await mibConfirm('Zbanować ' + p.nick + ' od razu, bez czekania na 4 ostrzeżenia?', { danger: true, ok: 'Zbanuj' }))) return;
-        const r = await call('admin_ban', { p_user: p.user_id || p.id, p_reason: why.value, p_report: report ? report.id : null });
-        if (failed(r)) return toast(err(r), 1);
-        toast('Konto zbanowane.'); done();
-      } } }, 'Zbanuj'));
+      } } }, 'Odbanuj') : null);
+    const why = h('input', { class: 'warn-why', maxlength: 300, placeholder: 'Powód (gracz go zobaczy)', value: report ? WARN_TEXT[report.reason] || '' : '', list: tplList() });
+    // ban na czas (od 1.2.0): puste = na zawsze
+    const days = h('select', { class: 'ban-days', 'aria-label': 'Na ile' }, h('option', { value: '' }, 'na zawsze'), h('option', { value: '1' }, '1 dzień'), h('option', { value: '7' }, '7 dni'), h('option', { value: '30' }, '30 dni'));
+    const mute = h('select', { class: 'mute-for', 'aria-label': 'Wycisz na' }, h('option', { value: '60' }, '1 godz.'), h('option', { value: '1440' }, '24 godz.'),
+      ...(mod ? [h('option', { value: '10080' }, '7 dni')] : []), h('option', { value: '0' }, 'zdejmij wyciszenie'));
+    return h('div', { class: 'mod-box' },
+      h('div', { class: 'row mod-row', style: 'align-items:center' }, h('span', { class: 'mut' }, 'Ostrzeżenia: ' + (p.warnings || 0) + '/4 (wygasają po 90 dniach)'), why,
+        h('button', { class: 'b', type: 'button', on: { click: async () => {
+          const r = await call('admin_warn', { p_user: uid, p_reason: why.value, p_report: report ? report.id : null });
+          if (failed(r)) return toast(err(r), 1);
+          rememberTemplate(why.value);
+          toast(r.banned ? 'Czwarte ostrzeżenie: konto zbanowane.' : 'Ostrzeżenie ' + r.warnings + '/4 wysłane.'); done();
+        } } }, 'Ostrzeż (' + Math.min(4, (p.warnings || 0) + 1) + '/4)')),
+      h('div', { class: 'row mod-row', style: 'align-items:center' },
+        h('span', { class: 'mut' }, 'Wycisz czat:'), mute, h('button', { class: 'b ghost', type: 'button', on: { click: async () => {
+          const r = await call('admin_mute', { p_user: uid, p_minutes: Number(mute.value) });
+          if (failed(r)) return toast(err(r), 1);
+          toast(r ? 'Czat wyciszony do ' + new Date(r).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) + '.' : 'Wyciszenie zdjęte.'); done();
+        } } }, 'Wycisz'),
+        mod ? h('span', { class: 'mut' }, 'Ban:') : null, mod ? days : null,
+        mod ? h('button', { class: 'b danger', type: 'button', on: { click: async () => {
+          const d = days.value ? Number(days.value) : null;
+          if (!(await mibConfirm('Zbanować ' + p.nick + (d ? ' na ' + days.selectedOptions[0].textContent : ' na zawsze') + '?', { danger: true, ok: 'Zbanuj' }))) return;
+          const r = await call('admin_ban', { p_user: uid, p_reason: why.value, p_report: report ? report.id : null, p_days: d });
+          if (failed(r)) return toast(err(r), 1);
+          rememberTemplate(why.value);
+          toast(d ? 'Konto zbanowane na ' + days.selectedOptions[0].textContent + '.' : 'Konto zbanowane.'); done();
+        } } }, 'Zbanuj') : null));
   }
   // ===== Błędy launchera (od 0.47.3): launchery graczy same zgłaszają swoje błędy, bez danych osobowych =====
   const ERR_KIND = { ui: 'Okno launchera', promise: 'Okno launchera (w tle)', main: 'Proces główny', gl: 'Postać 3D (WebGL)' };
@@ -471,6 +509,47 @@
     filter.onchange = show;
     box.append(h('p', { class: 'lead' }, 'Zgłoszenia wiadomości i graczy. Ostrzeżenie widzi gracz w launcherze; czwarte to ban: bez wiadomości, znajomych, zaproszeń, pomysłów i kosmetyków w grze. Ban możesz zdjąć w zakładce Gracze.'),
       h('div', { class: 'row', style: 'align-items:center' }, h('span', { class: 'mut' }, 'Pokaż:'), filter), list);
+    load();
+  }
+
+  // ===== Odwołania od bana (od 1.2.0): gracz pisze w launcherze, przyjęcie zdejmuje bana =====
+  async function viewAppeals(box) {
+    const all = h('input', { type: 'checkbox', id: 'aa2-all' }), list = h('div', { id: 'aa2-list' });
+    async function load() {
+      const l = await call('admin_appeals', { p_open: !all.checked });
+      if (failed(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l)));
+      list.replaceChildren(...(l.length ? l.map(a => {
+        const ans = h('input', { maxlength: 500, placeholder: 'Odpowiedź dla gracza (opcjonalnie)', list: tplList() });
+        const act = acc => async () => { const r = await call('admin_answer_appeal', { p_id: a.id, p_accept: acc, p_answer: ans.value }); if (failed(r)) return toast(err(r), 1); toast(acc ? 'Odwołanie przyjęte — ban zdjęty.' : 'Odwołanie odrzucone.'); load(); };
+        return h('div', { class: 'card idea' + (a.status === 'open' ? ' fresh' : '') },
+          h('div', { class: 'ihead' }, h('b', {}, a.nick), h('span', { class: 'mono mut' }, window.MibProfile.formatMibId(a.num)), h('em', { class: 'tag' }, { open: 'Czeka', accepted: 'Przyjęte', rejected: 'Odrzucone' }[a.status] || a.status),
+            h('span', { class: 'mut' }, fmtDate(a.created_at))),
+          a.ban_reason ? h('p', { class: 'mut' }, 'Powód bana: ' + a.ban_reason) : null, h('p', {}, '„' + a.body + '”'),
+          a.answer ? h('p', { class: 'mut' }, 'Odpowiedź: ' + a.answer) : null,
+          a.status === 'open' ? h('div', { class: 'row' }, ans, h('button', { class: 'b', type: 'button', on: { click: act(true) } }, 'Przyjmij i odbanuj'), h('button', { class: 'b ghost', type: 'button', on: { click: act(false) } }, 'Odrzuć')) : null);
+      }) : [h('p', { class: 'empty' }, all.checked ? 'Nikt jeszcze nie pisał odwołania.' : 'Brak odwołań do rozpatrzenia.')]));
+    }
+    all.onchange = load;
+    box.append(h('p', { class: 'lead' }, 'Zbanowany gracz może napisać jedno odwołanie naraz (po odrzuceniu następne po 7 dniach). Przyjęcie zdejmuje bana i zeruje ostrzeżenia.'),
+      h('label', { class: 'ck' }, all, ' Pokaż też rozpatrzone'), list);
+    load();
+  }
+  // ===== Nazwy (od 1.2.0): imiona petów i nazwy zestawów; filtr przekleństw zaznacza podejrzane =====
+  async function viewNames(box) {
+    const only = h('input', { type: 'checkbox', id: 'an-only', checked: true }), list = h('div', { id: 'an-list' });
+    let all = [];
+    const bad = n => window.MibProfile.cleanText(n) !== n;
+    function show() {
+      const l = only.checked ? all.filter(x => bad(x.name)) : all;
+      list.replaceChildren(...(l.length ? l.map(x => h('div', { class: 'card arow' }, h('div', {}, h('b', {}, '„' + x.name + '”', bad(x.name) ? h('em', { class: 'tag ban' }, 'podejrzana') : null),
+        h('span', { class: 'mut' }, (x.kind === 'pet' ? 'imię peta' : 'nazwa zestawu') + ' · ' + x.nick)),
+        h('button', { class: 'b ghost', type: 'button', on: { click: async () => { const r = await call('admin_clear_name', { p_kind: x.kind, p_id: x.id }); if (failed(r)) return toast(err(r), 1); toast('Nazwa wyczyszczona.'); load(); } } }, 'Wyczyść')))
+        : [h('p', { class: 'empty' }, only.checked ? 'Żadna nazwa nie wygląda podejrzanie.' : 'Gracze nie nazwali jeszcze petów ani zestawów.')]));
+    }
+    async function load() { const l = await call('admin_names'); if (failed(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l))); all = l; show(); }
+    only.onchange = show;
+    box.append(h('p', { class: 'lead' }, 'Imiona petów (widać je w grze nad petem) i nazwy zestawów. „Wyczyść” usuwa imię peta albo zmienia nazwę zestawu na domyślną.'),
+      h('label', { class: 'ck' }, only, ' Tylko podejrzane (filtr przekleństw)'), list);
     load();
   }
 
@@ -628,10 +707,33 @@
         'Aura: obrazki cząsteczek 8×8 w pierwszym rzędzie tekstury 64×32.'))),
     colBox, cv, e, h('div', { class: 'row' }, save));
     const offers = await offersBox();
-    box.append(shopBox, offers, form, h('div', { class: 'sec' }, h('h3', {}, 'Katalog'), h('div', { class: 'row cat-tools' }, q, fold), list));
+    box.append(shopBox, await discountBox(), offers, form, h('div', { class: 'sec' }, h('h3', {}, 'Katalog'), h('div', { class: 'row cat-tools' }, q, fold), list));
     load();
   }
 
+  // Rabat na rodzaj (od 1.2.0): np. −30% na wszystkie pety do niedzieli; z okazją dnia gracz płaci niższą cenę
+  async function discountBox() {
+    const kind = h('select', { id: 'ad-kind' }, h('option', { value: 'all' }, 'Wszystko'), ...Object.entries(TYPES).map(([k, v]) => h('option', { value: k }, TYPES_MANY[k] || v)));
+    const pct = h('input', { id: 'ad-pct', type: 'number', min: 5, max: 90, value: 20, style: 'width:90px' }), until = h('input', { id: 'ad-until-d', type: 'date' });
+    const list = h('div', { id: 'ad-list' });
+    async function load() {
+      const l = await call('admin_discounts');
+      if (failed(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l)));
+      list.replaceChildren(...(l.length ? l.map(d => h('div', { class: 'card arow' }, h('div', {}, h('b', {}, '−' + d.percent + '% · ' + (d.kind === 'all' ? 'wszystko' : (TYPES_MANY[d.kind] || d.kind))),
+        h('span', { class: 'mut' }, (d.active ? 'trwa do ' : 'skończył się ') + new Date(d.ends_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }))),
+        h('button', { class: 'b ghost', type: 'button', on: { click: async () => { const r = await call('admin_delete_discount', { p_id: d.id }); if (failed(r)) return toast(err(r), 1); load(); } } }, 'Usuń')))
+        : [h('p', { class: 'mut' }, 'Brak rabatów.')]));
+    }
+    const add = h('button', { class: 'b', type: 'button', id: 'ad-add', on: { click: async () => {
+      if (!until.value) return toast('Wybierz dzień końca rabatu.', 1);
+      const r = await call('admin_save_discount', { p_kind: kind.value, p_percent: Number(pct.value), p_ends: new Date(until.value + 'T23:59:59').toISOString() });
+      if (failed(r)) return toast(err(r), 1);
+      toast('Rabat dodany — gracze widzą go od razu w Sklepie.'); load();
+    } } }, 'Dodaj rabat');
+    load();
+    return h('div', { class: 'sec', id: 'ad' }, h('h3', {}, 'Rabat na rodzaj przedmiotów'), h('p', { class: 'mut' }, 'Zniżka procentowa na wszystkie przedmioty danego rodzaju do wybranego dnia (włącznie). Z okazją dnia gracz płaci niższą cenę.'),
+      h('div', { class: 'row', style: 'align-items:center' }, kind, h('span', {}, '−'), pct, h('span', {}, '% do'), until, add), list);
+  }
   // Oferty w sklepie (od 0.24.0): pakiet kilku przedmiotów albo jeden przedmiot taniej, z datą końca. Gracz, który ma
   // część pakietu, płaci tylko za brakujące (baza liczy to ze zwykłych cen).
   async function offersBox() {
@@ -763,7 +865,16 @@
         : [h('p', { class: 'empty' }, 'Nikogo nie znaleziono.')]));
     }
     async function show(p) {
-      const [owned, cos] = await Promise.all([call('admin_player_cosmetics', { p_user: p.id }), allWithTextures()]);
+      // moderator i pomocnik (od 1.2.0): tylko podgląd gracza i moderacja
+      if (role() !== 'admin') {
+        const v = await call('admin_player_view', { p_user: p.id });
+        if (failed(v)) return toast(err(v), 1);
+        detail.replaceChildren(h('div', { class: 'sec' }, h('h3', {}, p.nick + ' (' + window.MibProfile.formatMibId(p.num) + ')'), playerView(v),
+          h('div', { class: 'sr' }, h('span', {}, p.banned ? 'Ban' + (p.ban_reason ? ': ' + p.ban_reason : '') : 'Ostrzeżenia i kary'),
+            moderation(p, null, async () => { await search(); if (role() !== 'helper') loadBanned(); const x = (await call('admin_find_players', { p_q: window.MibProfile.formatMibId(p.num) }))[0]; if (x) show(x); }))));
+        return;
+      }
+      const [owned, cos, view] = await Promise.all([call('admin_player_cosmetics', { p_user: p.id }), allWithTextures(), call('admin_player_view', { p_user: p.id })]);
       if (failed(owned)) return toast(err(owned), 1);
       const pick = h('select', { class: 'grant-pick', 'aria-label': 'Przedmiot' }, ...cos.filter(c => !owned.some(o => o.id === c.id)).map(c => h('option', { value: c.id }, c.name + ' (' + (TYPES[c.type] || c.type) + ')')));
       detail.replaceChildren(h('div', { class: 'sec' },
@@ -778,9 +889,44 @@
           h('button', { class: 'b', on: { click: async () => { if (!pick.value) return; const r = await call('admin_grant', { p_user: p.id, p_cosmetic: pick.value }); if (failed(r)) return toast(err(r), 1); toast('Przedmiot dodany.'); show(p); } } }, 'Daj'), pickPreview(pick, cos))),
         coinsRow(p),
         h('div', { class: 'sr' }, h('span', {}, 'Wyślij prezent (z oknem „Odbierz”)'), await giftForm(p.id, null, () => show(p), owned)),
-        h('div', { class: 'sr' }, h('span', {}, p.banned ? 'Ban' + (p.ban_reason ? ': ' + p.ban_reason : '') : 'Ostrzeżenia i ban'),
+        h('div', { class: 'sr' }, h('span', {}, p.banned ? 'Ban' + (p.ban_reason ? ': ' + p.ban_reason : '') : 'Ostrzeżenia i kary'),
           moderation(p, null, async () => { await search(); loadBanned(); const x = (await call('admin_find_players', { p_q: window.MibProfile.formatMibId(p.num) }))[0]; if (x) show(x); })),
+        failed(view) ? null : h('div', { class: 'sr' }, h('span', {}, 'Oczami gracza'), playerView(view)),
+        failed(view) ? null : staffRow(p, view, () => show(p)),
+        messageRow(p),
         delBox(p)));
+    }
+    // Podgląd gracza (od 1.2.0): to, co widzi on sam — rola, twórca, wyciszenie, ban czasowy, przedmioty, lista życzeń, odwołanie
+    function playerView(v) {
+      const dt = d => new Date(d).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }), ROLE = { admin: 'Admin', moderator: 'Moderator', helper: 'Pomocnik' };
+      const line = (l, x) => (x == null || x === '' ? null : h('div', { class: 'pv-l' }, h('span', { class: 'mut' }, l), h('b', {}, String(x))));
+      return h('div', { class: 'pview', id: 'ap-view' },
+        line('Rola', v.role ? ROLE[v.role] || v.role : null), line('Twórca', v.creator ? 'tak (znaczek ✓ Twórca)' : null),
+        line('Wyciszony do', v.muted_until ? dt(v.muted_until) : null), line('Ban do', v.banned && v.banned_until ? dt(v.banned_until) : v.banned ? 'na zawsze' : null),
+        line('Ostrzeżenia (90 dni)', v.warnings), line('MiB Coins', v.coins), line('Przedmioty', v.owned), line('Znajomi', v.friends), line('Zalogowane urządzenia', v.sessions),
+        line('Opis', v.bio), line('Ulubiony serwer', v.fav_server), line('Lista życzeń', (v.wishlist || []).length ? v.wishlist.join(', ') : null),
+        v.appeal ? line('Odwołanie (' + ({ open: 'czeka', accepted: 'przyjęte', rejected: 'odrzucone' }[v.appeal.status] || v.appeal.status) + ')', '„' + v.appeal.body + '”') : null);
+    }
+    // Rola i znaczek twórcy (tylko admin)
+    function staffRow(p, v, again) {
+      const sel = h('select', { id: 'ap-role' }, h('option', { value: '' }, 'Gracz'), h('option', { value: 'helper' }, 'Pomocnik'), h('option', { value: 'moderator' }, 'Moderator'));
+      sel.value = v.role === 'helper' || v.role === 'moderator' ? v.role : '';
+      sel.disabled = v.role === 'admin';
+      const cr = h('input', { type: 'checkbox', id: 'ap-creator', checked: !!v.creator });
+      sel.onchange = async () => { const r = await call('admin_set_staff', { p_user: p.id, p_role: sel.value || null }); if (failed(r)) { toast(err(r), 1); return again(); } toast(sel.value ? 'Rola nadana.' : 'Rola odebrana.'); };
+      cr.onchange = async () => { const r = await call('admin_set_creator', { p_user: p.id, p_on: cr.checked }); if (failed(r)) { toast(err(r), 1); return again(); } toast(cr.checked ? 'Gracz ma znaczek ✓ Twórca.' : 'Znaczek twórcy zdjęty.'); };
+      return h('div', { class: 'sr' }, h('span', {}, 'Rola i znaczek'), h('span', { class: 'fld' }, h('span', { class: 'row', style: 'align-items:center' }, sel, h('label', { class: 'ck' }, cr, ' Twórca (YouTube, Twitch, TikTok)')),
+        h('small', { class: 'mut' }, 'Pomocnik: zgłoszenia, ostrzeżenia, wyciszenie do 24 godz. Moderator: do tego bany, odwołania, nazwy i wizytówki. Panel otwiera się im po potwierdzeniu konta Minecraft.')));
+    }
+    // Wiadomość od administracji: okno w launcherze gracza i okienko w grze
+    function messageRow(p) {
+      const t = h('input', { id: 'ap-msg-t', maxlength: 80, placeholder: 'Tytuł, np. Ważne o Twoim koncie' }), b = h('textarea', { id: 'ap-msg-b', maxlength: 1000, rows: 2, placeholder: 'Treść wiadomości' });
+      const go = h('button', { class: 'b', type: 'button', id: 'ap-msg-go', on: { click: async () => {
+        const r = await call('admin_message', { p_user: p.id, p_title: t.value, p_body: b.value });
+        if (failed(r)) return toast(err(r), 1);
+        t.value = b.value = ''; toast('Wiadomość wysłana. Gracz zobaczy ją w launcherze i w grze.');
+      } } }, 'Wyślij');
+      return h('div', { class: 'sr' }, h('span', {}, 'Wiadomość od administracji'), h('span', { class: 'fld' }, t, b, h('span', { class: 'row' }, go)));
     }
     // Przedmioty gracza (od 0.34.0): zwijana lista (zwinięta, gdy jest ich dużo), Zabierz przy każdym, a dla całego
     // katalogu „Daj wszystkie” (brakujące) i „Zabierz wszystkie” (też zdejmuje założone)
@@ -814,6 +960,8 @@
       const go = h('button', { class: 'b', id: 'ap-coins-go', type: 'button', on: { click: async () => {
         const n = Number(amount.value);
         if (!Number.isInteger(n) || !n) return toast(ERR.coins_amount, 1);
+        // duża kwota (od 1.2.0): jeszcze jedno pytanie — łatwo dopisać zero za dużo
+        if (Math.abs(n) > 5000 && !(await mibConfirm((n > 0 ? 'Dodać ' : 'Zabrać ') + Math.abs(n).toLocaleString('pl-PL') + ' MiB Coins graczowi ' + p.nick + '? To duża kwota.', { ok: n > 0 ? 'Dodaj' : 'Zabierz', danger: n < 0 }))) return;
         go.disabled = true;
         const r = await call('admin_give_coins', { p_user: p.id, p_amount: n, p_reason: why.value });
         go.disabled = false;
@@ -828,9 +976,17 @@
         const l = await call('admin_coin_log', { p_user: p.id });
         if (failed(l)) return toast(err(l), 1);
         const what = x => ({ buy: 'Zakup: ' + x.label, gift: 'Prezent dla ' + (x.friend || '?') + ': ' + x.label, offer: 'Pakiet: ' + x.label,
-          daily: 'Nagroda dzienna (' + x.item + '. dzień)', code: 'Kod: ' + x.label })[x.kind] || (x.delta > 0 ? 'Od admina' : 'Zabrane przez admina') + (x.label ? ': ' + x.label : '');
+          daily: 'Nagroda dzienna (' + x.item + '. dzień)', code: 'Kod: ' + x.label, refund: x.label || 'Zwrot' })[x.kind] || (x.delta > 0 ? 'Od admina' : 'Zabrane przez admina') + (x.label ? ': ' + x.label : '');
+        // zwrot zakupu (od 1.2.0): kupiony przedmiot albo nieodebrany prezent
+        const refund = x => (x.kind === 'buy' || x.kind === 'gift') && x.delta < 0 ? h('button', { class: 'b ghost sm', type: 'button', on: { click: async e => {
+          if (!(await mibConfirm('Zwrócić ' + coins(-x.delta) + ' MiB Coins graczowi ' + p.nick + '? ' + (x.kind === 'buy' ? 'Kupiony przedmiot zniknie z jego profilu.' : 'Nieodebrany prezent zniknie.'), { ok: 'Zwróć' }))) return;
+          e.target.disabled = true;
+          const r = await call('admin_refund', { p_log: x.id });
+          if (failed(r)) { e.target.disabled = false; return toast(err(r), 1); }
+          p.coins = r; bal.textContent = Number(r).toLocaleString('pl-PL'); toast('Zwrócono coinsy.'); hist.hidden = true; histBtn.click();
+        } } }, 'Zwrot') : null;
         hist.replaceChildren(...(l.length ? l.map(x => h('div', { class: 'cl-row' }, h('span', { class: 'cl-t' }, h('span', {}, what(x)), h('small', { class: 'mut' }, new Date(x.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }))),
-          h('b', { class: 'cl-d ' + (x.delta > 0 ? 'plus' : 'minus') }, (x.delta > 0 ? '+' : '−') + coins(Math.abs(x.delta))), h('small', { class: 'mut cl-b' }, coins(x.balance))))
+          h('b', { class: 'cl-d ' + (x.delta > 0 ? 'plus' : 'minus') }, (x.delta > 0 ? '+' : '−') + coins(Math.abs(x.delta))), h('small', { class: 'mut cl-b' }, coins(x.balance)), refund(x)))
           : [h('p', { class: 'mut' }, 'Brak zmian.')]));
         hist.hidden = false;
       } } }, 'Historia');
@@ -868,8 +1024,8 @@
           } } }, 'Odbanuj'))) : [h('p', { class: 'empty' }, 'Nikt nie jest zbanowany.')])));
       if (l.length) banned.open = true;
     }
-    box.append(await giftAllBox(), banned, h('form', { class: 'row', on: { submit: ev => { ev.preventDefault(); search(); } } }, q, h('button', { class: 'b', type: 'submit' }, 'Szukaj')), res, detail);
-    search(); loadBanned();
+    box.append(...(role() === 'admin' ? [await giftAllBox()] : []), ...(role() !== 'helper' ? [banned] : []), h('form', { class: 'row', on: { submit: ev => { ev.preventDefault(); search(); } } }, q, h('button', { class: 'b', type: 'submit' }, 'Szukaj')), res, detail);
+    search(); if (role() !== 'helper') loadBanned();
   }
   // Prezent dla wszystkich (np. święta, 1000 graczy): każdy, kto nie ma tego kosmetyku, dostanie okno „Masz prezent!”
   async function giftAllBox() {
@@ -952,6 +1108,13 @@
   async function viewStats(box) {
     const r = await call('admin_stats');
     if (failed(r)) return box.append(h('p', { class: 'err' }, err(r)));
+    // wersje launchera i systemy z ostatnich 30 dni (od 1.2.0; launcher zgłasza je, gdy gracz ma włączone raporty błędów)
+    call('admin_launcher_stats').then(ls => {
+      if (failed(ls) || !ls || !ls.total) return;
+      const bars = (l, key, name) => l.map(x => h('div', { class: 'lv-row' }, h('span', {}, name(x[key])), h('span', { class: 'lv-bar' }, h('i', { style: 'width:' + Math.max(2, Math.round(x.n / ls.total * 100)) + '%' })), h('b', {}, x.n + ' (' + Math.round(x.n / ls.total * 100) + '%)')));
+      box.append(h('div', { class: 'sec', id: 'as-launch' }, h('h3', {}, 'Wersje launchera i systemy (30 dni)'), h('p', { class: 'mut' }, 'Instalacje: ' + ls.total + '. Starsze wersje to gracze, którzy jeszcze nie zaktualizowali launchera.'),
+        h('div', { class: 'lv' }, ...bars(ls.versions, 'version', v => window.MibProfile.versionLabel(v))), h('div', { class: 'lv' }, ...bars(ls.systems, 'os', o => ({ win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[o] || o)))));
+    });
     const row = (l, v) => h('div', { class: 'sr' }, h('span', {}, l), h('b', {}, String(v)));
     const tile = (l, v) => h('div', { class: 'stat' }, h('b', {}, String(v)), h('span', {}, l));
     const list = (l, key, empty) => l && l.length ? l.map(x => row(x[key], x.players + (x.players === 1 ? ' gracz' : ' graczy'))) : [h('p', { class: 'empty' }, empty)];
@@ -1172,10 +1335,15 @@
   }
   const coins_ = n => Number(n || 0).toLocaleString('pl-PL');
 
-  const TABS = [['ann', 'Aktualności', viewAnn], ['polls', 'Ankiety', viewPolls], ['ideas', 'Pomysły', viewIdeas], ['reports', 'Zgłoszenia', viewReports], ['errors', 'Błędy', viewErrors], ['cos', 'Kosmetyki', viewCos], ['themes', 'Motywy', viewThemes], ['codes', 'Kody', viewCodes], ['players', 'Gracze', viewPlayers], ['stats', 'Statystyki', viewStats]];
+  const ALL_TABS = [['ann', 'Aktualności', viewAnn], ['polls', 'Ankiety', viewPolls], ['ideas', 'Pomysły', viewIdeas], ['reports', 'Zgłoszenia', viewReports], ['appeals', 'Odwołania', viewAppeals], ['names', 'Nazwy', viewNames], ['errors', 'Błędy', viewErrors], ['cos', 'Kosmetyki', viewCos], ['themes', 'Motywy', viewThemes], ['codes', 'Kody', viewCodes], ['players', 'Gracze', viewPlayers], ['stats', 'Statystyki', viewStats]];
+  // role (od 1.2.0): pomocnik — zgłoszenia i gracze; moderator — do tego odwołania i nazwy; admin — wszystko
+  const ROLE_TABS = { helper: ['reports', 'players'], moderator: ['reports', 'appeals', 'names', 'players'] };
+  let TABS = ALL_TABS;
   function render() {
+    TABS = ROLE_TABS[role()] ? ALL_TABS.filter(t => ROLE_TABS[role()].includes(t[0])) : ALL_TABS;
+    if (!TABS.some(t => t[0] === tab)) tab = TABS[0][0];
     const box = $('admin-box'), body = h('div', { id: 'admin-tab' });
-    box.replaceChildren(h('h2', {}, 'Panel admina'),
+    box.replaceChildren(h('h2', {}, role() === 'admin' ? 'Panel admina' : role() === 'moderator' ? 'Panel moderatora' : 'Panel pomocnika'),
       h('div', { class: 'seg', role: 'tablist' }, ...TABS.map(([k, l]) => h('button', { class: tab === k ? 'on' : '', type: 'button', 'data-tab': k, on: { click: () => { tab = k; render(); } } }, l + (k === 'ideas' && fresh ? ' (' + fresh + ')' : k === 'reports' && freshReports ? ' (' + freshReports + ')' : k === 'errors' && freshErrors ? ' (' + freshErrors + ')' : '')))),
       body);
     TABS.find(t => t[0] === tab)[2](body);
