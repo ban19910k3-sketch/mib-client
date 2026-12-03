@@ -1428,3 +1428,17 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 .srv-addr{font-size:13px;line-height:1.5}
 .srv-con{background:var(--void);border:1px solid var(--edge);border-radius:var(--r-sm);padding:8px;height:160px;overflow:auto;font:11px/1.45 ui-monospace,Consolas,monospace;color:var(--t2);white-space:pre-wrap;user-select:text;margin:0}
 .srv-row input{flex:1;min-width:160px}
+/* Ikona i kolor wersji (od 1.2.0, pomysł „Ikona instancji”) */
+.vico{display:grid;place-items:center;width:50px;height:50px;flex:none}
+#center.vc{box-shadow:inset 4px 0 0 var(--vc)}
+.vp-v[style*="--vc"]{box-shadow:inset 3px 0 0 var(--vc)}
+.vp-row .vico-s{flex:none}
+.vinfo .vrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.vinfo .vlook{padding:7px 10px;font-size:13px}
+.vinfo .vlook svg{width:24px;height:24px}
+.vlook-box{display:flex;flex-direction:column;gap:8px;text-align:left}
+.vl-icons,.vl-colors{display:flex;flex-wrap:wrap;gap:6px}
+.vl-i{width:40px;height:40px;display:grid;place-items:center;border-radius:var(--r-sm);border:1px solid var(--edge);background:var(--slab2);color:var(--t);cursor:pointer;padding:0}
+.vl-i.on,.vl-c.on{outline:2px solid var(--am);outline-offset:1px}
+.vl-c{width:28px;height:28px;border-radius:50%;border:1px solid var(--edge2);background:var(--slab2);cursor:pointer;padding:0}
+.vl-none{color:var(--t2);font-size:16px}

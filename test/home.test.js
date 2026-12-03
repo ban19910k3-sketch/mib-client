@@ -75,3 +75,16 @@ test('latestShot i folderOf', () => {
   assert.equal(H.folderOf('mods', { root: '/g', version: '../x' }), null);
   assert.equal(H.folderOf('etc', { root: '/g', version: '1.8.9' }), null);
 });
+
+test('ikona i kolor wersji (pomysł „Ikona instancji”, lib/profile.js verLooks)', () => {
+  const P = require('../lib/profile');
+  assert.deepEqual(P.verLooks({ '1.21.11': { i: 'sword', c: 'red' }, '1.8.9': { i: 'nope', c: 'blue' }, '../x': { i: 'sword' }, '26.1': { i: 'x', c: 'y' }, '1.20.1': null }),
+    { '1.21.11': { i: 'sword', c: 'red' }, '1.8.9': { c: 'blue' } });
+  assert.deepEqual(P.verLooks('zły'), {});
+  assert.deepEqual(P.verLooks([1, 2]), {});
+  assert.deepEqual(P.verLooks({ '1.21': { i: 'toString' } }), {}, 'tylko własne ikony, nie z prototypu');
+  assert.match(P.verIconPath('heart'), /^M4 4h6v2h-6z/);
+  assert.equal(P.verIconPath('nope'), '');
+  for (const [k, rects] of Object.entries(P.VER_ICONS)) for (const [x, y, w, h] of rects) assert.ok(x >= 0 && y >= 0 && x + w <= 12 && y + h <= 12, 'ikona ' + k + ' w siatce 12×12');
+  for (const c of Object.values(P.VER_COLORS)) assert.match(c, /^#[0-9a-f]{6}$/);
+});

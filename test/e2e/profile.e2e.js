@@ -190,6 +190,22 @@ function png(w, h, px) {
     await until(async () => (await w.evaluate(() => mib.call('settings:get'))).openWorld === true);
     await w.evaluate(() => { document.getElementById('s-e4mc').checked = false; document.getElementById('s-save').click(); });
     await until(async () => (await w.evaluate(() => mib.call('settings:get'))).openWorld === false);
+    // #58 ikona i kolor wersji (od 1.2.0): okno z ikonami i kolorami, karta wersji i kafelek w oknie wyboru wersji
+    const vNow = await w.inputValue('#sel');
+    await w.click('#c-look');
+    await w.click('.vl-i[data-i="diamond"]');
+    await w.click('.vl-c[data-c="blue"]');
+    await w.click('#cfm-ok');
+    await until(async () => (await w.evaluate(() => localStorage.getItem('mibvlook') || '')).includes('diamond'));
+    assert.deepEqual(JSON.parse(await w.evaluate(() => localStorage.getItem('mibvlook')))[vNow], { i: 'diamond', c: 'blue' });
+    assert.ok(!(await w.$eval('#c-ico', e => e.hidden)), 'ikona na karcie wersji');
+    await w.click('.vchg');
+    await w.waitForSelector('#vp.on');
+    assert.ok(await w.$(`#vp .vp-v[data-v="${vNow}"] .vico-s`), 'ikona na kafelku wersji');
+    await shot('version-icon.png');
+    await w.press('#vp-q', 'Escape');
+    await w.waitForFunction(() => !document.getElementById('vp').classList.contains('on'));
+    await w.evaluate(() => { localStorage.removeItem('mibvlook'); cards(); });
     ok('(bk) serwer dla znajomych: okno, adresy, EULA wymagana przed startem; „Otwórz świat przez internet” w Ustawieniach');
     // po zalogowaniu kontem Microsoft profil MiB loguje się sam (0.37.0): dolny blok „Logowanie…”
     await w.waitForFunction(() => document.getElementById('plname').textContent === 'Profil MiB' && document.getElementById('plsub').textContent === 'Logowanie…');
