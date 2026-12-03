@@ -5,7 +5,7 @@ const P = require('./lib/profile');
 const SESSION = 'mib-session.json', QUEUE = 'mib-stats-queue.json', REVIEW = 'mib-mod-review.json';
 const QUEUE_MAX = 200;
 // Funkcje panelu admina; baza i tak sprawdza, czy wywołuje je admin
-const ADMIN_FNS = new Set(['admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
+const ADMIN_FNS = new Set(['admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
   'admin_save_cosmetic', 'admin_delete_cosmetic', 'admin_create_codes', 'admin_list_codes', 'admin_delete_code',
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
@@ -271,8 +271,10 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     // (cena od 0.24.0; stara baza jej nie ma)
     allCosmetics: ({ lite } = {}) => {
       const q = cols => supa.select('cosmetics', 'select=' + cols + (lite ? '' : ',texture') + '&order=created_at.desc');
-      return q('id,name,type,price').catch(e => (e.code === 'schema_outdated' ? q('id,name,type') : Promise.reject(e)));
+      return q('id,name,type,price,rarity').catch(e => (e.code === 'schema_outdated' ? q('id,name,type,price').catch(e2 => (e2.code === 'schema_outdated' ? q('id,name,type') : Promise.reject(e2))) : Promise.reject(e)));
     },
+    // kolory kosmetyku do panelu admina (od 1.2.0; tabela czytają wszyscy)
+    cosColors: ({ id }) => (/^[a-z0-9_]{1,64}$/.test(String(id || '')) ? supa.select('cosmetic_colors', 'select=idx,name,texture&cosmetic_id=eq.' + id + '&order=idx') : Promise.resolve([])),
     async admin({ fn, args }) {
       if (!ADMIN_FNS.has(fn)) return { error: 'not_admin_fn' };
       const call = () => authed(t => supa.rpc(fn, args || {}, t));
@@ -288,14 +290,26 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       return { free: !!(await supa.rpc('nick_available', { p_nick: nick })) };
     },
     async cosmetics() {
+      // rzadkość i kolory od 1.2.0 (stara baza: bez nich)
+      const owned = cols => authed(t => supa.select('owned_cosmetics', 'select=source,acquired_at,cosmetics(' + cols + ')&order=acquired_at.desc', t));
       const [rows, [p]] = await Promise.all([
-        authed(t => supa.select('owned_cosmetics', 'select=source,acquired_at,cosmetics(id,name,type,image_url,texture)&order=acquired_at.desc', t)),
-        authed(t => supa.select('profiles', 'select=equipped&id=eq.' + sess.userId, t)).catch(() => [])]);
-      const eq = (p && p.equipped) || {};
-      // tekstura z panelu admina ma pierwszeństwo przed zewnętrznym obrazkiem
-      return rows.filter(r => r.cosmetics).map(r => ({ id: r.cosmetics.id, name: r.cosmetics.name, type: r.cosmetics.type, imageUrl: r.cosmetics.texture || r.cosmetics.image_url,
-        texture: r.cosmetics.texture || null, acquiredAt: r.acquired_at, source: r.source, equipped: eq[r.cosmetics.type] === r.cosmetics.id }));
+        owned('id,name,type,image_url,texture,rarity').catch(e => (e.code === 'schema_outdated' ? owned('id,name,type,image_url,texture') : Promise.reject(e))),
+        authed(t => supa.select('profiles', 'select=equipped,colors&id=eq.' + sess.userId, t)).catch(() => authed(t => supa.select('profiles', 'select=equipped&id=eq.' + sess.userId, t))).catch(() => [])]);
+      const eq = (p && p.equipped) || {}, chosen = (p && p.colors) || {};
+      const ids = rows.filter(r => r.cosmetics && /^[a-z0-9_]{1,64}$/.test(r.cosmetics.id)).map(r => r.cosmetics.id);
+      let cl = [];
+      if (ids.length) cl = await supa.select('cosmetic_colors', 'select=cosmetic_id,idx,name,texture&cosmetic_id=in.(' + ids.join(',') + ')&order=idx').catch(() => []);
+      const byId = {};
+      for (const c of Array.isArray(cl) ? cl : []) (byId[c.cosmetic_id] = byId[c.cosmetic_id] || []).push({ idx: c.idx, name: c.name, texture: c.texture });
+      // tekstura z panelu admina ma pierwszeństwo przed zewnętrznym obrazkiem; wybrany kolor zastępuje teksturę (też w grze)
+      return rows.filter(r => r.cosmetics).map(r => P.withColor({ id: r.cosmetics.id, name: r.cosmetics.name, type: r.cosmetics.type, imageUrl: r.cosmetics.texture || r.cosmetics.image_url,
+        texture: r.cosmetics.texture || null, rarity: r.cosmetics.rarity || null, acquiredAt: r.acquired_at, source: r.source, equipped: eq[r.cosmetics.type] === r.cosmetics.id,
+        colors: (byId[r.cosmetics.id] || []).map(c => ({ idx: c.idx, name: c.name })) }, byId[r.cosmetics.id], Number(chosen[r.cosmetics.id]) || 0));
     },
+    // ===== Kosmetyki i sklep (od 1.2.0): kolor, lista życzeń =====
+    setColor: ({ id, idx }) => authed(t => supa.rpc('set_cosmetic_color', { p_cosmetic: id, p_idx: Number(idx) || 0 }, t)).then(() => ({ ok: true })),
+    wish: ({ id }) => authed(t => supa.rpc('wish_toggle', { p_cosmetic: id }, t)).then(on => ({ on: !!on })),
+    friendWishlist: ({ id }) => authed(t => supa.rpc('friend_wishlist', { p_user: id }, t)),
     // MiB Coins gracza (null: stara baza) i link do sklepu
     async wallet() {
       const shop = await shopUrl();
@@ -318,10 +332,12 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     // ===== Sklep za MiB Coins (od 0.24.0): ceny, zakup i prezent dla znajomego pilnuje baza =====
     shop: () => authed(t => supa.rpc('shop', {}, t)),
     // to: znajomy, który dostanie kosmetyk w prezencie (puste = dla siebie)
-    async buy({ id, to, message }) {
+    // deliver: dzień dostarczenia prezentu (RRRR-MM-DD, od 1.2.0), np. urodziny znajomego
+    async buy({ id, to, message, deliver }) {
       const m = String(message || '').trim();
       if (m.length > 200) return { error: 'gift_message_long' };
-      return authed(t => supa.rpc('buy_cosmetic', { p_cosmetic: id, p_for: to || null, p_message: to && m ? m : null }, t));
+      const d = to && /^\d{4}-\d{2}-\d{2}$/.test(String(deliver || '')) ? deliver : null;
+      return authed(t => supa.rpc('buy_cosmetic', { p_cosmetic: id, p_for: to || null, p_message: to && m ? m : null, ...(d ? { p_deliver: d } : {}) }, t));
     },
     buyOffer: ({ id }) => authed(t => supa.rpc('buy_offer', { p_offer: id }, t)),
     coinLog: ({ before } = {}) => authed(t => supa.rpc('my_coin_log', { p_before: before || null }, t)),
@@ -372,7 +388,11 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     async capeTextures({ ids }) {
       const ok = (ids || []).filter(id => /^[a-z0-9_]{2,32}$/.test(id));
       if (!ok.length) return [];
-      return supa.select('cosmetics', 'select=id,texture&id=in.(' + ok.join(',') + ')');
+      // kolory (od 1.2.0): id__c<numer> z cosmetic_colors
+      const col = ok.filter(id => /__c\d$/.test(id)), plain = ok.filter(id => !/__c\d$/.test(id));
+      const [a, b] = await Promise.all([plain.length ? supa.select('cosmetics', 'select=id,texture&id=in.(' + plain.join(',') + ')') : [],
+        col.length ? supa.rpc('color_textures', { p_ids: col }).catch(() => []) : []]);
+      return [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])];
     },
     async submitIdea({ category, body }) {
       const bad = P.validateIdea({ category, body });
@@ -550,7 +570,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
-  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online',
+  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors',
   outfits: 'prof:outfits', outfitSave: 'prof:outfitSave', outfitWear: 'prof:outfitWear', outfitDelete: 'prof:outfitDelete' };
 
 function register(ipcMain, api) {

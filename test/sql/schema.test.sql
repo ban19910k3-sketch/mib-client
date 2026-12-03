@@ -1098,6 +1098,87 @@ begin
   assert (s ->> 'held')::int > 0, 'coinsy u graczy (wszystkich, nie tylko widocznych dla admina przez RLS)';
   assert json_array_length(public.admin_shop_stats(null) -> 'days') = 90, 'od początku: wykres 90 dni';
 end $$;
+-- 1.2.0: rzadkość, kolory, okazje dnia, lista życzeń, prezent z datą dostarczenia
+reset role;
+select set_config('test.c8', coins::text, false) from public.profiles where id = '88888888-8888-8888-8888-888888888888';
+insert into public.cosmetics (id, name, type, price, texture) values
+  ('t12_cape_a', 'A', 'cape', 400, 'data:image/png;base64,AAAA'), ('t12_cape_b', 'B', 'cape', 400, 'data:image/png;base64,AAAA'),
+  ('t12_cape_c', 'C', 'cape', 400, 'data:image/png;base64,AAAA'), ('t12_cape_d', 'D', 'cape', 400, 'data:image/png;base64,AAAA'),
+  ('t12_cape_e', 'E', 'cape', 400, 'data:image/png;base64,AAAA') on conflict do nothing;
+set role authenticated;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select public.admin_set_rarity('t12_cape_a', 'epic');
+select pg_temp.expect_error($q$select public.admin_set_rarity('t12_cape_a', 'mityczny')$q$, 'rarity_invalid');
+do $$ begin
+  assert public.admin_save_colors('t12_cape_a', '[{"name":"Czerwona","texture":"data:image/png;base64,BBBB"},{"name":"Zielona","texture":"data:image/png;base64,CCCC"}]') = 2, 'dwa kolory';
+  perform public.admin_give_coins('99999999-9999-9999-9999-999999999999', 2000, 'test');
+  perform public.admin_give_coins('88888888-8888-8888-8888-888888888888', 2000, 'test');
+end $$;
+select pg_temp.expect_error($q$select public.admin_save_colors('t12_cape_a', '{"x":1}')$q$, 'colors_invalid');
+set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
+select pg_temp.expect_error($q$select public.admin_set_rarity('t12_cape_a', null)$q$, 'not_admin');
+do $$
+declare s json := public.shop(); d text; p integer; c0 integer; r json;
+begin
+  assert (select count(*) from json_array_elements(s -> 'items') x where (x ->> 'deal')::boolean) = 4, 'cztery okazje dnia';
+  select x ->> 'id', (x ->> 'price')::int into d, p from json_array_elements(s -> 'items') x where (x ->> 'deal')::boolean and not (x ->> 'owned')::boolean limit 1;
+  assert p = (select round(price * 0.75) from public.cosmetics where id = d), 'okazja 25% taniej';
+  assert (select x ->> 'rarity' from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_a') = 'epic', 'rzadkość w sklepie';
+  assert (select (x ->> 'colors')::int from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_a') = 2, 'liczba kolorów w sklepie';
+  c0 := (s ->> 'coins')::int;
+  r := public.buy_cosmetic(d);
+  assert (r ->> 'coins')::int = c0 - p and (r ->> 'price')::int = p, 'zakup po cenie okazji';
+  if d <> 't12_cape_a' then perform public.buy_cosmetic('t12_cape_a'); end if;
+  assert public.wish_toggle('t12_cape_b') and not public.wish_toggle('t12_cape_b') and public.wish_toggle('t12_cape_b'), 'lista życzeń: dodaj, usuń, dodaj';
+  assert 't12_cape_b' = any (array(select public.my_wishlist())), 'moja lista';
+end $$;
+select pg_temp.expect_error($q$select public.wish_toggle('nie_ma_takiego')$q$, 'not_for_sale');
+select pg_temp.expect_error($q$select public.set_cosmetic_color('t12_cape_b', 1)$q$, 'not_owned');
+select pg_temp.expect_error($q$select public.set_cosmetic_color('t12_cape_a', 5)$q$, 'color_missing');
+select public.set_cosmetic_color('t12_cape_a', 2);
+select pg_temp.expect_error($q$select public.buy_cosmetic('t12_cape_b', null, null, current_date + 3)$q$, 'gift_date_invalid');
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+do $$ begin assert not exists (select 1 from public.friend_wishlist('88888888-8888-8888-8888-888888888888')), 'obcy nie widzi listy życzeń'; end $$;
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+do $$
+declare r json;
+begin
+  assert (select count(*) from public.friend_wishlist('88888888-8888-8888-8888-888888888888') where id = 't12_cape_b') = 1, 'znajomy widzi listę życzeń';
+  r := public.buy_cosmetic('t12_cape_b', '88888888-8888-8888-8888-888888888888', 'Wszystkiego najlepszego!', (now() at time zone 'Europe/Warsaw')::date + 3);
+  assert (r ->> 'deliver_at') is not null, 'prezent z datą';
+  perform set_config('test.gift12', r ->> 'gift', false);
+end $$;
+select pg_temp.expect_error($q$select public.buy_cosmetic('t12_cape_b', '88888888-8888-8888-8888-888888888888')$q$, 'friend_has_it');
+select pg_temp.expect_error($q$select public.buy_cosmetic('t12_cape_c', '88888888-8888-8888-8888-888888888888', null, (now() at time zone 'Europe/Warsaw')::date + 400)$q$, 'gift_date_invalid');
+set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
+do $$ begin
+  assert not exists (select 1 from public.my_gifts() where id = current_setting('test.gift12')::bigint), 'prezent na później jeszcze niewidoczny';
+  assert not ('t12_cape_b' = any (array(select public.my_wishlist()))), 'kupiony prezent znika z listy życzeń';
+end $$;
+select pg_temp.expect_error($q$select public.claim_gift(current_setting('test.gift12')::bigint)$q$, 'gift_missing');
+reset role;
+update private.gifts set deliver_at = now() - interval '1 minute' where id = current_setting('test.gift12')::bigint;
+do $$ begin
+  assert private.worn('88888888-8888-8888-8888-888888888888', '{"cape":"t12_cape_a"}', (select colors from public.profiles where id = '88888888-8888-8888-8888-888888888888'), 'cape') = 't12_cape_a__c2', 'kolor w grze: id__c2';
+  assert private.worn('88888888-8888-8888-8888-888888888888', '{"cape":"t12_cape_a"}', '{}', 'cape') = 't12_cape_a', 'bez koloru: samo id';
+  assert (select texture from public.color_textures(array['t12_cape_a__c2', 'zle__c9'])) = 'data:image/png;base64,CCCC', 'tekstura koloru dla gry';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
+do $$ begin
+  assert exists (select 1 from public.my_gifts() where id = current_setting('test.gift12')::bigint), 'prezent widać w dniu dostarczenia';
+  assert public.claim_gift(current_setting('test.gift12')::bigint) = 't12_cape_b';
+end $$;
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+do $$ begin assert public.admin_save_colors('t12_cape_a', '[{"name":"Czerwona","texture":"data:image/png;base64,BBBB"}]') = 1; end $$;
+reset role;
+do $$ begin assert not ((select colors from public.profiles where id = '88888888-8888-8888-8888-888888888888') ? 't12_cape_a'), 'usunięty kolor wraca do oryginału'; end $$;
+set role anon;
+select pg_temp.expect_error($q$select public.wish_toggle('t12_cape_a')$q$, 'permission denied');
+reset role;
+update public.profiles set coins = current_setting('test.c8')::int where id = '88888888-8888-8888-8888-888888888888';
+delete from public.owned_cosmetics where cosmetic_id like 't12\_%';
+update private.wishlist set cosmetic_id = cosmetic_id where false;
 reset role;
 update private.shop_offers set ends_at = now() - interval '1 second' where name = 'Krótka';
 set role authenticated;

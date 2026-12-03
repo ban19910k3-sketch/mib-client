@@ -1319,3 +1319,41 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 .mig>span{flex:1;min-width:220px;font-size:13px}
 .mig b{display:block;font-size:14px}.mig small{color:var(--t2)}
 .mig .row{gap:8px}
+/* ===== Kosmetyki i sklep (od 1.2.0): rzadkość, kolory, ulubione, lista życzeń, okazje dnia ===== */
+.cosi{position:relative}
+.cos-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0}
+.cos-tools label{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+.cos-tools select{padding:6px 10px;font-size:13px}
+.cosi .cfav{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:8px;border:0;background:color-mix(in srgb,var(--slab) 70%,transparent);color:var(--faint);display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .15s,color .15s;z-index:1}
+.cosi:hover .cfav,.cosi .cfav:focus-visible,.cosi .cfav.on{opacity:1}
+.cosi .cfav svg{width:16px;height:16px}
+.cosi .cfav:hover{color:var(--am-hi)}
+.cosi .cfav.on{color:#facc15}
+.cosi .cfav.wish.on{color:#f43f5e}
+.rar{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid currentColor}
+.rar-common{color:var(--t2)}
+.rar-rare{color:#38bdf8}
+.rar-epic{color:#c084fc}
+.rar-legendary{color:#fbbf24}
+.cosi.rar-rare{border-color:color-mix(in srgb,#38bdf8 45%,var(--edge))}
+.cosi.rar-epic{border-color:color-mix(in srgb,#c084fc 55%,var(--edge))}
+.cosi.rar-legendary{border-color:color-mix(in srgb,#fbbf24 60%,var(--edge));box-shadow:0 0 0 1px color-mix(in srgb,#fbbf24 25%,transparent),var(--shadow)}
+.cosi.rar-legendary i,.cosi.rar-legendary img{background:radial-gradient(ellipse at 50% 60%,color-mix(in srgb,#fbbf24 18%,var(--slab2)),var(--slab2))}
+.cols{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+.colb{font:inherit;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;border:1px solid var(--edge2);background:var(--slab2);color:var(--t2);cursor:pointer}
+.colb:hover{color:var(--t)}
+.colb.on{border-color:var(--am);color:var(--am-hi);background:var(--tint)}
+.pricew{display:inline-flex;align-items:baseline;gap:6px}
+.pricew s{font-size:12px}
+.shop-col.deals .col-head b{color:#f43f5e}
+.fc-wish{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.fw-i{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--edge);border-radius:var(--r-sm)}
+.fw-i i{width:40px;height:40px;display:grid;place-items:center;flex:none;background:var(--slab2);border-radius:6px;overflow:hidden}
+.fw-i i img{max-width:100%;max-height:100%}
+.fw-i span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:12px}
+.fw-i b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-cols{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.ac-col{display:flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid var(--edge);border-radius:var(--r-sm)}
+.ac-col i{width:44px;height:44px;display:grid;place-items:center;background:var(--slab2);border-radius:6px;overflow:hidden}
+.ac-col i img{max-width:100%;max-height:100%}
+.ac-col input{width:120px;padding:5px 8px;font-size:12px}

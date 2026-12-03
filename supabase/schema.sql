@@ -3289,6 +3289,248 @@ exception when insufficient_privilege then
   raise notice 'Nie udało się wylogować sesji admina: zrób to ręcznie (supabase/README.md).';
 end $$;
 
+-- ===== Kosmetyki i sklep (od 1.2.0) =====
+-- Rzadkość przedmiotu (ramka na kafelku w launcherze); ustawia admin
+alter table public.cosmetics add column if not exists rarity text check (rarity is null or rarity in ('common', 'rare', 'epic', 'legendary'));
+create or replace function public.admin_set_rarity(p_id text, p_rarity text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  if p_rarity is not null and p_rarity not in ('common', 'rare', 'epic', 'legendary') then raise exception 'rarity_invalid'; end if;
+  update public.cosmetics set rarity = p_rarity where id = p_id;
+  if not found then raise exception 'cosmetic_missing'; end if;
+end $$;
+
+-- Kolory kosmetyku: warianty tekstury (do 8) w cenie przedmiotu; gracz wybiera kolor posiadanego przedmiotu
+-- (profiles.colors {id kosmetyku: numer}), inni gracze MiB widzą go w grze (mib_who zwraca „<id>__c<numer>”, id skrócone do
+-- 28 znaków — mod przyjmuje najwyżej 32; teksturę daje color_textures). Tekstury robi panel admina (przesunięcie barwy z zachowaniem modelu 3D w PNG).
+create table if not exists public.cosmetic_colors (
+  cosmetic_id text not null references public.cosmetics (id) on delete cascade,
+  idx smallint not null check (idx between 1 and 8),
+  name text not null check (length(name) between 1 and 24),
+  texture text not null check (texture like 'data:image/png;base64,%' and length(texture) < 200000),
+  primary key (cosmetic_id, idx)
+);
+alter table public.cosmetic_colors enable row level security;
+revoke all on public.cosmetic_colors from public, anon, authenticated;
+grant select on public.cosmetic_colors to anon, authenticated;
+drop policy if exists cosmetic_colors_read on public.cosmetic_colors;
+create policy cosmetic_colors_read on public.cosmetic_colors for select to anon, authenticated using (true);
+alter table public.profiles add column if not exists colors jsonb not null default '{}'::jsonb;
+
+create or replace function public.set_cosmetic_color(p_cosmetic text, p_idx integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not private.has_cosmetic(v_me, p_cosmetic) then raise exception 'not_owned'; end if;
+  if coalesce(p_idx, 0) = 0 then
+    update public.profiles set colors = colors - p_cosmetic where id = v_me;
+    return;
+  end if;
+  if not exists (select 1 from public.cosmetic_colors where cosmetic_id = p_cosmetic and idx = p_idx) then raise exception 'color_missing'; end if;
+  update public.profiles set colors = colors || jsonb_build_object(p_cosmetic, p_idx) where id = v_me;
+end $$;
+
+-- p_colors: [{name, texture}, …] (najwyżej 8) — zastępuje wszystkie kolory kosmetyku; pusta tablica usuwa
+create or replace function public.admin_save_colors(p_id text, p_colors json) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare x json; i integer := 0;
+begin
+  perform private.need_admin();
+  if not exists (select 1 from public.cosmetics where id = p_id) then raise exception 'cosmetic_missing'; end if;
+  if json_typeof(p_colors) <> 'array' or json_array_length(p_colors) > 8 then raise exception 'colors_invalid'; end if;
+  delete from public.cosmetic_colors where cosmetic_id = p_id;
+  for x in select * from json_array_elements(p_colors) loop
+    i := i + 1;
+    insert into public.cosmetic_colors (cosmetic_id, idx, name, texture) values (p_id, i, left(btrim(x ->> 'name'), 24), x ->> 'texture');
+  end loop;
+  -- wybrany kolor, którego już nie ma, wraca do oryginału
+  update public.profiles set colors = colors - p_id where colors ? p_id and (colors ->> p_id)::int > i;
+  return i;
+end $$;
+
+-- Założony kosmetyk gracza z kolorem (dla gry): id albo id__c<numer>
+create or replace function private.worn(p_user uuid, p_equipped jsonb, p_colors jsonb, p_slot text) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when c.idx is not null then left(o.cosmetic_id, 28) || '__c' || c.idx else o.cosmetic_id end
+  from public.owned_cosmetics o
+    left join public.cosmetic_colors c on c.cosmetic_id = o.cosmetic_id and c.idx = (p_colors ->> o.cosmetic_id)::int
+  where o.user_id = p_user and o.cosmetic_id = (p_equipped ->> p_slot);
+$$;
+revoke all on function private.worn(uuid, jsonb, jsonb, text) from public, anon, authenticated;
+-- Tekstury kolorów dla gry (jak tekstury kosmetyków: czytać może każdy)
+create or replace function public.color_textures(p_ids text[]) returns table (id text, texture text)
+language sql stable security definer set search_path = '' as $$
+  select left(c.cosmetic_id, 28) || '__c' || c.idx, c.texture from public.cosmetic_colors c
+  where left(c.cosmetic_id, 28) || '__c' || c.idx = any ((coalesce(p_ids, '{}'::text[]))[1:100]);
+$$;
+
+create or replace function public.mib_who(p_ids uuid[], p_names text[])
+returns table (uuid uuid, name text, cape text, hat text, wings text, aura text, mask text, pet text, tail text, back text, pet_mode text, pet_side text, pet_name text)
+language sql stable security definer set search_path = '' as $$
+  select m.uuid, m.name,
+    private.worn(m.user_id, p.equipped, p.colors, 'cape'), private.worn(m.user_id, p.equipped, p.colors, 'hat'),
+    private.worn(m.user_id, p.equipped, p.colors, 'wings'), private.worn(m.user_id, p.equipped, p.colors, 'aura'),
+    private.worn(m.user_id, p.equipped, p.colors, 'mask'), private.worn(m.user_id, p.equipped, p.colors, 'pet'),
+    private.worn(m.user_id, p.equipped, p.colors, 'tail'), private.worn(m.user_id, p.equipped, p.colors, 'back'),
+    p.pet ->> 'mode', p.pet ->> 'side', nullif(p.pet ->> 'name', '')
+  from private.mib_players m left join public.profiles p on p.id = m.user_id
+  where m.seen_at > now() - interval '10 minutes' and p.banned_at is null
+    and (m.uuid = any ((coalesce(p_ids, '{}'::uuid[]))[1:200])
+      or lower(m.name) = any (select lower(x) from unnest((coalesce(p_names, '{}'::text[]))[1:200]) x));
+$$;
+
+-- Okazje dnia: 4 przedmioty ze sklepu 25% taniej, wybierane na każdy dzień tak samo dla wszystkich (skrót id i daty)
+create or replace function private.deal_ids(p_day date) returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(id), '{}') from (
+    select c.id from public.cosmetics c
+    where c.price is not null and c.price >= 20 and private.on_sale(c.id, p_day)
+      and not exists (select 1 from public.themes t where c.id = any (t.items))
+    order by md5(c.id || p_day::text) limit 4) x;
+$$;
+create or replace function private.deal_price(p_cosmetic text, p_day date) returns integer
+language sql stable security definer set search_path = '' as $$
+  select case when p_cosmetic = any (private.deal_ids(p_day)) then greatest(1, round(c.price * 0.75)::int) else c.price end
+  from public.cosmetics c where c.id = p_cosmetic;
+$$;
+revoke all on function private.deal_ids(date), private.deal_price(text, date) from public, anon, authenticated;
+
+-- Lista życzeń: przedmioty ze sklepu, które gracz chciałby dostać (najwyżej 50); widzą ją znajomi
+create table if not exists private.wishlist (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  cosmetic_id text not null references public.cosmetics (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, cosmetic_id)
+);
+create or replace function public.wish_toggle(p_cosmetic text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  delete from private.wishlist where user_id = v_me and cosmetic_id = p_cosmetic;
+  if found then return false; end if;
+  if not exists (select 1 from public.cosmetics where id = p_cosmetic and price is not null) then raise exception 'not_for_sale'; end if;
+  if (select count(*) from private.wishlist where user_id = v_me) >= 50 then raise exception 'wishlist_full'; end if;
+  insert into private.wishlist (user_id, cosmetic_id) values (v_me, p_cosmetic);
+  return true;
+end $$;
+create or replace function public.my_wishlist() returns setof text
+language sql stable security definer set search_path = '' as $$
+  select cosmetic_id from private.wishlist where user_id = (select auth.uid()) order by created_at desc;
+$$;
+-- Lista życzeń znajomego: tylko przedmioty na sprzedaż dziś, których jeszcze nie ma
+create or replace function public.friend_wishlist(p_user uuid)
+returns table (id text, name text, type text, texture text, price integer, rarity text)
+language sql stable security definer set search_path = '' as $$
+  select c.id, c.name, c.type, coalesce(c.texture, c.image_url), private.deal_price(c.id, private.today()), c.rarity
+  from private.wishlist w join public.cosmetics c on c.id = w.cosmetic_id
+  where w.user_id = p_user and private.are_friends((select auth.uid()), p_user) and not private.is_banned(p_user)
+    and c.price is not null and private.on_sale(c.id, private.today()) and not private.has_cosmetic(p_user, c.id)
+  order by w.created_at desc limit 50;
+$$;
+
+create or replace function public.shop() returns json
+language sql stable security definer set search_path = '' as $$
+  with me as (select auth.uid() as id, private.today() as day),
+  offers as (select * from private.shop_offers where ends_at is null or ends_at > now())
+  select json_build_object(
+    'coins', (select p.coins from public.profiles p, me where p.id = me.id),
+    'items', coalesce((select json_agg(json_build_object('id', c.id, 'name', c.name, 'type', c.type, 'texture', coalesce(c.texture, c.image_url), 'rarity', c.rarity,
+        'price', case when private.on_sale(c.id, me.day) then private.deal_price(c.id, me.day) end,
+        'full', case when private.on_sale(c.id, me.day) then c.price end,
+        'deal', c.price is not null and c.id = any (private.deal_ids(me.day)),
+        'colors', (select count(*) from public.cosmetic_colors k where k.cosmetic_id = c.id),
+        'wish', exists (select 1 from private.wishlist w where w.user_id = me.id and w.cosmetic_id = c.id),
+        'owned', private.has_cosmetic(me.id, c.id)) order by c.price nulls last, c.name)
+      from public.cosmetics c, me where (c.price is not null and private.on_sale(c.id, me.day)) or exists (select 1 from offers o where c.id = any(o.items))), '[]'::json),
+    'deals_until', ((private.today() + 1)::timestamp at time zone 'Europe/Warsaw'),
+    'themes', coalesce((select json_agg(json_build_object('id', t.id, 'name', t.name, 'until', private.theme_until(t, me.day), 'items', t.items) order by t.sort)
+      from public.themes t, me where cardinality(t.items) > 0 and private.theme_season(t, me.day) is not null), '[]'::json),
+    'offers', coalesce((select json_agg(json_build_object('id', o.id, 'name', o.name, 'items', o.items, 'price', o.price,
+        'full', (select coalesce(sum(c.price), 0) from public.cosmetics c where c.id = any(o.items)),
+        'mine', private.offer_price(o.id, me.id), 'ends_at', o.ends_at) order by o.ends_at nulls last, o.id)
+      from offers o, me), '[]'::json));
+$$;
+
+-- Prezent z datą dostarczenia (np. na urodziny znajomego): widać go i można odebrać dopiero od tej chwili
+alter table private.gifts add column if not exists deliver_at timestamptz;
+create or replace function public.my_gifts()
+returns table (id bigint, cosmetic_id text, name text, type text, texture text, message text, bug boolean, created_at timestamptz, from_nick text)
+language sql stable security definer set search_path = '' as $$
+  select g.id, c.id, c.name, c.type, c.texture, g.message,
+    exists (select 1 from public.ideas i where i.id = g.idea_id and i.category = 'bug'), g.created_at, f.nick
+  from private.gifts g join public.cosmetics c on c.id = g.cosmetic_id
+    left join public.profiles f on f.id = g.from_user
+  where g.user_id = (select auth.uid()) and g.claimed_at is null and (g.deliver_at is null or g.deliver_at <= now())
+  order by g.id;
+$$;
+create or replace function public.claim_gift(p_id bigint) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := auth.uid();
+  v_cos text;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  update private.gifts set claimed_at = now() where id = p_id and user_id = v_me and claimed_at is null and (deliver_at is null or deliver_at <= now()) returning cosmetic_id into v_cos;
+  if v_cos is null then raise exception 'gift_missing'; end if;
+  insert into public.owned_cosmetics (user_id, cosmetic_id, source) values (v_me, v_cos, 'gift') on conflict do nothing;
+  return v_cos;
+end $$;
+
+-- Zakup z okazją dnia i prezentem na wybrany dzień (p_deliver: data, najwyżej rok naprzód; prezent dochodzi o 8:00 czasu polskiego)
+drop function if exists public.buy_cosmetic(text, uuid, text);
+create or replace function public.buy_cosmetic(p_cosmetic text, p_for uuid default null, p_message text default null, p_deliver date default null) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := auth.uid();
+  v_to uuid := coalesce(p_for, auth.uid());
+  v_msg text := nullif(btrim(regexp_replace(regexp_replace(coalesce(p_message, ''), '§.?', '', 'g'), '[[:cntrl:]]+', ' ', 'g')), '');
+  c public.cosmetics;
+  v integer;
+  v_price integer;
+  v_gift bigint;
+  v_at timestamptz;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  select * into c from public.cosmetics where id = p_cosmetic;
+  if not found or c.price is null or not private.on_sale(c.id, private.today()) then raise exception 'not_for_sale'; end if;
+  v_price := private.deal_price(c.id, private.today());
+  if v_to <> v_me then
+    if not private.are_friends(v_me, v_to) or private.is_blocked(v_me, v_to) then raise exception 'gift_not_friend'; end if;
+    if v_msg is not null and length(v_msg) > 200 then raise exception 'gift_message_long'; end if;
+    if p_deliver is not null then
+      if p_deliver <= private.today() then v_at := null;
+      elsif p_deliver > private.today() + 366 then raise exception 'gift_date_invalid';
+      else v_at := (p_deliver + time '08:00') at time zone 'Europe/Warsaw'; end if;
+    end if;
+  elsif p_deliver is not null then raise exception 'gift_date_invalid';
+  end if;
+  perform 1 from public.profiles where id in (v_me, v_to) order by id for update;
+  if private.has_cosmetic(v_to, c.id) or (v_to <> v_me and exists (select 1 from private.gifts g where g.user_id = v_to and g.cosmetic_id = c.id and g.claimed_at is null)) then
+    if v_to = v_me then raise exception 'already_owned'; end if;
+    raise exception 'friend_has_it';
+  end if;
+  update public.profiles set coins = coins - v_price where id = v_me and coins >= v_price returning coins into v;
+  if v is null then raise exception 'coins_not_enough'; end if;
+  if v_to = v_me then
+    insert into public.owned_cosmetics (user_id, cosmetic_id, source) values (v_me, c.id, 'shop');
+    insert into private.coin_log (user_id, delta, balance, reason, kind, item) values (v_me, -v_price, v, c.name, 'buy', c.id);
+    delete from private.wishlist where user_id = v_me and cosmetic_id = c.id;
+  else
+    insert into private.gifts (user_id, cosmetic_id, message, from_user, deliver_at) values (v_to, c.id, v_msg, v_me, v_at) returning id into v_gift;
+    insert into private.coin_log (user_id, delta, balance, reason, kind, item, to_user) values (v_me, -v_price, v, c.name, 'gift', c.id, v_to);
+    delete from private.wishlist where user_id = v_to and cosmetic_id = c.id;
+  end if;
+  return json_build_object('coins', v, 'id', c.id, 'name', c.name, 'type', c.type, 'gift', v_gift, 'price', v_price, 'deliver_at', v_at);
+end $$;
+revoke all on function public.buy_cosmetic(text, uuid, text, date) from public, anon;
+grant execute on function public.buy_cosmetic(text, uuid, text, date) to authenticated;
+revoke all on function public.set_cosmetic_color(text, integer), public.wish_toggle(text), public.my_wishlist(), public.friend_wishlist(uuid) from public, anon;
+grant execute on function public.set_cosmetic_color(text, integer), public.wish_toggle(text), public.my_wishlist(), public.friend_wishlist(uuid) to authenticated;
+
 -- panel admina: wywołać może każdy zalogowany, ale każda funkcja sama sprawdza, czy to admin
 revoke all on function private.need_admin() from public, anon, authenticated;
 revoke all on function private.random_code() from public, anon, authenticated;

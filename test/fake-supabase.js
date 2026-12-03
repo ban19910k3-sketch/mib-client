@@ -19,7 +19,7 @@ function createFake() {
   const norm = c => String(c || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
   // Peleryna 1000 graczy (0.38.0): jak private.make_profile — profile do MIB-001000, gdy cape_1k jest w bazie
   const founderCape = u => { if (u.num <= 1000 && cosmetics.cape_1k) st.owned.push({ user: u.id, cosmetic: 'cape_1k', source: 'founder', at: new Date().toISOString() }); };
-  const profileRow = u => ({ id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, settings: u.settings || null, settings_updated_at: u.settingsAt || null, playtime_min: u.playtime || 0, launches: u.launches || 0, version_stats: u.vs || {}, equipped: u.equipped || {}, pet: u.pet || { mode: 'fly', side: 'left', name: '' }, coins: u.coins || 0, bugs_found: u.bugs || 0, warnings: u.warnings || 0, banned_at: u.banned || null, ban_reason: u.banReason || null, mc_name: u.mcName || null, mc_uuid: u.mcUuid || null });
+  const profileRow = u => ({ id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, settings: u.settings || null, settings_updated_at: u.settingsAt || null, playtime_min: u.playtime || 0, launches: u.launches || 0, version_stats: u.vs || {}, equipped: u.equipped || {}, pet: u.pet || { mode: 'fly', side: 'left', name: '' }, coins: u.coins || 0, bugs_found: u.bugs || 0, warnings: u.warnings || 0, banned_at: u.banned || null, ban_reason: u.banReason || null, mc_name: u.mcName || null, mc_uuid: u.mcUuid || null, colors: u.colors || {} });
   const banned = u => !!(u && u.banned);
   // Motywy: tak jak private.theme_season, on_sale i advent_today w schema.sql (st.today podmienia dzień)
   const today = () => (st.today ? new Date(st.today + 'T12:00:00') : new Date());
@@ -203,6 +203,19 @@ function createFake() {
               if (v.length > 300 || !/^https:\/\/[^\s<>"'\/]+\.[^\s<>"']+$/.test(v)) throw Object.assign(new Error('shop_url_invalid'), { pg: true });
               st.config.shop_url = v;
               return null;
+            },
+            // 1.2.0: rzadkość i kolory (jak admin_set_rarity, admin_save_colors w schema.sql)
+            admin_set_rarity: () => {
+              const c = cosmetics[body.p_id];
+              if (body.p_rarity != null && !['common', 'rare', 'epic', 'legendary'].includes(body.p_rarity)) throw Object.assign(new Error('rarity_invalid'), { pg: true });
+              if (!c) throw Object.assign(new Error('cosmetic_missing'), { pg: true });
+              c.rarity = body.p_rarity || null; return null;
+            },
+            admin_save_colors: () => {
+              if (!cosmetics[body.p_id]) throw Object.assign(new Error('cosmetic_missing'), { pg: true });
+              const l = Array.isArray(body.p_colors) ? body.p_colors.slice(0, 8) : [];
+              st.colors = (st.colors || []).filter(c => c.cosmetic_id !== body.p_id).concat(l.map((c, i) => ({ cosmetic_id: body.p_id, idx: i + 1, name: String(c.name).slice(0, 24), texture: c.texture })));
+              return l.length;
             },
             // Sklep (od 0.24.0): tak jak admin_set_price, admin_*_offer(s), admin_coin_log w schema.sql
             admin_set_price: () => {
@@ -553,6 +566,25 @@ function createFake() {
             return json(res, 200, { day: a.day, ...give(a.coins, a.cosmetic_id, 'advent', 'advent', String(a.day), 'Kalendarz adwentowy') });
           }
         }
+        // 1.2.0: lista życzeń i kolor kosmetyku (jak wish_toggle, friend_wishlist, set_cosmetic_color, color_textures)
+        if (fn === 'wish_toggle') {
+          st.wishlist = st.wishlist || [];
+          const i = st.wishlist.findIndex(w => w.user === user.id && w.cosmetic === body.p_cosmetic);
+          if (i >= 0) { st.wishlist.splice(i, 1); return json(res, 200, false); }
+          if (!cosmetics[body.p_cosmetic] || cosmetics[body.p_cosmetic].price == null) return json(res, 400, { code: 'P0001', message: 'not_for_sale' });
+          st.wishlist.push({ user: user.id, cosmetic: body.p_cosmetic }); return json(res, 200, true);
+        }
+        if (fn === 'friend_wishlist') {
+          const fr = st.friends.some(f => f.accepted && ((f.from === user.id && f.to === body.p_user) || (f.from === body.p_user && f.to === user.id)));
+          return json(res, 200, !fr ? [] : (st.wishlist || []).filter(w => w.user === body.p_user && cosmetics[w.cosmetic] && !has(body.p_user, w.cosmetic))
+            .map(w => { const c = cosmetics[w.cosmetic]; return { id: c.id, name: c.name, type: c.type, texture: c.texture || null, price: c.price, rarity: c.rarity || null }; }));
+        }
+        if (fn === 'set_cosmetic_color') {
+          if (!has(user.id, body.p_cosmetic)) return json(res, 400, { code: 'P0001', message: 'not_owned' });
+          user.colors = { ...(user.colors || {}) };
+          if (!body.p_idx) delete user.colors[body.p_cosmetic]; else user.colors[body.p_cosmetic] = body.p_idx;
+          return json(res, 204);
+        }
         // Sklep za MiB Coins: tak jak shop, buy_cosmetic, buy_offer, my_coin_log, claim_daily w schema.sql
         if (['shop', 'buy_cosmetic', 'buy_offer', 'my_coin_log', 'claim_daily'].includes(fn)) {
           const err = m => json(res, 400, { code: 'P0001', message: m });
@@ -561,7 +593,8 @@ function createFake() {
             const offers = st.offers.filter(live);
             return json(res, 200, { coins: user.coins || 0,
               items: Object.values(cosmetics).filter(c => (c.price != null && onSale(c.id)) || offers.some(o => o.items.includes(c.id))).sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9) || a.name.localeCompare(b.name))
-                .map(c => ({ id: c.id, name: c.name, type: c.type, texture: c.texture || c.image_url || null, price: onSale(c.id) ? c.price ?? null : null, owned: has(user.id, c.id) })),
+                .map(c => ({ id: c.id, name: c.name, type: c.type, texture: c.texture || c.image_url || null, price: onSale(c.id) ? c.price ?? null : null, full: onSale(c.id) ? c.price ?? null : null, deal: false, rarity: c.rarity || null,
+                  colors: (st.colors || []).filter(k => k.cosmetic_id === c.id).length, wish: (st.wishlist || []).some(w => w.user === user.id && w.cosmetic === c.id), owned: has(user.id, c.id) })),
               themes: st.themes.filter(t => t.items.length && P.themeSeason(t, today()) != null).map(t => ({ id: t.id, name: t.name, until: themeUntil(t), items: t.items })),
               offers: offers.map(o => ({ id: o.id, name: o.name, items: o.items, price: o.price, full: fullPrice(o), mine: offerPrice(o, user.id), ends_at: o.ends_at })) });
           }
@@ -687,6 +720,10 @@ function createFake() {
       if (p === '/rest/v1/announcements') return json(res, 200, st.ann.filter(a => !a.visible_until || new Date(a.visible_until) > new Date()).sort((a, b) => b.pinned - a.pinned || b.id - a.id));
       if (p === '/rest/v1/cosmetics') return json(res, 200, Object.values(cosmetics));
       if (p === '/rest/v1/themes') return json(res, 200, st.themes.map(({ id, starts, ends, enabled, forced, sort, items }) => ({ id, starts, ends, enabled, forced, sort, ...(/items/.test(url.search) ? { items: items || [] } : {}) })));
+      if (p === '/rest/v1/cosmetic_colors') {
+        const m = /cosmetic_id=(eq|in)\.\(?([^&)]*)\)?/.exec(decodeURIComponent(url.search)), ids = m ? m[2].split(',') : [];
+        return json(res, 200, (st.colors || []).filter(c => ids.includes(c.cosmetic_id)).map(c => ({ ...c })));
+      }
       if (p === '/rest/v1/app_config') return json(res, 200, st.config.shop_url ? [{ key: 'shop_url', value: st.config.shop_url }] : []);
       if (!user) return json(res, 401, { code: '42501', message: 'permission denied' });
       if (p === '/rest/v1/profiles') {

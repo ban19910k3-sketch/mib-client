@@ -50,6 +50,7 @@
     code_used_up: 'Ten kod został już wykorzystany.',
     code_already_used: 'Ten kod został już odebrany na Twoim profilu.',
     already_owned: 'Masz już ten przedmiot.',
+    not_owned: 'Nie masz tego przedmiotu.', color_missing: 'Tego koloru już nie ma — odśwież Kosmetyki.', wishlist_full: 'Lista życzeń jest pełna (najwyżej 50 przedmiotów).', gift_date_invalid: 'Wybierz dzień od jutra do roku naprzód.',
     loader_mismatch: 'Kopia używa innego loadera (Fabric/Forge) niż ta wersja na tym komputerze. Usuń mody tej wersji albo wybierz inną wersję gry.',
     not_logged_in: 'Zaloguj się do profilu MiB.',
     email_confirm_required: 'Serwer MiB wymaga potwierdzenia e-maila, którego launcher nie obsługuje. Administrator musi wyłączyć „Confirm email” w Supabase (Authentication → Sign In / Providers).',
@@ -1111,6 +1112,37 @@
     for (const el of document.querySelectorAll('#cos-box [data-id]')) el.classList.toggle('try', Object.values(trying).some(t => t.id === el.dataset.id));
     dressPage(owned);
   }
+  // ===== 1.2.0: sortowanie i ulubione w Moich przedmiotach, rzadkość, kolory, lista życzeń, okazje dnia, „Stać mnie” =====
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  let mineSort = lsGet('mibcossort', 'new'), mineFav = false, shopAfford = false, shopWish = false;
+  const favKey = () => 'mibcosfav-' + (st.mibId || '');
+  const cosFavs = () => { try { const a = JSON.parse(lsGet(favKey(), '[]')); return Array.isArray(a) ? a : []; } catch { return []; } };
+  function cosFavToggle(id) { const l = cosFavs(), i = l.indexOf(id); if (i < 0) l.unshift(id); else l.splice(i, 1); lsSet(favKey(), JSON.stringify(l.slice(0, 300))); return i < 0; }
+  const RAR = { common: 'Zwykły', rare: 'Rzadki', epic: 'Epicki', legendary: 'Legendarny' };
+  const rarTag = r => (r && RAR[r] ? h('em', { class: 'rar rar-' + r }, T(RAR[r])) : null);
+  const rarCls = c => (c.rarity && RAR[c.rarity] ? ' rar-' + c.rarity : '');
+  const SORTS = [['new', 'Najnowsze'], ['name', 'Nazwa'], ['rarity', 'Rzadkość'], ['kind', 'Rodzaj']];
+  function sortItems(l, by) {
+    const a = l.slice();
+    if (by === 'name') a.sort((x, y) => x.name.localeCompare(y.name, LANG === 'en' ? 'en' : 'pl'));
+    else if (by === 'rarity') a.sort((x, y) => MibProfile.rarityRank(y.rarity) - MibProfile.rarityRank(x.rarity) || x.name.localeCompare(y.name));
+    else if (by === 'kind') a.sort((x, y) => String(x.type).localeCompare(String(y.type)) || x.name.localeCompare(y.name));
+    return a;
+  }
+  const STAR_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 2h2v2h-2zm0 2h2v2h-2zM9 6h6v2H9zM3 8h18v2H3zm2 2h14v2H5zm2 2h10v2H7zm-1 2h4v2H6zm8 0h4v2h-4zM5 16h3v2H5zm11 0h3v2h-3zM4 18h3v2H4zm13 0h3v2h-3z"/></svg>';
+  const HEART_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 2H5v2H3v2H1v6h2v2h2v2h2v2h2v2h2v2h2v-2h2v-2h2v-2h2v-2h2v-2h2V6h-2V4h-2V2h-4v2h-2v2h-2V4H9V2zm0 2v2h2v2h2V6h2V4h4v2h2v6h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3V6h2V4h4z"/></svg>';
+  const iconBtn = (cls, svg, label, on, click) => { const b = h('button', { class: cls + (on ? ' on' : ''), type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(!!on), on: { click } }); b.innerHTML = svg; return b; };
+  // kolory posiadanego przedmiotu: „Oryginał” i warianty z panelu admina; wybrany kolor widać w grze także innym graczom MiB
+  const colorRow = c => (Array.isArray(c.colors) && c.colors.length ? h('div', { class: 'cols', role: 'group', 'aria-label': T('Kolor') },
+    ...[{ idx: 0, name: 'Oryginał' }, ...c.colors].map(x => h('button', { class: 'colb' + ((c.color || 0) === x.idx ? ' on' : ''), type: 'button', 'aria-pressed': String((c.color || 0) === x.idx), on: { click: async e => {
+      e.stopPropagation();
+      if ((c.color || 0) === x.idx) return;
+      const r = await mib.call('prof:setColor', { id: c.id, idx: x.idx });
+      if (r && r.error) { toast(msg(r.error), 1); return; }
+      mib.call('thumbs:done'); // menu w grze od razu z nowym kolorem
+      renderCos();
+    } } }, T(x.name)))) : null);
   function mineView(list, items) {
     const inp = h('input', { id: 'cos-code', placeholder: T('Kod prezentowy'), autocomplete: 'off', class: 'mono' }), err = errBox();
     const btn = h('button', { class: 'b', type: 'submit' }, T('Odbierz'));
@@ -1136,13 +1168,16 @@
     for (const t of Object.keys(trying)) { const x = trying[t] && items.find(c => c.id === trying[t].id); if (!x || x.equipped) delete trying[t]; }
     dressPage(items);
     kindSrc = Array.isArray(list) ? list : [];
-    const shown = Array.isArray(list) ? list.filter(ofKind) : [];
-    const grid = Array.isArray(list) && list.length && !shown.length ? h('p', { class: 'empty' }, T('Nie masz przedmiotów tego rodzaju.'))
+    const favs = cosFavs();
+    const shown = Array.isArray(list) ? sortItems(list.filter(ofKind).filter(c => !mineFav || favs.includes(c.id)), mineSort) : [];
+    const grid = Array.isArray(list) && list.length && !shown.length ? h('p', { class: 'empty' }, T(mineFav ? 'Nie masz ulubionych przedmiotów tego rodzaju. Kliknij gwiazdkę na kafelku.' : 'Nie masz przedmiotów tego rodzaju.'))
       : Array.isArray(list) && list.length
-      ? h('div', { class: 'cos-grid' }, ...shown.map(c => h('div', { class: 'cosi' + (c.equipped ? ' on' : '') + (trying[c.type] && trying[c.type].id === c.id ? ' try' : ''),
+      ? h('div', { class: 'cos-grid' }, ...shown.map(c => h('div', { class: 'cosi' + rarCls(c) + (c.equipped ? ' on' : '') + (trying[c.type] && trying[c.type].id === c.id ? ' try' : ''),
           'data-id': c.id, title: c.texture && !c.equipped ? T('Kliknij, żeby przymierzyć') : null, on: { click: e => { if (!e.target.closest('button')) tryToggle(c, items); } } },
+        iconBtn('cfav', STAR_SVG, T(favs.includes(c.id) ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'), favs.includes(c.id), e => { e.stopPropagation(); cosFavToggle(c.id); renderCos(); }),
         h('i', { 'aria-hidden': 'true' }, itemImage(c, 5)),
-        h('b', {}, c.name), h('small', { class: 'mut' }, c.equipped ? '✓ ' + T('Założona — widać ją w grze') : T(c.source === 'shop' ? 'Kupiono' : 'Odebrano') + ' ' + fmtDate(c.acquiredAt)),
+        h('b', {}, c.name), rarTag(c.rarity), h('small', { class: 'mut' }, c.equipped ? '✓ ' + T('Założona — widać ją w grze') : T(c.source === 'shop' ? 'Kupiono' : 'Odebrano') + ' ' + fmtDate(c.acquiredAt)),
+        colorRow(c),
         h('button', { class: c.equipped ? 'b ghost' : 'b', type: 'button', on: { click: async e => {
           e.currentTarget.disabled = true;
           // peleryna i plecak się wykluczają (od 0.38.0, pilnuje baza): powiedz graczowi, co zdjęliśmy
@@ -1154,8 +1189,12 @@
           renderCos();
         } } }, T(c.equipped ? 'Zdejmij' : 'Załóż')))))
       : h('p', { class: 'empty' }, Array.isArray(list) ? T('Nie masz jeszcze żadnych przedmiotów. Kup coś w Sklepie albo wpisz kod z konkursu.') : msg(list.error));
+    const tools = items.length ? h('div', { class: 'cos-tools' },
+      h('label', { class: 'mut' }, T('Sortuj'), h('select', { id: 'cos-sort', on: { change: e => { mineSort = e.target.value; lsSet('mibcossort', mineSort); renderCos(); } } },
+        ...SORTS.map(([k, l]) => h('option', { value: k, ...(mineSort === k ? { selected: '' } : {}) }, T(l))))),
+      h('button', { class: 'chip', type: 'button', id: 'cos-favs', 'aria-pressed': String(mineFav), on: { click: () => { mineFav = !mineFav; renderCos(); } } }, T('Ulubione'))) : null;
     return [h('p', { class: 'lead' }, T('Przedmioty przypisane do profilu') + ' ' + st.nick + '.'), form, err,
-      items.length ? h('p', { class: 'mut' }, T('Kliknij przedmiot, żeby przymierzyć go na postaci. „Załóż” zakłada go w grze.')) : null, grid];
+      items.length ? h('p', { class: 'mut' }, T('Kliknij przedmiot, żeby przymierzyć go na postaci. „Załóż” zakłada go w grze.')) : null, tools, grid];
   }
 
   // ===== Sklep za MiB Coins (od 0.24.0): kosmetyki z ceną, oferty i pakiety z datą końca, prezent dla znajomego =====
@@ -1196,11 +1235,22 @@
             : h('span', { class: 'tag own' }, '✓ ' + T('Masz wszystko'))),
         pay > 0 && pay < o.price ? h('small', { class: 'mut' }, T('Taniej, bo masz już część tych przedmiotów.')) : null);
     });
-    const forSale = all.filter(c => c.price != null && ofKind(c));
-    const card = c => h('div', { class: 'cosi shopi' + (c.owned ? ' own' : '') + isTry(c), 'data-id': c.id,
+    const coinsNow = Number.isInteger(s.coins) ? s.coins : 0;
+    const forSale = all.filter(c => c.price != null && ofKind(c) && (!shopAfford || (!c.owned && c.price <= coinsNow)) && (!shopWish || c.wish));
+    const card = c => h('div', { class: 'cosi shopi' + rarCls(c) + (c.owned ? ' own' : '') + isTry(c), 'data-id': c.id,
         title: c.texture ? T('Kliknij, żeby przymierzyć') : null, on: { click: e => { if (!e.target.closest('button')) tryToggle(c, owned); } } },
+      c.owned ? null : iconBtn('cfav wish', HEART_SVG, T(c.wish ? 'Usuń z listy życzeń' : 'Dodaj do listy życzeń'), c.wish, async e => {
+        e.stopPropagation();
+        const b = e.currentTarget, r = await mib.call('prof:wish', { id: c.id });
+        if (r && r.error) { toast(msg(r.error), 1); return; }
+        c.wish = !!r.on; b.classList.toggle('on', c.wish); b.setAttribute('aria-pressed', String(c.wish));
+        b.title = b.ariaLabel = T(c.wish ? 'Usuń z listy życzeń' : 'Dodaj do listy życzeń');
+        if (c.wish) toast(T('Dodano do listy życzeń — znajomi zobaczą ją na Twojej karcie.'));
+        if (shopWish && !c.wish) renderCos();
+      }),
       h('i', { 'aria-hidden': 'true' }, itemImage(c, 5)),
-      h('b', {}, c.name), h('small', { class: 'mut' }, T(KIND[c.type] || 'Kosmetyk')), price(c.price),
+      h('b', {}, c.name), h('small', { class: 'mut' }, T(KIND[c.type] || 'Kosmetyk'), c.colors > 0 ? ' · ' + c.colors + ' ' + T(c.colors === 1 ? 'kolor' : c.colors < 5 ? 'kolory' : 'kolorów') : ''), rarTag(c.rarity),
+      h('span', { class: 'pricew' }, c.deal && c.full > c.price ? h('s', { class: 'mut old' }, fmtCoins(c.full)) : null, price(c.price)),
       h('div', { class: 'row' },
         c.owned ? h('span', { class: 'tag own' }, '✓ ' + T('Masz')) : h('button', { class: 'b', type: 'button', on: { click: () => buyDialog({ item: c, cost: c.price }) } }, T('Kup')),
         h('button', { class: 'b ghost', type: 'button', title: T('Kup ten przedmiot w prezencie dla znajomego'), on: { click: () => buyDialog({ item: c, cost: c.price, gift: true }) } }, T('Podaruj'))));
@@ -1211,15 +1261,24 @@
       h('div', { class: 'col-head' }, h('small', { class: 'gift-kicker' }, T('Kolekcja')), h('b', {}, T(t.name)),
         t.until ? h('small', { class: 'mut' }, T('do') + ' ' + fmtDate(t.until + 'T12:00:00') + ' · ' + leftText(t.until + 'T23:59:59')) : null),
       h('div', { class: 'cos-grid' }, ...t.list.map(card))));
-    const grid = rest.length ? h('div', { class: 'cos-grid', id: 'shop-grid' }, ...rest.map(card)) : null;
-    if (!offers.length && !grid && !colBox.length) return [h('p', { class: 'empty' }, T('W sklepie nic jeszcze nie ma. Zajrzyj tu wkrótce.'))];
-    return [offers.length ? h('div', { class: 'offers' }, ...offers) : null,
+    // okazje dnia (od 1.2.0): 4 przedmioty 25% taniej do północy, te same dla wszystkich; nie powtarzają się niżej
+    const deals = rest.filter(c => c.deal), plain = rest.filter(c => !c.deal);
+    const dealBox = deals.length ? h('div', { class: 'shop-col deals' }, h('div', { class: 'col-head' }, h('small', { class: 'gift-kicker' }, T('Okazje dnia')), h('b', {}, '−25%'),
+      s.deals_until ? h('small', { class: 'mut' }, T('Zmiana o północy') + ' · ' + leftText(s.deals_until)) : null), h('div', { class: 'cos-grid' }, ...deals.map(card))) : null;
+    const grid = plain.length ? h('div', { class: 'cos-grid', id: 'shop-grid' }, ...plain.map(card)) : null;
+    const filters = h('div', { class: 'cos-tools' },
+      h('button', { class: 'chip', type: 'button', id: 'shop-afford', 'aria-pressed': String(shopAfford), title: T('Tylko przedmioty, na które masz coinsy'), on: { click: () => { shopAfford = !shopAfford; renderCos(); } } }, T('Stać mnie')),
+      h('button', { class: 'chip', type: 'button', id: 'shop-wish', 'aria-pressed': String(shopWish), on: { click: () => { shopWish = !shopWish; renderCos(); } } }, T('Lista życzeń')));
+    if (!offers.length && !grid && !colBox.length && !dealBox) return [filters, h('p', { class: 'empty' }, T(shopAfford || shopWish ? 'Nic tu nie pasuje do filtrów.' : 'W sklepie nic jeszcze nie ma. Zajrzyj tu wkrótce.'))];
+    return [filters, offers.length && !shopAfford && !shopWish ? h('div', { class: 'offers' }, ...offers) : null, dealBox,
       grid || colBox.length ? h('p', { class: 'mut' }, T('Kliknij przedmiot, żeby przymierzyć go na postaci. „Podaruj” kupuje go znajomemu w prezencie.')) : null,
-      ...colBox, grid && colBox.length ? h('h3', { class: 'shop-rest' }, T('Zawsze w sklepie')) : null, grid];
+      ...colBox, grid && (colBox.length || dealBox) ? h('h3', { class: 'shop-rest' }, T('Zawsze w sklepie')) : null, grid];
   }
   // Okno zakupu: podgląd na postaci, cena, saldo po zakupie; przy prezencie wybór znajomego i wiadomość.
   // Gdy coinsów brakuje, zamiast „Kup” jest „Kup MiB Coins”.
-  async function buyDialog({ item, offer, items, cost, gift }) {
+  // to: znajomy wybrany od razu (lista życzeń na jego karcie, od 1.2.0); duży zakup (od 1000 coinsów) potwierdza się drugim kliknięciem
+  const BIG_BUY = 1000;
+  async function buyDialog({ item, offer, items, cost, gift, to }) {
     const old = $('buy'); if (old) old.remove();
     // saldo prosto z bazy: coinsy mogły dojść w międzyczasie (zakup na stronie)
     const w = await mib.call('prof:wallet');
@@ -1230,21 +1289,27 @@
     const close = () => { mib3d.drop(viewer); viewer = null; ov.remove(); };
     const who = gift ? h('select', { id: 'buy-to' }, h('option', { value: '' }, T('Wczytywanie…'))) : null;
     const note = gift ? h('textarea', { id: 'buy-msg', maxlength: 200, rows: 2, placeholder: T('Wiadomość do znajomego (nieobowiązkowa)') }) : null;
+    // prezent na wybrany dzień (od 1.2.0), np. urodziny znajomego: dochodzi tego dnia o 8:00
+    const day = n => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const when = gift ? h('input', { id: 'buy-when', type: 'date', min: day(1), max: day(365) }) : null;
+    let sure = false;
     const go2 = h('button', { class: 'b', id: 'buy-go', type: 'submit' }, (gift ? T('Kup i wyślij za') : T('Kup za')) + ' ' + fmtCoins(cost));
     const topUp = h('button', { class: 'b', id: 'buy-topup', type: 'button', on: { click: async () => { const r = await mib.call('prof:shopOpen'); toast(r.error ? msg(r.error) : T('Sklep otworzył się w przeglądarce. Po zakupie coinsy pojawią się tutaj.'), !!r.error); } } }, T('Kup MiB Coins'));
     const ov = h('div', { class: 'ov on', id: 'buy' }, h('form', { class: 'm buy-m', role: 'dialog', 'aria-label': what, on: { submit: async e => {
       e.preventDefault();
       if (short > 0) return;
       if (gift && !who.value) { err.textContent = T('Wybierz znajomego.'); return; }
+      if (cost >= BIG_BUY && !sure) { sure = true; go2.classList.add('danger'); go2.textContent = T('Na pewno? Wydaj') + ' ' + fmtCoins(cost) + ' MiB Coins'; go2.focus(); return; }
       go2.disabled = true; err.textContent = '';
       // saldo spada w chwili kliknięcia (od 0.47.0), a odpowiedź bazy je potwierdza; przy błędzie wraca
       const before = shopCoins;
       if (Number.isInteger(before)) showCoins(Math.max(0, before - cost));
-      const r = offer ? await mib.call('prof:buyOffer', { id: offer.id }) : await mib.call('prof:buy', { id: item.id, to: gift ? who.value : null, message: gift ? note.value : '' });
+      const r = offer ? await mib.call('prof:buyOffer', { id: offer.id }) : await mib.call('prof:buy', { id: item.id, to: gift ? who.value : null, message: gift ? note.value : '', deliver: gift && when.value ? when.value : null });
       if (r.error) { go2.disabled = false; err.textContent = msg(r.error, r.detail); if (Number.isInteger(before)) showCoins(before); return; }
       showCoins(r.coins);
       close();
-      if (gift) toast(T('Prezent wysłany!') + ' ' + who.selectedOptions[0].textContent + ' ' + T('dostanie') + ' ' + item.name + '.');
+      if (gift && r.deliver_at) toast(T('Prezent zaplanowany!') + ' ' + who.selectedOptions[0].textContent + ' ' + T('dostanie') + ' ' + item.name + ' ' + fmtDate(r.deliver_at) + '.');
+      else if (gift) toast(T('Prezent wysłany!') + ' ' + who.selectedOptions[0].textContent + ' ' + T('dostanie') + ' ' + item.name + '.');
       else if (window.mibUnlock) mibUnlock(offer ? { name: offer.name, label: T('Kupione!'), glyph: coinIcon() } : { name: item.name, type: item.type, imageUrl: item.texture, label: T('Kupione!') });
       else toast(T('Kupione!') + ' ' + what);
       refreshWallet();
@@ -1259,7 +1324,7 @@
           h('div', { class: 'sr' }, h('span', {}, T('Twoje coinsy')), price(coins)),
           short > 0 ? h('div', { class: 'sr short', id: 'buy-short' }, h('span', {}, T('Brakuje')), price(short))
             : h('div', { class: 'sr' }, h('span', {}, T('Zostanie')), price(coins - cost))))),
-      gift ? field('Dla kogo', who) : null, gift ? field('Wiadomość', note) : null,
+      gift ? field('Dla kogo', who) : null, gift ? field('Wiadomość', note) : null, gift ? field('Dostarcz w dniu (nieobowiązkowo, np. na urodziny)', when) : null,
       gift ? h('p', { class: 'mut' }, T('Znajomy dostanie okno „Masz prezent!” z Twoim nickiem i wiadomością.')) : null,
       err,
       h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'b ghost', type: 'button', on: { click: close } }, T('Anuluj')), short > 0 ? topUp : go2)));
@@ -1273,6 +1338,7 @@
       who.replaceChildren(...(fr.length ? [h('option', { value: '' }, T('Wybierz znajomego')), ...fr.map(f => h('option', { value: f.id }, f.nick))]
         : [h('option', { value: '' }, T('Nie masz jeszcze znajomych'))]));
       who.disabled = !fr.length;
+      if (to && fr.some(f => f.id === to)) who.value = to;
       if (!fr.length) err.textContent = T('Prezent możesz kupić tylko znajomemu. Dodaj znajomych na stronie Znajomi.');
     }
     // okno zamknięte w trakcie: bez nowej postaci (zajęłaby kontekst WebGL do końca)
@@ -1902,6 +1968,15 @@
       line('Czas gry przez MiB', MibProfile.formatPlaytime(c.playtime_min || 0)), line('Profil od', fmtDate(c.created_at)),
       line('Założone', eq.length ? eq.map(x => x.name).join(', ') : '—'),
       h('h4', {}, T('Osiągnięcia') + ' (' + done + '/' + list.length + ')'), achGrid(list));
+    // lista życzeń znajomego (od 1.2.0): przedmioty na sprzedaż, których nie ma — „Podaruj” otwiera prezent dla niego
+    if (f.state === 'friend') mib.call('prof:friendWishlist', { id: f.id }).then(wl => {
+      if (!ov.isConnected || !Array.isArray(wl) || !wl.length) return;
+      body.append(h('h4', {}, T('Lista życzeń') + ' (' + wl.length + ')'), h('div', { class: 'fc-wish', id: 'fc-wish' }, ...wl.slice(0, 12).map(x => {
+        const item = { ...x, imageUrl: x.texture };
+        return h('div', { class: 'fw-i' + rarCls(x) }, h('i', { 'aria-hidden': 'true' }, itemImage(item, 3)), h('span', {}, h('b', {}, x.name), price(x.price)),
+          h('button', { class: 'b ghost sm', type: 'button', on: { click: () => { close(); buyDialog({ item, cost: x.price, gift: true, to: f.id }); } } }, T('Podaruj')));
+      })));
+    }).catch(() => {});
     try {
       const v = viewer = mib3d.view({ canvas, width: 170, height: 210 }); v.autoRotate = true; v.autoRotateSpeed = 0.8;
       const skin = await mib.call('skin', c.mc_name || 'MHF_Steve');

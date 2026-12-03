@@ -16,6 +16,7 @@
     aura_id_invalid: 'Wybierz ruch aury: ID aury kończy się na _souls, _pumpkins, _ghosts albo _magic.',
     cosmetic_in_use: 'Tego przedmiotu nie można usunąć: mają go gracze albo są do niego kody.',
     cosmetic_missing: 'Najpierw dodaj ten przedmiot w zakładce Kosmetyki.',
+    rarity_invalid: 'Nieznana rzadkość.', colors_invalid: 'Kolory: najwyżej 8 tekstur PNG.',
     codes_invalid: 'Kody: od 1 do 100 naraz, użyć od 1 do 100 000, MiB Coins od 0 do 1 000 000, data końca w przyszłości; kod o własnej nazwie tylko jeden.',
     code_name_invalid: 'Nazwa kodu: 4–24 znaki, litery A–Z, cyfry i myślnik.',
     code_exists: 'Taki kod już istnieje. Wybierz inną nazwę.',
@@ -483,6 +484,47 @@
     const withMotion = () => { if (type.value === 'aura' && !id.disabled) id.value = id.value.trim().replace(/_(souls|pumpkins|ghosts|magic|snow|burst)$/, '') + '_' + motion.value; };
     const prevImg = h('img', { class: 'texprev', alt: '', hidden: true }), cv = capePreview(null);
     const price = h('input', { id: 'ac-price', type: 'number', min: 1, max: 1000000, placeholder: 'np. 800', style: 'width:150px' });
+    // rzadkość (od 1.2.0): ramka na kafelku u graczy
+    const rarity = h('select', { id: 'ac-rarity' }, h('option', { value: '' }, 'Bez oznaczenia'), h('option', { value: 'common' }, 'Zwykły'), h('option', { value: 'rare' }, 'Rzadki'), h('option', { value: 'epic' }, 'Epicki'), h('option', { value: 'legendary' }, 'Legendarny'));
+    // kolory (od 1.2.0): warianty tekstury z przesuniętą barwą, model 3D z PNG zostaje (MibProfile.pngCopyText)
+    const colBox = h('div', { class: 'sr', id: 'ac-colors', hidden: true }), colList = h('div', { class: 'ac-cols' });
+    let colors = [], colFor = null;
+    const HUES = [[0, 'Czerwony'], [25, 'Pomarańczowy'], [50, 'Żółty'], [110, 'Zielony'], [175, 'Turkusowy'], [215, 'Niebieski'], [265, 'Fioletowy'], [310, 'Różowy']];
+    const hueName = d => { let best = HUES[0], bd = 999; for (const x of HUES) { const k = Math.min(Math.abs(x[0] - d), 360 - Math.abs(x[0] - d)); if (k < bd) { bd = k; best = x; } } return best[1]; };
+    const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+    async function shiftHue(src, deg) {
+      const img = await loadImg(src), c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+      const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.filter = 'hue-rotate(' + deg + 'deg)'; x.drawImage(img, 0, 0);
+      // barwa wyniku: średnia (po okręgu) z nasyconych, widocznych pikseli
+      const d = x.getImageData(0, 0, c.width, c.height).data; let sx = 0, sy = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx - mn < .2) continue; let hh = mx === r ? (g - b) / (mx - mn) : mx === g ? 2 + (b - r) / (mx - mn) : 4 + (r - g) / (mx - mn); hh = (hh * 60 + 360) % 360; sx += Math.cos(hh * Math.PI / 180); sy += Math.sin(hh * Math.PI / 180); }
+      const hue = (Math.atan2(sy, sx) * 180 / Math.PI + 360) % 360;
+      return { texture: MibProfile.pngCopyText(src, c.toDataURL('image/png')), name: hueName(hue) };
+    }
+    function drawColors() {
+      colList.replaceChildren(...colors.map((c, i) => h('div', { class: 'ac-col' }, h('i', {}, itemImage({ type: type.value, imageUrl: c.texture }, 3)),
+        h('input', { value: c.name, maxlength: 24, on: { input: ev => { c.name = ev.target.value; } } }),
+        h('button', { class: 'b ghost', type: 'button', title: 'Usuń ten kolor', on: { click: () => { colors.splice(i, 1); drawColors(); } } }, '✕'))));
+    }
+    const colGen = h('button', { class: 'b ghost', type: 'button', id: 'ac-col-gen', on: { click: async () => {
+      if (!shown) return;
+      colGen.disabled = true;
+      try { colors = []; for (const deg of [60, 120, 180, 240, 300]) colors.push(await shiftHue(shown, deg)); drawColors(); } catch { toast('Nie udało się zrobić kolorów z tej tekstury.', 1); }
+      colGen.disabled = false;
+    } } }, 'Wygeneruj 5 kolorów');
+    const colSave = h('button', { class: 'b', type: 'button', id: 'ac-col-save', on: { click: async () => {
+      const r = await call('admin_save_colors', { p_id: colFor, p_colors: colors.map(c => ({ name: (c.name || '').trim() || 'Kolor', texture: c.texture })) });
+      if (failed(r)) return toast(err(r), 1);
+      toast(r ? 'Zapisano kolory: ' + r + '. Gracze z tym przedmiotem mogą je wybrać.' : 'Kolory usunięte.');
+    } } }, 'Zapisz kolory');
+    colBox.append(h('span', {}, 'Kolory'), h('span', { class: 'fld' }, h('span', { class: 'row' }, colGen, colSave), colList,
+      h('small', { class: 'mut' }, 'Warianty w cenie przedmiotu: gracz wybiera kolor w Moich przedmiotach, a inni gracze MiB widzą go w grze. Nazwy możesz zmienić; „Zapisz kolory” z pustą listą usuwa kolory.')));
+    async function editColors(c) {
+      colFor = c.id; colors = []; colBox.hidden = !c.texture; drawColors();
+      const l = await mib.call('prof:cosColors', { id: c.id });
+      if (colFor === c.id && Array.isArray(l)) { colors = l.map(x => ({ name: x.name, texture: x.texture })); drawColors(); }
+    }
     const e = h('p', { class: 'err' }), save = h('button', { class: 'b', type: 'submit', id: 'ac-save' }, 'Zapisz przedmiot');
     let texture = null, editing = false, known = new Set();
     let shown = null;
@@ -530,7 +572,7 @@
         h('b', {}, c.name), h('small', { class: 'mut' }, c.id + ', ' + (TYPES[c.type] || c.type)),
         c.price != null ? h('small', { class: 'price' }, coins(c.price) + ' coinsów') : h('small', { class: 'mut' }, 'nie na sprzedaż'),
         h('div', { class: 'row' },
-          h('button', { class: 'b ghost', on: { click: () => { editing = true; id.value = c.id; id.disabled = true; name.value = c.name; type.value = c.type; price.value = c.price != null ? c.price : ''; motionRow.hidden = true; texture = null; preview(c.texture); save.textContent = 'Zapisz zmiany'; name.focus(); } } }, 'Edytuj'),
+          h('button', { class: 'b ghost', on: { click: () => { editing = true; id.value = c.id; id.disabled = true; name.value = c.name; type.value = c.type; price.value = c.price != null ? c.price : ''; rarity.value = c.rarity || ''; motionRow.hidden = true; texture = null; preview(c.texture); editColors(c); save.textContent = 'Zapisz zmiany'; name.focus(); } } }, 'Edytuj'),
           h('button', { class: 'b danger', on: { click: async () => {
             if (!(await mibConfirm('Usunąć przedmiot „' + c.name + '”?', { danger: true, ok: 'Usuń' }))) return;
             const r = await call('admin_delete_cosmetic', { p_id: c.id });
@@ -569,19 +611,22 @@
       const r = await call('admin_save_cosmetic', { p_id: id.value.trim(), p_name: name.value, p_type: type.value, p_texture: texture });
       // cena osobno (od 0.24.0); stara baza jej nie zna
       const rp = failed(r) ? null : await call('admin_set_price', { p_id: id.value.trim(), p_price: pv });
+      // rzadkość (od 1.2.0); stara baza jej nie zna — wtedy bez niej
+      if (!failed(r) && !failed(rp)) { const rr = await call('admin_set_rarity', { p_id: id.value.trim(), p_rarity: rarity.value || null }); if (failed(rr) && rr.error !== 'schema_outdated') toast(err(rr), 1); }
       save.disabled = false;
       if (failed(r)) { e.textContent = err(r); return; }
       if (failed(rp)) { e.textContent = err(rp); load(); return; }
-      toast('Przedmiot zapisany.'); e.textContent = ''; id.value = name.value = price.value = ''; id.disabled = false; editing = false; texture = null; motionRow.hidden = type.value !== 'aura'; preview(null); save.textContent = 'Zapisz przedmiot'; load();
+      toast('Przedmiot zapisany.'); e.textContent = ''; id.value = name.value = price.value = ''; rarity.value = ''; colBox.hidden = true; colFor = null; id.disabled = false; editing = false; texture = null; motionRow.hidden = type.value !== 'aura'; preview(null); save.textContent = 'Zapisz przedmiot'; load();
     } } },
     h('label', { class: 'sr' }, h('span', {}, 'ID (stałe)'), id), h('label', { class: 'sr' }, h('span', {}, 'Nazwa'), name),
     h('label', { class: 'sr' }, h('span', {}, 'Rodzaj'), type), motionRow,
     h('label', { class: 'sr' }, h('span', {}, 'Cena w sklepie'), h('span', { class: 'fld' }, price, h('small', { class: 'mut' }, 'W MiB Coins. Puste = nie na sprzedaż (np. nagrody i kody).'))),
+    h('label', { class: 'sr' }, h('span', {}, 'Rzadkość'), h('span', { class: 'fld' }, rarity, h('small', { class: 'mut' }, 'Kolorowa ramka i napis na kafelku w Kosmetykach i Sklepie.'))),
     h('div', { class: 'sr' }, h('span', {}, 'Tekstura'), h('span', { class: 'fld' }, h('span', { class: 'row', style: 'align-items:center' }, pick, prevImg),
       h('small', { class: 'mut' }, 'PNG 64×32 jak peleryna w Minecrafcie. Animowana: klatki jedna pod drugą (64×128 = 4 klatki), 10 klatek na sekundę. ' +
         'Skrzydła jak u wróżki: klatka 128×64, przód skrzydła w polu 32×40 od lewego górnego rogu, obok jego lustro (węższe skrzydła wyglądają jak elytra). ' +
         'Aura: obrazki cząsteczek 8×8 w pierwszym rzędzie tekstury 64×32.'))),
-    cv, e, h('div', { class: 'row' }, save));
+    colBox, cv, e, h('div', { class: 'row' }, save));
     const offers = await offersBox();
     box.append(shopBox, offers, form, h('div', { class: 'sec' }, h('h3', {}, 'Katalog'), h('div', { class: 'row cat-tools' }, q, fold), list));
     load();

@@ -498,6 +498,53 @@ function png(w, h, px) {
     tester.coins = 0;
     ok('(an) sklep: przymiarka, za mało coinsów, zakup, prezent dla znajomego, pakiet taniej, historia i nagroda dzienna');
 
+    // (be) 1.2.0: rzadkość, lista życzeń, „Stać mnie”, potwierdzenie dużego zakupu, kolory i sortowanie w Moich przedmiotach
+    {
+      fake.cosmetics.cape_shop.rarity = 'legendary';
+      fake.cosmetics.wings_big = { id: 'wings_big', name: 'Wielkie skrzydła', type: 'wings', price: 1200, rarity: 'epic', texture: fake.cosmetics.cape_shop.texture || null, created_at: new Date().toISOString() };
+      fake.st.colors = [{ cosmetic_id: 'cape_shop', idx: 1, name: 'Zielona', texture: fake.cosmetics.cape_shop.texture || 'data:image/png;base64,AAAA' }];
+      tester.coins = 1500;
+      await w.click('#cos-tabs [data-t="shop"]');
+      await w.waitForSelector('.cosi[data-id="wings_big"]');
+      assert.match(await w.textContent('.cosi[data-id="wings_big"] .rar'), /Epicki/);
+      await w.hover('.cosi[data-id="wings_big"]');
+      await w.click('.cosi[data-id="wings_big"] .cfav.wish');
+      await until(() => (fake.st.wishlist || []).some(x => x.user === tester.id && x.cosmetic === 'wings_big'));
+      await w.click('#shop-wish');
+      await w.waitForFunction(() => [...document.querySelectorAll('#cos-box .cosi.shopi')].map(e => e.dataset.id).join() === 'wings_big');
+      await w.click('#shop-wish');
+      await w.click('#shop-afford');
+      await w.waitForFunction(() => !!document.querySelector('.cosi[data-id="wings_big"]') && !document.querySelector('.cosi.shopi.own'));
+      await w.click('.cosi[data-id="wings_big"] button:has-text("Kup")');
+      await w.waitForSelector('#buy-go');
+      await w.click('#buy-go');
+      await w.waitForFunction(() => /Na pewno/.test(document.getElementById('buy-go').textContent));
+      assert.ok(!fake.st.owned.some(o => o.user === tester.id && o.cosmetic === 'wings_big'), 'pierwsze kliknięcie tylko pyta');
+      await w.click('#buy-go');
+      await until(() => fake.st.owned.some(o => o.user === tester.id && o.cosmetic === 'wings_big'));
+      assert.equal(tester.coins, 300);
+      await w.waitForFunction(() => !document.getElementById('unlock'), null, { timeout: 5000 });
+      await w.click('#shop-afford');
+      await w.click('#cos-tabs [data-t="mine"]');
+      await w.waitForSelector('.cosi[data-id="cape_shop"] .colb');
+      assert.match(await w.textContent('.cosi[data-id="cape_shop"] .rar'), /Legendarny/);
+      await w.click('.cosi[data-id="cape_shop"] .colb:has-text("Zielona")');
+      await until(() => tester.colors && tester.colors.cape_shop === 1);
+      await w.waitForSelector('.cosi[data-id="cape_shop"] .colb.on:has-text("Zielona")');
+      await w.selectOption('#cos-sort', 'name');
+      await w.waitForFunction(() => document.getElementById('cos-sort').value === 'name' && localStorage.getItem('mibcossort') === 'name');
+      await w.hover('.cosi[data-id="hat_shop"]');
+      await w.click('.cosi[data-id="hat_shop"] .cfav');
+      await w.click('#cos-favs');
+      await w.waitForFunction(() => [...document.querySelectorAll('#cos-box .cos-grid .cosi')].map(e => e.dataset.id).join() === 'hat_shop');
+      await shot('cos-12.png');
+      await w.click('#cos-favs');
+      await w.selectOption('#cos-sort', 'new');
+      delete fake.cosmetics.wings_big; fake.st.owned = fake.st.owned.filter(o => o.cosmetic !== 'wings_big'); fake.st.colors = []; delete tester.colors; tester.coins = 0;
+      delete fake.cosmetics.cape_shop.rarity; fake.st.wishlist = [];
+      ok('(be) sklep i przedmioty 1.2.0: rzadkość, lista życzeń, Stać mnie, potwierdzenie dużego zakupu, kolory, sortowanie, ulubione');
+    }
+
     // Postać w Kosmetykach (0.47.3): okna z postacią 3D od razu oddają kontekst WebGL (wcześniej po kilkunastu przeglądarka
     // zabierała go postaci w Kosmetykach — pusta, na Macu znikała i wracała), filtr i zakładki nie wczytują drugi raz skina
     // i stroju, a postać bez kontekstu powstaje od nowa w tym samym miejscu i w tym samym stroju
