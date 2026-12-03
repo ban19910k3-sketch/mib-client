@@ -68,11 +68,44 @@ const ok = m => console.log('PASS', m);
     await w.waitForTimeout(200);
     assert.equal(await w.evaluate(() => document.getElementById('go').style.getPropertyValue('--fill')), '45%');
     assert.equal(await w.textContent('#ver'), 'Pobieranie 47%');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('dlspeed', 3355443));
+    await w.waitForTimeout(150);
+    assert.equal(await w.textContent('#ver'), 'Pobieranie 47% · 3,2 MB/s', 'prędkość pobierania (1.2.0)');
     await w.screenshot({ path: path.join(OUT, 'play-progress.png') });
+    // launcher śpi w czasie gry (1.2.0): klasa gaming po starcie gry, zdjęta po zamknięciu
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('started'));
+    await w.waitForTimeout(150);
+    assert.ok(await w.evaluate(() => document.documentElement.classList.contains('gaming') && mib3d.sleep));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('closed', 0));
+    await w.waitForTimeout(150);
+    assert.ok(await w.evaluate(() => !document.documentElement.classList.contains('gaming') && !mib3d.sleep));
     await w.waitForTimeout(200);
     assert.equal(await w.evaluate(() => document.getElementById('go').style.getPropertyValue('--fill')), '0%');
     ok('3 postęp pobierania w przycisku GRAJ');
+
+    // strona główna (1.2.0): ulubione wersje, „Sprawdź, czy wszystko gotowe”, „Wyczyść stare pliki”, nick bez konta
+    await w.click('.vchg');
+    await w.waitForSelector('#vp.on');
+    await w.hover('.vp-v[data-v="1.16.5"]');
+    await w.click('.vp-v[data-v="1.16.5"] .vp-fav');
+    assert.equal(await w.evaluate(() => document.querySelector('#vp-list .vp-sec h4').textContent), 'Ulubione');
+    assert.deepEqual(await w.evaluate(() => JSON.parse(localStorage.getItem('mibvfav'))), ['1.16.5']);
+    assert.equal(await w.evaluate(() => document.getElementById('sel').value) !== '1.16.5', true, 'gwiazdka nie wybiera wersji');
+    await w.keyboard.press('Escape');
+    await w.waitForFunction(() => !document.getElementById('vp').classList.contains('on'));
+    await w.click('#q-diag');
+    await w.waitForFunction(() => document.querySelectorAll('#cfm .diag li').length >= 5, null, { timeout: 20000 });
+    assert.match(await w.textContent('#cfm .diag'), /Konto Microsoft.*Zaloguj się.*Miejsce na dysku/s);
+    await w.screenshot({ path: path.join(OUT, 'home-diag.png') });
+    await w.click('#cfm-no');
+    await w.evaluate(() => { mibClean(); });
+    await w.waitForFunction(() => /Nie ma nic do usunięcia|Zwolnisz/.test((document.getElementById('cfm') || {}).textContent || ''), null, { timeout: 20000 });
+    await w.click('#cfm-no');
+    await w.click('#nick');
+    await w.waitForSelector('#gate.on', { timeout: 5000 });
+    await w.click('#g-later');
+    assert.ok(await w.evaluate(() => typeof mibSfx.reward === 'function' && document.getElementById('s-sfx').checked === false));
+    ok('3b strona główna: ulubione wersje, sprawdzenie przed grą, czyszczenie plików, nick bez konta, dźwięki wyłączone');
 
     const painted = () => w.evaluate(() => { const c = document.getElementById('fx'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
     await w.waitForTimeout(800);

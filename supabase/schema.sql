@@ -723,6 +723,17 @@ language sql security definer set search_path = '' as $$
   delete from private.presence where user_id = (select auth.uid());
 $$;
 
+-- Gracze MiB online na stronie głównej launchera (od 1.2.0): same liczby, bez logowania (obecność z ostatnich 5 minut,
+-- bez trybu niewidocznego — on usuwa wpis z private.presence)
+create or replace function public.mib_online() returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'online', (select count(*) from private.presence where seen_at > now() - interval '5 minutes')::int,
+    'playing', (select count(*) from private.presence where seen_at > now() - interval '5 minutes' and playing)::int);
+$$;
+revoke all on function public.mib_online() from public;
+grant execute on function public.mib_online() to anon, authenticated;
+
 -- Zaproszenie znajomego do gry (od 0.16.0): na serwer, na którym zapraszający gra teraz (z jego obecności, więc tylko
 -- gdy pokazuje serwer znajomym). Jedno zaproszenie na parę; ponowne je odświeża. Zaproszenie widać przez 10 minut.
 create table if not exists private.game_invites (

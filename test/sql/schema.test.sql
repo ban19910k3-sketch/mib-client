@@ -355,6 +355,18 @@ do $$ begin
 end $$;
 select pg_temp.expect_error($q$select public.friend_request('Drugi_Nowy')$q$, 'friend_exists');
 select public.presence_ping(true, '1.21.11', 'MC.Hypixel.net');
+-- gracze MiB online (1.2.0): tylko liczby, także bez logowania
+do $$ begin
+  assert (public.mib_online() ->> 'online')::int >= 1 and (public.mib_online() ->> 'playing')::int >= 1, 'gracz w grze liczy się jako online';
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  assert (public.mib_online() ->> 'online')::int >= 1, 'licznik online bez logowania';
+  assert (select count(*) from json_object_keys(public.mib_online())) = 2, 'same liczby';
+end $$;
+reset role;
+set role authenticated;
 set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 do $$ begin
   assert (select state from public.friends_list() where nick = 'Gracz_1') = 'incoming', 'zaproszenie widać u odbiorcy';

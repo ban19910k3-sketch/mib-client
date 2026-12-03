@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, safeStorage, dialog, screen, clipboard, nat
 // Podgląd motywu (od 0.47.3, panel admina): drugie okno launchera tylko do oglądania. Z niego przechodzą wyłącznie odczyty
 // z PREVIEW_OK i przyciski okna; reszta (konto, gra, zapisy, profil MiB, motyw dla gry) dostaje null, więc podgląd niczego
 // nie zmienia. Strażnik owija ipcMain przed rejestracją kanałów (też tych z profile-main.js).
-const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'mib:versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'win']);
+const previews = new Set(), PREVIEW_OK = new Set(['ver', 'settings:get', 'sys:mem', 'versions', 'mib:versions', 'trending', 'skin', 'prof:themes', 'prof:catalog', 'prof:announcements', 'prof:online', 'win']);
 for (const k of ['handle', 'on']) {
   const reg = ipcMain[k].bind(ipcMain);
   ipcMain[k] = (ch, fn) => reg(ch, (e, ...a) => (e && e.sender && previews.has(e.sender.id) && !PREVIEW_OK.has(ch) ? null : fn(e, ...a)));
@@ -624,7 +624,7 @@ async function doLaunch(version, server, once = {}) {
       const w = utilityProcess.fork(path.join(__dirname, 'worker.js')); worker = w; let done = false;
       const fin = r => { if (!done) { done = true; res(r); } };
       w.on('message', m => {
-        if (m.t === 'log') send('log', m.d); else if (m.t === 'progress') send('progress', m.d);
+        if (m.t === 'log') send('log', m.d); else if (m.t === 'progress') send('progress', m.d); else if (m.t === 'speed') send('dlspeed', m.d);
         else if (m.t === 'spawned') { spawned = true; gamePid = m.pid; prof.gameStarted(version); gameInfo = { version, since: Date.now(), root, logFrom: logCount }; setPresence(gameInfo); startHud(m.pid, mibDir, gameAcc); try { if (s.priority !== false) require('os').setPriority(m.pid, require('os').constants.priority.PRIORITY_HIGH); } catch {}
           send('started'); notify('MiB Client', 'Pobieranie zakończone — gra się uruchamia.'); win.minimize(); fin('ok'); }
         else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', exitCode(m.c)); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
@@ -717,6 +717,66 @@ ipcMain.handle('sys:info', async () => {
   let gpu = null;
   try { const g = await Promise.race([app.getGPUInfo('basic'), new Promise(ok => setTimeout(() => ok(null), 3000))]), d = g && (g.gpuDevice || []).find(x => x.active) || (g && g.gpuDevice || [])[0]; if (d) gpu = GPU_VENDORS[d.vendorId] || null; } catch {}
   return { totalMb: Math.round(os.totalmem() / 1048576), cores: cpus.length, cpu: cpus[0] ? String(cpus[0].model || '').replace(/\s+/g, ' ').trim() : null, gpu };
+});
+
+// ===== Strona główna (od 1.2.0, lib/home.js): status Mojanga, miejsce na dysku, „Sprawdź, czy wszystko gotowe”, foldery,
+// ostatni zrzut ekranu i „Wyczyść stare pliki” (Ustawienia → Gra) =====
+const home = require('./lib/home');
+let mojangCache = null;
+async function mojangNow(force) {
+  if (!force && mojangCache && Date.now() - mojangCache.at < 120000) return mojangCache.v;
+  const v = await home.mojangStatus({ fetch: (...a) => fetch(...a) }).catch(() => ({ online: false, down: [] }));
+  mojangCache = { at: Date.now(), v };
+  return v;
+}
+ipcMain.handle('status:mojang', (_, force) => mojangNow(force === true));
+const settingsNow = () => ({ ...defaults(), ...rd('settings.json', {}) });
+const validVer = v => typeof v === 'string' && /^[0-9][0-9A-Za-z._-]{0,30}$/.test(v);
+// Miejsce przed GRAJ: ile wolne na dysku z folderem gry i ile potrzeba (nowa wersja, Java)
+async function diskFor(version) {
+  const s = settingsNow(), inst = path.join(s.root, 'instances', version);
+  const installed = home.installedVersion(inst, version);
+  let java = !!s.java;
+  if (!java) { const major = Math.max(await javaMajor(version), s.mibMod !== false ? mibmod.minJava(version) : 0); java = !!require('./lib/java').findJava(path.join(dir(), 'java', String(major)), require('./lib/java').javaAsset(major).bin); }
+  const free = home.freeBytes(s.root);
+  return { free, need: home.needBytes({ installed, java }), installed, java };
+}
+ipcMain.handle('disk:check', async (_, version) => (validVer(version) ? diskFor(version) : null));
+ipcMain.handle('diag:run', async (_, version) => {
+  if (!validVer(version)) return null;
+  const s = settingsNow(), os = require('os');
+  const [mj, disk] = await Promise.all([mojangNow(true), diskFor(version).catch(() => null)]);
+  return { account: !!auth, online: mj.online, down: mj.down, disk, ram: s.ram, totalMb: Math.round(os.totalmem() / 1048576), playing: !!gamePid };
+});
+ipcMain.handle('open:folder', (_, { kind, version } = {}) => {
+  const p = home.folderOf(kind, { root: settingsNow().root, version: validVer(version) ? version : null });
+  if (!p) return false;
+  try { fs.mkdirSync(p, { recursive: true }); } catch {}
+  shell.openPath(p);
+  return true;
+});
+let shotNow = null;
+ipcMain.handle('shot:latest', () => {
+  const b = home.latestShot(path.join(settingsNow().root, 'instances'));
+  shotNow = b;
+  if (!b) return null;
+  try {
+    const img = nativeImage.createFromPath(b.file);
+    if (img.isEmpty()) return null;
+    const sz = img.getSize(), w = Math.min(480, sz.width);
+    return { src: img.resize({ width: w, quality: 'good' }).toDataURL(), version: b.version, time: b.time };
+  } catch { return null; }
+});
+ipcMain.handle('shot:open', (_, what) => {
+  if (!shotNow) return false;
+  shell.openPath(what === 'file' ? shotNow.file : shotNow.dir);
+  return true;
+});
+const cleanArgs = () => { const s = settingsNow(); return { instancesDir: path.join(s.root, 'instances'), javaDir: path.join(dir(), 'java') }; };
+ipcMain.handle('clean:list', () => home.cleanList({ ...cleanArgs(), javaInUse: [] }));
+ipcMain.handle('clean:run', async (_, items) => {
+  if (launching || gamePid) return { error: 'playing' };
+  return { freed: await home.cleanRun({ ...cleanArgs(), items, busy: lastVersion && launching ? [lastVersion] : [] }) };
 });
 
 // ===== Błędy launchera do panelu admina (od 0.47.3, zakładka Błędy) =====

@@ -1121,6 +1121,7 @@
       const r = await mib.call('prof:redeem', { code: inp.value });
       btn.disabled = false;
       if (r.error) { err.textContent = msg(r.error); return; }
+      if (window.mibSfx) mibSfx.reward();
       inp.value = '';
       // od 0.47.4 kod może dać MiB Coins: saldo od razu w portfelu i górnym pasku
       if (r.coins > 0) {
@@ -1384,6 +1385,7 @@
     if (!r || r.error) { dailyAt = 0; return; }
     if (r.streak) daily = r;
     if (r.claimed) {
+      if (window.mibSfx) mibSfx.reward();
       toast(T('Nagroda dzienna') + ': +' + r.amount + ' MiB Coins' + (r.amount > 10 ? ' · ' + T('{n} dni z rzędu!').replace('{n}', r.streak) : ''));
       refreshWallet();
     } else dailyPips();
@@ -1431,6 +1433,7 @@
       claim.disabled = true;
       const r = await mib.call('prof:claimGift', { id: g.id });
       if (r.error) { claim.disabled = false; toast(msg(r.error, r.detail), 1); return; }
+      if (window.mibSfx) mibSfx.reward();
       if (window.mibUnlock) mibUnlock({ name: g.name, type: g.type, imageUrl: g.texture });
       actions.replaceChildren(
         h('button', { class: 'b', id: 'gift-equip', type: 'button', on: { click: async e => {
@@ -1990,6 +1993,7 @@
         btn.disabled = true;
         const r = await mib.call('prof:claimThemeGift', { id: g.id });
         if (r.error) { btn.disabled = false; toast(msg(r.error, r.detail), 1); holidayCheck(true); return; }
+        if (window.mibSfx) mibSfx.reward();
         if (r.cosmetic && window.mibUnlock) mibUnlock({ name: r.cosmetic.name, type: r.cosmetic.type, imageUrl: r.cosmetic.texture, label: T('Nagroda świąteczna') });
         if (r.amount > 0) toast(T('Nagroda świąteczna') + ': +' + fmtCoins(r.amount) + ' MiB Coins');
         refreshWallet(); holidayCheck(true);
@@ -2025,6 +2029,7 @@
           const r = await mib.call('prof:claimAdvent', { day: n });
           delete b.dataset.busy;
           if (r.error) { toast(msg(r.error, r.detail), 1); return; }
+          if (window.mibSfx) mibSfx.reward();
           Object.assign(d, { opened: true, coins: r.amount, cosmetic: r.cosmetic });
           b.className = 'adv-win open opening' + (d.kind === 'cosmetic' ? ' big' : '');
           b.disabled = true;

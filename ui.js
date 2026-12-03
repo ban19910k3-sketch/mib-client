@@ -8,8 +8,11 @@ addEventListener('error',e=>{if(!e.message||/ResizeObserver loop|^Script error\.
 addEventListener('unhandledrejection',e=>{const r=e.reason;errRep('promise',(r&&r.message)||String(r),r&&r.stack)});
 const log=t=>{con.textContent+=t+'\n';con.scrollTop=1e9};
 mib.on('log',log);// Postęp pobierania wypełnia przycisk GRAJ skokami co 5%
-function setProg(p){const g=$('go'),on=p>0&&p<100;g.style.setProperty('--fill',(on?Math.floor(p/5)*5:0)+'%');g.classList.toggle('loading',on);$('ver').textContent=on?tr('Pobieranie')+' '+p+'%':'MiB '+$('sel').value}
-mib.on('progress',setProg);
+// od 1.2.0 z prędkością pobierania (worker.js liczy bajty z download-status MCLC raz na sekundę)
+let dlP=0,dlBps=0;
+const speedTxt=b=>b>=1048576?(b/1048576).toFixed(1).replace('.',LANG==='en'?'.':',')+' MB/s':Math.max(1,Math.round(b/1024))+' KB/s';
+function setProg(p){const g=$('go'),on=p>0&&p<100;dlP=on?p:0;if(!on)dlBps=0;g.style.setProperty('--fill',(on?Math.floor(p/5)*5:0)+'%');g.classList.toggle('loading',on);$('ver').textContent=on?tr('Pobieranie')+' '+p+'%'+(dlBps>0?' · '+speedTxt(dlBps):''):'MiB '+$('sel').value}
+mib.on('progress',setProg);mib.on('dlspeed',b=>{dlBps=+b||0;if(dlP)setProg(dlP)});
 mib.on('closed',c=>{setProg(0);$('cancel').style.display='none';$('go').disabled=false;$('go').firstChild.textContent=goLabel();log('Gra zamknięta (kod '+c+')');$('prog').style.width='0'});
 let S={};
 // Wersje gry z modem MiB (mib:versions, VERSIONS w lib/mibmod.js); pozostałe na liście z dopiskiem „bez moda MiB”
@@ -41,7 +44,9 @@ async function play(server,once){
   if(PREVIEW){toast(tr('To tylko podgląd motywu: tu nie da się grać ani logować.'));return}
   const g=$('go'),t=g.firstChild;if(g.disabled)return;if(localStorage.getItem('mibcon')!=='0')con.style.display='block';
   if(!logged){gate.open(()=>play(server,once));return}
-  g.disabled=true;t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
+  g.disabled=true;
+  // za mało miejsca na dysku (od 1.2.0): pytanie przed pobieraniem, zamiast przerwanego pobierania w połowie
+  {const d=await mib.call('disk:check',$('sel').value).catch(()=>null);if(d&&d.free!=null&&d.free<d.need&&!await mibConfirm(tr('Mało miejsca na dysku')+': '+gbTxt(d.free)+' '+tr('wolne, a ta wersja gry potrzebuje ok.')+' '+gbTxt(d.need)+'. '+tr('Gra może się nie pobrać do końca.'),{ok:tr('Graj mimo to')})){g.disabled=false;return}}t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
   const r=await mib.call('launch',{version:$('sel').value,server,...(once||{})});$('cancel').style.display='none';
   if(r==='ok'){t.textContent='GRA DZIAŁA'}else{log(r);toast(r,1);g.disabled=false;t.textContent=goLabel()}}
 $('go').onclick=()=>play();
@@ -94,10 +99,14 @@ $('sel').addEventListener('change',cards);$('sel').addEventListener('change',ver
 // podgląd od razu oddaje kontekst.
 window.mib3d={
   view(o,onDead){const v=new skinview3d.SkinViewer(o),c=v.canvas;v.controls.enableZoom=false;
-    if(window.IntersectionObserver){const io=new IntersectionObserver(es=>{if(v.disposed)return io.disconnect();v.renderPaused=!es[es.length-1].isIntersecting});io.observe(c);v.mibIO=io}
+    v.mibVis=true;mib3d.all.add(v);
+    if(window.IntersectionObserver){const io=new IntersectionObserver(es=>{if(v.disposed)return io.disconnect();v.mibVis=es[es.length-1].isIntersecting;v.renderPaused=!v.mibVis||mib3d.sleep});io.observe(c);v.mibIO=io}
     if(onDead)c.addEventListener('webglcontextlost',()=>setTimeout(()=>{if(!v.disposed&&v.renderer.getContext().isContextLost()){errRep('gl','Postać 3D straciła kontekst WebGL ('+(c.id||c.className||'?')+')','');onDead()}},2000));
     return v},
-  drop(v){if(!v)return;try{if(v.mibIO)v.mibIO.disconnect();v.dispose();v.renderer.forceContextLoss()}catch{}}
+  drop(v){if(!v)return;mib3d.all.delete(v);try{if(v.mibIO)v.mibIO.disconnect();v.dispose();v.renderer.forceContextLoss()}catch{}},
+  // launcher śpi w czasie gry (od 1.2.0): postacie 3D nie rysują się, gdy gra działa
+  all:new Set(),sleep:false,
+  setSleep(on){mib3d.sleep=on;for(const v of mib3d.all){if(v.disposed){mib3d.all.delete(v);continue}v.renderPaused=on||!v.mibVis}}
 };
 // Obracana postać 3D na stronie głównej (przeciągnij myszką); w razie błędu pokazuje zwykły obrazek. Od 0.30.0 schowana
 // (#skinw hidden): podgląd i jego kontekst WebGL powstają dopiero, gdy będzie widać to miejsce.
@@ -137,7 +146,7 @@ function setLang(l){LANG=l;localStorage.setItem('mibLang',l);document.documentEl
 function mibConfirm(text,o={}){return new Promise(res=>{const old=$('cfm');if(old)old.remove();const prev=document.activeElement;
  const ov=document.createElement('div');ov.className='ov on';ov.id='cfm';ov.setAttribute('role','alertdialog');ov.setAttribute('aria-modal','true');
  ov.innerHTML=`<div class="m cfm-m"><p class="cfm-t"></p><div class="row" style="justify-content:flex-end"><button type="button" class="b ghost" id="cfm-no"></button><button type="button" class="b${o.danger?' danger':''}" id="cfm-ok"></button></div></div>`;
- ov.querySelector('.cfm-t').textContent=text;if(o.body)ov.querySelector('.cfm-t').after(o.body);ov.querySelector('#cfm-no').textContent=o.cancel||tr('Anuluj');ov.querySelector('#cfm-ok').textContent=o.ok||tr('Tak');
+ ov.querySelector('.cfm-t').textContent=text;if(o.body)ov.querySelector('.cfm-t').after(o.body);ov.querySelector('#cfm-no').textContent=o.cancel||tr('Anuluj');ov.querySelector('#cfm-ok').textContent=o.ok||tr('Tak');if(o.single)ov.querySelector('#cfm-no').hidden=true;
  const done=v=>{ov.remove();document.removeEventListener('keydown',key,true);if(prev&&prev.focus&&prev.isConnected)prev.focus();res(v)};
  const key=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(false)}else if(e.key==='Enter'){e.stopPropagation();e.preventDefault();done(true)}};
  ov.querySelector('#cfm-no').onclick=()=>done(false);ov.querySelector('#cfm-ok').onclick=()=>done(true);ov.addEventListener('mousedown',e=>{if(e.target===ov)done(false)});
@@ -235,8 +244,8 @@ applyBg();setLang(LANG);
 // ===== Konta Microsoft: dodawanie, przełączanie, usuwanie =====
 async function accMenu(){const l=await mib.call('accounts:list');
  $('accmenu').innerHTML=l.map(a=>`<div class="ai" data-id="${esc(a.id)}"><img src="https://mc-heads.net/avatar/${encodeURIComponent(a.name)}/48" onerror="this.onerror=null;this.src=FACE" alt=""><b>${esc(a.name)}</b>${a.active?'<em>'+tr('Aktywne')+'</em>':''}<button class="rm" title="${tr('Usuń konto')}">✕</button></div>`).join('')+`<div class="ai add"><b>+ ${tr('Dodaj konto')}</b></div>`;$('accmenu').classList.add('on')}
-$('accname').onclick=e=>{e.stopPropagation();if(!logged){gate.open();return}$('accmenu').classList.contains('on')?$('accmenu').classList.remove('on'):accMenu()};
-document.addEventListener('click',e=>{if(!e.target.closest('#accmenu')&&!e.target.closest('#accname'))$('accmenu').classList.remove('on')});
+$('accname').onclick=e=>{e.stopPropagation();if(!logged){gate.open();return}const m=$('accmenu');if(m.dataset.at){m.style.left=m.style.top=m.style.right='';delete m.dataset.at;m.classList.remove('on')}m.classList.contains('on')?m.classList.remove('on'):accMenu()};
+document.addEventListener('click',e=>{if(!e.target.closest('#accmenu')&&!e.target.closest('#accname')&&!e.target.closest('#nick'))$('accmenu').classList.remove('on')});
 $('accmenu').onclick=async e=>{const r=e.target.closest('.ai');if(!r)return;$('accmenu').classList.remove('on');
  if(r.classList.contains('add')){try{setAcc(await mib.call('login'));toast(tr('Konto dodane'))}catch(x){log('Logowanie nieudane: '+x.message)}return}
  if(e.target.classList.contains('rm')){if(!await mibConfirm(tr('Usunąć to konto z launchera?'),{danger:true,ok:tr('Usuń')}))return;const x=await mib.call('accounts:remove',r.dataset.id);
@@ -336,7 +345,7 @@ function pdot(x,shape,p,sx,sy){const sh=PSHAPES[shape];if(!sh){x.fillRect(sx,sy,
 // (nietoperze, płatki śniegu, serca, balony…) i fajerwerki z MibThemes.fx() w themes.js =====
 (()=>{const c=$('fx'),x=c.getContext('2d');let W=0,H=0,P=[],F=[],BR=[],cfg={colors:['#a855f7'],dir:-1},last=0,raf=0,nextBurst=0;
  const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
- const on=()=>localStorage.getItem('mibfx')!=='0'&&!document.documentElement.classList.contains('noanim')&&!document.hidden;
+ const on=()=>localStorage.getItem('mibfx')!=='0'&&!document.documentElement.classList.contains('noanim')&&!document.documentElement.classList.contains('gaming')&&!document.hidden;
  const spawn=(y)=>({x:Math.random()*W,y:y??(cfg.dir>0?-10:H+10),s:[2,3,3,4,5][Math.random()*5|0],v:(8+Math.random()*18)*(cfg.speed||1),w:Math.random()*6.3,a:.3+Math.random()*.5,c:pick(cfg.colors)});
  const dot=(p,sx,sy)=>pdot(x,cfg.shape,p,sx,sy);
  // side: przelatują w poprzek, fall: spadają, rise: lecą w górę; fresh = tuż poza ekranem, gotowe do wlotu
@@ -655,10 +664,15 @@ const vpCmp=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);
 const vpFam=v=>{const p=v.split('.');return p[0]==='1'?p[0]+'.'+p[1]:p[0]};
 let vpOnly=false;try{vpOnly=localStorage.getItem('mibvponly')==='1'}catch{}
 // badge: znaczek MiB przy kafelku (polecane i rodziny mieszane); w rodzinie całej z modem albo bez znaczek/dopisek jest w nagłówku
-function vpTile(v,cur,note,badge){const mib=!MIBV||MIBV.has(v),on=v===cur,sm=on?tr('Wybrana'):note||'';
- return `<button type="button" class="vp-v${on?' on':''}${mib?'':' nomib'}" data-v="${esc(v)}" aria-pressed="${on}"${mib?'':` title="${esc(tr('bez moda MiB'))}"`}><span class="vp-row"><b>${esc(v)}</b>${badge&&mib&&MIBV?'<i class="vp-badge">MiB</i>':''}</span>${sm?`<small>${esc(sm)}</small>`:''}</button>`}
+// ulubione wersje (od 1.2.0): gwiazdka na kafelku, sekcja „Ulubione” na górze (localStorage mibvfav)
+const vpFavs=()=>{try{const a=JSON.parse(localStorage.getItem('mibvfav')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch{return[]}};
+function vpFavToggle(v){const f=vpFavs(),i=f.indexOf(v);if(i<0)f.unshift(v);else f.splice(i,1);try{localStorage.setItem('mibvfav',JSON.stringify(f.slice(0,24)))}catch{}}
+const STAR='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 2h2v2h-2zm0 2h2v2h-2zM9 6h6v2H9zM3 8h18v2H3zm2 2h14v2H5zm2 2h10v2H7zm-1 2h4v2H6zm8 0h4v2h-4zM5 16h3v2H5zm11 0h3v2h-3zM4 18h3v2H4zm13 0h3v2h-3z"/></svg>';
+function vpTile(v,cur,note,badge){const mib=!MIBV||MIBV.has(v),on=v===cur,sm=on?tr('Wybrana'):note||'',fav=vpFavs().includes(v);
+ return `<button type="button" class="vp-v${on?' on':''}${mib?'':' nomib'}" data-v="${esc(v)}" aria-pressed="${on}"${mib?'':` title="${esc(tr('bez moda MiB'))}"`}><span class="vp-row"><b>${esc(v)}</b>${badge&&mib&&MIBV?'<i class="vp-badge">MiB</i>':''}<span class="vp-fav${fav?' on':''}" data-fav="${esc(v)}" role="button" aria-label="${esc(tr(fav?'Usuń z ulubionych':'Dodaj do ulubionych'))}" title="${esc(tr(fav?'Usuń z ulubionych':'Dodaj do ulubionych'))}">${STAR}</span></span>${sm?`<small>${esc(sm)}</small>`:''}</button>`}
 function vpRender(){const q=$('vp-q').value.trim().toLowerCase(),cur=$('sel').value,all=[...$('sel').options].map(o=>o.value).sort((a,b)=>vpCmp(b,a));
  const ok=v=>(!q||v.toLowerCase().includes(q))&&(!vpOnly||!MIBV||MIBV.has(v));let h='';
+ {const fv=vpFavs().filter(v=>all.includes(v)&&ok(v));if(!q&&fv.length)h+=`<section class="vp-sec"><h4>${esc(tr('Ulubione'))}</h4><div class="vp-grid">${fv.map(v=>vpTile(v,cur,'',true)).join('')}</div></section>`}
  if(!q&&all.length){const pick=[[all[0],tr('Najnowsza')],['1.8.9',tr('Klasyk PvP')]].filter(([v],i,a)=>all.includes(v)&&ok(v)&&a.findIndex(x=>x[0]===v)===i);
   if(pick.length)h+=`<section class="vp-sec"><h4>${esc(tr('Polecane'))}</h4><div class="vp-grid">${pick.map(([v,n])=>vpTile(v,cur,n,true)).join('')}</div></section>`}
  const fams=new Map();for(const v of all)if(ok(v)){const f=vpFam(v);if(!fams.has(f))fams.set(f,[]);fams.get(f).push(v)}
@@ -678,7 +692,7 @@ $('vp-x').onclick=vpClose;
 $('vp').addEventListener('mousedown',e=>{if(e.target===$('vp'))vpClose()});
 $('vp-q').addEventListener('input',vpRender);
 $('vp-only').onclick=()=>{vpOnly=!vpOnly;try{localStorage.setItem('mibvponly',vpOnly?'1':'0')}catch{}vpRender()};
-$('vp-list').addEventListener('click',e=>{const b=e.target.closest('.vp-v');if(b)vpPick(b.dataset.v)});
+$('vp-list').addEventListener('click',e=>{const f=e.target.closest('.vp-fav');if(f){e.stopPropagation();const top=$('vp-list').scrollTop,v=f.dataset.fav;vpFavToggle(v);vpRender();$('vp-list').scrollTop=top;const t=[...$('vp-list').querySelectorAll('.vp-v')].reverse().find(b=>b.dataset.v===v);if(t)t.focus({preventScroll:true});else $('vp-q').focus();return}const b=e.target.closest('.vp-v');if(b)vpPick(b.dataset.v)});
 $('vp').addEventListener('keydown',e=>{
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();vpClose();return}
  const tiles=[...$('vp-list').querySelectorAll('.vp-v')];
@@ -711,3 +725,103 @@ async function topStats(){const p=window.mibProfileUI;if(!p||!p.loggedIn){$('tb-
 $('tb-coins').onclick=()=>navOf('shop').click();$('tb-friends').onclick=()=>navOf('friends').click();
 setInterval(topStats,90000);addEventListener('focus',topStats);setTimeout(topStats,2500);mib.on('profile:changed',()=>setTimeout(topStats,1500));window.mibTopStats=topStats;
 Object.assign(EN,{"Pety": "Pets", "Ogony": "Tails", "Plecaki": "Backpacks", "Pet": "Pet", "Ogon": "Tail", "Plecak": "Backpack", "Twój pet": "Your pet", "Lata": "Flies", "Na ramieniu": "On shoulder", "Chodzi": "Walks", "Lewa strona": "Left side", "Prawa strona": "Right side", "Imię peta": "Pet name", "Imię peta zapisane.": "Pet name saved.", "Imię peta: do 16 znaków, bez brzydkich słów.": "Pet name: up to 16 characters, no bad words.", "Wszystko": "All", "Peleryny": "Capes", "Czapki": "Hats", "Nie udało się skopiować": "Couldn't copy", "Maski": "Masks", "Skrzydła": "Wings", "Aury": "Auras", "Podgląd wyposażenia": "Outfit preview", "Obróć w lewo": "Rotate left", "Obracaj samo": "Auto-rotate", "Obróć w prawo": "Rotate right", "Założone": "Equipped", "Peleryna": "Cape", "Czapka": "Hat", "Maska": "Mask", "Aura": "Aura", "Twój styl.": "Your style.", "Twoja postać. Twoje kosmetyki.": "Your character. Your cosmetics.", "Kosmetyki za MiB Coins. Kliknij, żeby przymierzyć.": "Cosmetics for MiB Coins. Click to try on.", "Nie masz przedmiotów tego rodzaju.": "You have no items of this kind.", "Skin": "Skin"});
+// ===== Strona główna (od 1.2.0, lib/home.js w procesie głównym) =====
+const gbTxt=b=>{const g=b/1073741824;return(g>=10?Math.round(g):g.toFixed(1)).toString().replace('.',LANG==='en'?'.':',')+' GB'};
+// nick w „Witaj, …”: menu kont przy nicku (bez konta — okno logowania)
+{const n=$('nick'),open=e=>{e.stopPropagation();if(!logged){gate.open();return}const m=$('accmenu');
+  if(m.classList.contains('on')&&m.dataset.at==='nick'){m.classList.remove('on');return}
+  accMenu().then(()=>{const r=n.getBoundingClientRect();m.dataset.at='nick';m.style.right='auto';m.style.left=Math.round(Math.min(r.left,innerWidth-290))+'px';m.style.top=Math.round(r.bottom+8)+'px'})};
+ n.addEventListener('click',open);n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(e)}})}
+// gracze MiB online (prof:online → mib_online w bazie: tylko liczby)
+const onlineWord=n=>n===1?'gracz MiB online':n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'gracze MiB online':'graczy MiB online';
+async function onlineNow(){const e=$('online');try{const r=await mib.call('prof:online');if(!r||r.error||!Number.isInteger(r.online)||r.online<1){e.hidden=true;return}
+ e.innerHTML='<b>'+r.online.toLocaleString(LANG==='en'?'en-GB':'pl-PL')+'</b> '+esc(tr(onlineWord(r.online)));e.title=Number.isInteger(r.playing)?tr('W grze')+': '+r.playing:'';e.hidden=false}catch{e.hidden=true}}
+setTimeout(onlineNow,2000);setInterval(onlineNow,120000);
+// ostrzeżenia na stronie głównej: brak internetu, awaria usług Mojanga, za mało miejsca na dysku
+const WARN_SVG='<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 1h-2v2H9v4H7v4H5v4H3v4H1v4h22v-4h-2v-4h-2v-4h-2V7h-2V3h-2V1zm0 2v4h2v4h2v4h2v4h2v2H3v-2h2v-4h2v-4h2V7h2V3h2zm-2 6h2v6h-2V9zm2 8h-2v2h2v-2z"/></svg>';
+const MOJ_NAMES={xbox:'logowanie Xbox',services:'konto Minecraft',session:'serwery sesji'};
+let warnState={net:null,disk:null};
+function warnRender(){const box=$('home-warn'),l=[];const w=warnState;
+ if(w.net&&!w.net.online)l.push({t:tr('Brak połączenia z internetem'),s:tr('Launcher nie pobierze gry i nie zaloguje się do profilu MiB, dopóki połączenie nie wróci.'),b:['Sprawdź ponownie','net']});
+ else if(w.net&&w.net.down.length)l.push({t:tr('Usługi Mojanga mają teraz problemy'),s:tr('Nie odpowiada')+': '+w.net.down.map(k=>tr(MOJ_NAMES[k]||k)).join(', ')+'. '+tr('Logowanie albo wejście na serwer może nie działać — to nie wina launchera. Spróbuj za kilka minut.'),b:['Sprawdź ponownie','net']});
+ if(w.disk&&w.disk.free!=null&&w.disk.free<w.disk.need)l.push({t:tr('Mało miejsca na dysku'),s:tr('Wolne')+': '+gbTxt(w.disk.free)+', '+tr('ta wersja gry potrzebuje ok.')+' '+gbTxt(w.disk.need)+'.',b:['Wyczyść stare pliki','clean']});
+ box.innerHTML=l.map(x=>`<div class="wn" role="status">${WARN_SVG}<span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><button type="button" class="b ghost sm" data-w="${x.b[1]}">${esc(tr(x.b[0]))}</button></div>`).join('');box.hidden=!l.length}
+async function warnNet(force){if(PREVIEW)return;try{warnState.net=await mib.call('status:mojang',!!force)}catch{}warnRender()}
+async function warnDisk(){if(PREVIEW)return;try{warnState.disk=await mib.call('disk:check',$('sel').value)}catch{}warnRender()}
+$('home-warn').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b)return;if(b.dataset.w==='net'){b.disabled=true;warnNet(true)}else cleanOpen()});
+setTimeout(()=>{warnNet();warnDisk()},3000);setInterval(()=>warnNet(),300000);$('sel').addEventListener('change',()=>setTimeout(warnDisk,200));
+// szybkie foldery i „Sprawdź, czy wszystko gotowe”
+$('qtools').addEventListener('click',e=>{const f=e.target.closest('[data-folder]');if(f)mib.call('open:folder',{kind:f.dataset.folder,version:$('sel').value})});
+const diagRow=(k,t,s)=>`<li class="${k}"><span class="dot" aria-hidden="true">${k==='ok'?'✓':k==='bad'?'✕':k==='warn'?'!':'…'}</span><span><b>${esc(t)}</b>${s?`<small>${esc(s)}</small>`:''}</span></li>`;
+async function diagOpen(){const v=$('sel').value,ul=document.createElement('ul');ul.className='diag';ul.innerHTML=diagRow('wait',tr('Sprawdzam…'),'');
+ const p=mibConfirm(tr('Czy wszystko gotowe do gry na')+' '+v+'?',{body:ul,ok:tr('GRAJ'),cancel:tr('Zamknij')});
+ const d=await mib.call('diag:run',v).catch(()=>null);
+ if(!d)ul.innerHTML=diagRow('bad',tr('Nie udało się sprawdzić'),tr('Spróbuj ponownie za chwilę.'));
+ else{let h='';
+  h+=d.account?diagRow('ok',tr('Konto Microsoft'),$('accn').textContent):diagRow('bad',tr('Konto Microsoft'),tr('Zaloguj się — bez konta nie da się grać.'));
+  h+=d.online?diagRow('ok',tr('Internet'),tr('Połączenie działa.')):diagRow('bad',tr('Internet'),tr('Brak połączenia — gra się nie pobierze.'));
+  if(d.online)h+=d.down.length?diagRow('warn',tr('Usługi Mojanga'),tr('Nie odpowiada')+': '+d.down.map(k=>tr(MOJ_NAMES[k]||k)).join(', ')+'.'):diagRow('ok',tr('Usługi Mojanga'),tr('Logowanie i serwery sesji odpowiadają.'));
+  const k=d.disk;if(!k||k.free==null)h+=diagRow('warn',tr('Miejsce na dysku'),tr('Nie udało się sprawdzić.'));
+  else h+=k.free<k.need?diagRow('bad',tr('Miejsce na dysku'),tr('Wolne')+': '+gbTxt(k.free)+', '+tr('potrzeba ok.')+' '+gbTxt(k.need)+'.'):diagRow('ok',tr('Miejsce na dysku'),tr('Wolne')+': '+gbTxt(k.free)+'.');
+  if(k){h+=diagRow('ok',tr('Pliki gry'),k.installed?tr('Wersja')+' '+v+' '+tr('jest pobrana.'):tr('Pobiorą się przy GRAJ.'));h+=diagRow('ok','Java',k.java?tr('Gotowa.'):tr('Pobierze się sama przy GRAJ (ok. 50 MB).'))}
+  const ram=d.ram||2048,tot=d.totalMb||0;
+  h+=tot&&ram>tot-1536?diagRow('warn',tr('Pamięć RAM'),gbTxt(ram*1048576)+' '+tr('dla gry z')+' '+gbTxt(tot*1048576)+' — '+tr('zostaw więcej dla systemu (Ustawienia → Gra → Optymalizuj).')):ram<1536?diagRow('warn',tr('Pamięć RAM'),tr('Mało pamięci dla gry — ustaw co najmniej 2 GB.')):diagRow('ok',tr('Pamięć RAM'),gbTxt(ram*1048576)+(tot?' / '+gbTxt(tot*1048576):'')+'.');
+  if(d.playing)h+=diagRow('warn',tr('Gra już działa'),tr('Zamknij ją, zanim uruchomisz drugą.'));
+  ul.innerHTML=h}
+ if(await p)play()}
+$('q-diag').onclick=diagOpen;
+// ostatni zrzut ekranu (ze wszystkich wersji gry)
+let shotAt=0;
+async function shotLoad(force){if(PREVIEW||(!force&&Date.now()-shotAt<30000))return;shotAt=Date.now();const r=await mib.call('shot:latest').catch(()=>null),box=$('shot');
+ if(!r||!r.src){box.hidden=true;return}box.querySelector('img').src=r.src;
+ $('shot-meta').textContent=r.version+' · '+new Date(r.time).toLocaleString(LANG==='en'?'en-GB':'pl-PL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});box.hidden=false}
+$('shot-img').onclick=()=>mib.call('shot:open','file');$('shot-all').onclick=()=>mib.call('shot:open','dir');
+setTimeout(()=>shotLoad(true),2500);addEventListener('focus',()=>shotLoad());
+// „Wyczyść stare pliki” (Ustawienia → Gra i ostrzeżenie o miejscu): pliki wersji do ponownego pobrania i nieużywana Java
+async function cleanOpen(){if(PREVIEW)return;const box=document.createElement('div');box.innerHTML=`<p class="cln-sum">${esc(tr('Liczę, ile miejsca zajmują pliki gry…'))}</p>`;
+ const p=mibConfirm(tr('Wyczyść stare pliki'),{body:box,ok:tr('Usuń zaznaczone'),danger:true});
+ const l=await mib.call('clean:list').catch(()=>null);
+ if(!Array.isArray(l)||!l.length)box.innerHTML=`<p class="cln-sum">${esc(tr('Nie ma nic do usunięcia.'))}</p>`;
+ else{const old=Date.now()-30*864e5,cur=$('sel').value;
+  l.sort((a,b)=>a.kind!==b.kind?(a.kind==='version'?-1:1):(b.last||0)-(a.last||0));
+  box.innerHTML=`<p class="cln-sum">${esc(tr('Launcher pobierze te pliki ponownie, gdy zagrasz na tej wersji. Światy, mody, ustawienia gry i zrzuty ekranu zostają.'))}</p><div class="cln">${l.map((x,i)=>{const pre=x.kind==='version'&&x.id!==cur&&(!x.last||x.last<old);
+   const sub=x.kind==='java'?tr('Pobierze się sama, gdy będzie potrzebna.'):x.last?tr('Ostatnio grane')+': '+new Date(x.last).toLocaleDateString(LANG==='en'?'en-GB':'pl-PL'):tr('Nigdy nie grane');
+   return `<label><input type="checkbox" data-i="${i}"${pre?' checked':''}><span><b>${x.kind==='java'?'Java '+esc(x.id):'Minecraft '+esc(x.id)}</b><small>${esc(sub)}</small></span><span class="sz">${gbTxt(x.size)}</span></label>`}).join('')}</div><p class="cln-sum" id="cln-tot"></p>`;
+  const tot=()=>{const n=[...box.querySelectorAll('input:checked')].reduce((a,c)=>a+l[+c.dataset.i].size,0);box.querySelector('#cln-tot').textContent=tr('Zwolnisz')+': '+gbTxt(n)};
+  box.addEventListener('change',tot);tot()}
+ if(!await p||!Array.isArray(l))return;
+ const items=[...box.querySelectorAll('input:checked')].map(c=>({kind:l[+c.dataset.i].kind,id:l[+c.dataset.i].id}));
+ if(!items.length){toast(tr('Nic nie zaznaczono.'));return}
+ const r=await mib.call('clean:run',items).catch(()=>null);
+ if(!r||r.error){toast(r&&r.error==='playing'?tr('Zamknij grę, zanim wyczyścisz pliki.'):tr('Nie udało się usunąć plików.'),1);return}
+ toast(tr('Zwolniono')+' '+gbTxt(r.freed));warnDisk()}
+$('s-clean').onclick=cleanOpen;window.mibClean=cleanOpen;
+// launcher śpi w czasie gry: bez animacji, cząsteczek i postaci 3D (wraca po zamknięciu gry)
+function gaming(on){document.documentElement.classList.toggle('gaming',on);mib3d.setSleep(on);if(!on)dispatchEvent(new Event('mib-style'))}
+mib.on('started',()=>gaming(true));mib.on('closed',()=>{gaming(false);setTimeout(()=>shotLoad(true),1500);warnDisk()});
+// dźwięki interfejsu (Ustawienia → Ogólne, domyślnie wyłączone): krótkie tony z WebAudio, bez plików
+window.mibSfx=(()=>{let ctx=null;const on=()=>localStorage.getItem('mibsfx')==='1'&&!document.documentElement.classList.contains('gaming');
+ const tone=(f,at,d,type,vol)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,ctx.currentTime+at);g.gain.setValueAtTime(0,ctx.currentTime+at);g.gain.linearRampToValueAtTime(vol,ctx.currentTime+at+.008);g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+at+d);o.connect(g).connect(ctx.destination);o.start(ctx.currentTime+at);o.stop(ctx.currentTime+at+d+.02)};
+ const play=l=>{if(!on())return;try{ctx=ctx||new AudioContext();if(ctx.state==='suspended')ctx.resume();for(const t of l)tone(...t)}catch{}};
+ return{click:()=>play([[880,0,.05,'triangle',.03]]),reward:()=>play([[523,0,.12,'square',.035],[659,.08,.12,'square',.035],[784,.16,.12,'square',.035],[1047,.24,.25,'square',.03]]),note:()=>play([[740,0,.09,'sine',.05],[988,.09,.14,'sine',.045]])}})();
+document.addEventListener('click',e=>{if(e.target.closest('button,.b,.nav,[role=button],.vp-v,.stab'))mibSfx.click()},true);
+mib.on('chat:new',()=>mibSfx.note());mib.on('party:invite',()=>mibSfx.note());mib.on('gifts:open',()=>mibSfx.reward());
+{const c=$('s-sfx');c.checked=localStorage.getItem('mibsfx')==='1';c.onchange=()=>{try{localStorage.setItem('mibsfx',c.checked?'1':'0')}catch{}if(c.checked)mibSfx.click()}}
+// ulubiona wersja z klawiatury: F na kafelku w oknie wyboru wersji
+$('vp').addEventListener('keydown',e=>{if((e.key==='f'||e.key==='F')&&document.activeElement&&document.activeElement.classList.contains('vp-v')){e.preventDefault();const v=document.activeElement.dataset.v;vpFavToggle(v);vpRender();const t=[...$('vp-list').querySelectorAll('.vp-v')].find(b=>b.dataset.v===v);if(t)t.focus()}});
+Object.assign(EN,{"Pobieranie": "Downloading", "Mało miejsca na dysku": "Low disk space", "wolne, a ta wersja gry potrzebuje ok.": "free, and this game version needs about", "Gra może się nie pobrać do końca.": "The game may not finish downloading.", "Graj mimo to": "Play anyway",
+ "Zmień konto": "Switch account", "gracz MiB online": "MiB player online", "gracze MiB online": "MiB players online", "graczy MiB online": "MiB players online", "W grze": "In game",
+ "Brak połączenia z internetem": "No internet connection", "Launcher nie pobierze gry i nie zaloguje się do profilu MiB, dopóki połączenie nie wróci.": "The launcher can't download the game or sign in to your MiB profile until the connection is back.",
+ "Usługi Mojanga mają teraz problemy": "Mojang services are having problems", "Nie odpowiada": "Not responding", "Logowanie albo wejście na serwer może nie działać — to nie wina launchera. Spróbuj za kilka minut.": "Signing in or joining servers may not work — it's not the launcher's fault. Try again in a few minutes.",
+ "logowanie Xbox": "Xbox sign-in", "konto Minecraft": "Minecraft account", "serwery sesji": "session servers", "Sprawdź ponownie": "Check again", "Wolne": "Free", "ta wersja gry potrzebuje ok.": "this game version needs about", "Wyczyść stare pliki": "Clean up old files",
+ "Sprawdź, czy wszystko gotowe": "Check if everything is ready", "Folder gry": "Game folder", "Zrzuty ekranu": "Screenshots", "Logi": "Logs", "Sprawdzam…": "Checking…", "Czy wszystko gotowe do gry na": "Is everything ready to play", "Zamknij": "Close",
+ "Nie udało się sprawdzić": "Couldn't check", "Spróbuj ponownie za chwilę.": "Try again in a moment.", "Konto Microsoft": "Microsoft account", "Zaloguj się — bez konta nie da się grać.": "Sign in — you can't play without an account.", "Internet": "Internet", "Połączenie działa.": "Connection works.",
+ "Brak połączenia — gra się nie pobierze.": "No connection — the game won't download.", "Usługi Mojanga": "Mojang services", "Logowanie i serwery sesji odpowiadają.": "Sign-in and session servers are responding.", "Miejsce na dysku": "Disk space", "Nie udało się sprawdzić.": "Couldn't check.", "potrzeba ok.": "about", "Pliki gry": "Game files",
+ "Wersja": "Version", "jest pobrana.": "is downloaded.", "Pobiorą się przy GRAJ.": "They'll download when you press PLAY.", "Gotowa.": "Ready.", "Pobierze się sama przy GRAJ (ok. 50 MB).": "Downloads itself when you press PLAY (about 50 MB).", "Pamięć RAM": "RAM", "dla gry z": "for the game out of",
+ "zostaw więcej dla systemu (Ustawienia → Gra → Optymalizuj).": "leave more for the system (Settings → Game → Optimise).", "Mało pamięci dla gry — ustaw co najmniej 2 GB.": "Little memory for the game — set at least 2 GB.", "Gra już działa": "The game is already running", "Zamknij ją, zanim uruchomisz drugą.": "Close it before starting another one.",
+ "Ostatni zrzut ekranu": "Latest screenshot", "Otwórz zrzut": "Open screenshot", "Pokaż wszystkie": "Show all", "Liczę, ile miejsca zajmują pliki gry…": "Counting how much space game files take…", "Usuń zaznaczone": "Delete selected", "Nie ma nic do usunięcia.": "There's nothing to delete.",
+ "Launcher pobierze te pliki ponownie, gdy zagrasz na tej wersji. Światy, mody, ustawienia gry i zrzuty ekranu zostają.": "The launcher downloads these files again when you play that version. Worlds, mods, game settings and screenshots stay.",
+ "Pobierze się sama, gdy będzie potrzebna.": "Downloads itself when needed.", "Ostatnio grane": "Last played", "Nigdy nie grane": "Never played", "Zwolnisz": "You'll free", "Nic nie zaznaczono.": "Nothing selected.", "Zamknij grę, zanim wyczyścisz pliki.": "Close the game before cleaning up files.",
+ "Nie udało się usunąć plików.": "Couldn't delete the files.", "Zwolniono": "Freed", "Wyczyść stare pliki…": "Clean up old files…", "Usuń pliki wersji gry, które launcher pobierze ponownie. Światy, mody, ustawienia i zrzuty ekranu zostają.": "Delete game version files the launcher can download again. Worlds, mods, settings and screenshots stay.",
+ "Dźwięki interfejsu": "Interface sounds", "Ciche kliknięcia, dźwięk nagrody i powiadomienia w launcherze.": "Quiet clicks, reward and notification sounds in the launcher.", "Dla dyslektyków (OpenDyslexic)": "For dyslexia (OpenDyslexic)",
+ "Ulubione": "Favourites", "Dodaj do ulubionych": "Add to favourites", "Usuń z ulubionych": "Remove from favourites"});

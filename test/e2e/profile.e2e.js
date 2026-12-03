@@ -122,7 +122,9 @@ function png(w, h, px) {
     {
       const vs = await w.$$eval('#sel option', os => os.map(o => [o.value, o.textContent]));
       const mibV = require('../../lib/mibmod').MIB_VERSIONS;
-      const no = vs.find(([v]) => !mibV.includes(v)), yes = vs.find(([v]) => mibV.includes(v));
+      // wersja bez moda z rodziny, w której żadna wersja go nie ma (np. 1.9) — rodzina mieszana nie ma dopisku w nagłówku
+      const fam = v => v.split('.').slice(0, 2).join('.');
+      const no = vs.find(([v]) => !vs.some(([x]) => fam(x) === fam(v) && mibV.includes(x))), yes = vs.find(([v]) => mibV.includes(v));
       assert.ok(no && yes, 'na liście są wersje z modem MiB i bez niego: ' + JSON.stringify(vs.slice(0, 6)));
       assert.equal(no[1], no[0] + ' · bez moda MiB');
       assert.equal(yes[1], yes[0]);
@@ -986,12 +988,13 @@ function png(w, h, px) {
     await w.fill('#pc-nick', 'Sierota_1');
     // Peleryna 1000 graczy (0.38.0): kosmetyk cape_1k dodany w panelu admina, nowy profil do MIB-001000 dostaje go od razu
     fake.cosmetics.cape_1k = { id: 'cape_1k', name: 'Peleryna 1000 graczy', type: 'cape', image_url: null, texture: fake.cosmetics.cape_start.texture || null };
+    // efekt „Nowy przedmiot” znika sam po 2,2 s — zapamiętujemy go, zanim test do niego dojdzie
+    await w.evaluate(() => { window.__seen = []; new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.id === 'unlock' || n.classList.contains('toast'))) window.__seen.push(n.textContent); }).observe(document.body, { childList: true, subtree: true }); });
     await w.click('#pc-go');
     await w.waitForSelector('.toast:has-text("pomyślnie założony")');
     await w.waitForFunction(() => document.getElementById('plname').textContent === 'Sierota_1');
     ok('(j) konto bez profilu: wybór nicku dokańcza profil');
-    await w.waitForFunction(() => /Jesteś jednym z pierwszych 1000 graczy![\s\S]*Peleryna 1000 graczy/.test((document.getElementById('unlock') || {}).textContent || '')
-      || [...document.querySelectorAll('.toast')].some(t => /Peleryna 1000 graczy/.test(t.textContent)));
+    await w.waitForFunction(() => window.__seen.some(t => /Jesteś jednym z pierwszych 1000 graczy![\s\S]*Peleryna 1000 graczy/.test(t) || /Peleryna 1000 graczy/.test(t)));
     assert.ok(fake.st.owned.some(o => o.cosmetic === 'cape_1k' && o.source === 'founder' && fake.st.users.find(u => u.id === o.user).nick === 'Sierota_1'));
     assert.equal(await w.evaluate(() => localStorage.getItem('mib-founder-cape-' + document.getElementById('plsub').textContent.match(/MIB-\d+/)[0])), '1', 'efekt tylko raz');
     delete fake.cosmetics.cape_1k; fake.st.owned = fake.st.owned.filter(o => o.cosmetic !== 'cape_1k');
@@ -1367,6 +1370,8 @@ function png(w, h, px) {
     // Podgląd (0.47.3): drugie okno launchera w danym święcie, z animacją startową w tym święcie, tylko do oglądania
     assert.equal(await w.$$eval('#at-list [data-game]', l => l.length), 11, '„W grze” przy każdym święcie');
     assert.ok(await w.$('[data-game="none"]') && await w.$('[data-peek="none"]'), 'podgląd i gra bez święta');
+    // w grudniu główne okno samo ma Boże Narodzenie (data z zegara) — podgląd nie może tego zmienić
+    const bozeBefore = await w.evaluate(() => document.documentElement.classList.contains('t-boze'));
     const pvWin = app.waitForEvent('window');
     await w.click('#at-list [data-peek="boze"]');
     const pv = await pvWin;
@@ -1378,8 +1383,9 @@ function png(w, h, px) {
     await pv.click('#go');
     await pv.waitForSelector('.toast:has-text("To tylko podgląd motywu")');
     assert.equal(await pv.evaluate(() => mib.call('settings:set', { ram: 1 })), null, 'zapisy z podglądu nie przechodzą');
-    assert.equal(await w.evaluate(() => document.documentElement.classList.contains('t-boze') || document.documentElement.classList.contains('preview')), false, 'główne okno bez zmian');
-    await pv.click('#pv-bar .b');
+    assert.deepEqual(await w.evaluate(() => [document.documentElement.classList.contains('t-boze'), document.documentElement.classList.contains('preview')]), [bozeBefore, false], 'główne okno bez zmian');
+    // okno podglądu zamyka się od razu po kliknięciu — Playwright zgłasza wtedy zamknięte okno
+    await pv.click('#pv-bar .b').catch(e => { if (!/closed/i.test(e.message)) throw e; });
     await until(async () => (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1);
     ok('(aq) zakładka Motywy: daty, nagroda świąteczna, kolekcja, włączenie od razu, kalendarz adwentowy, podgląd w drugim oknie');
 

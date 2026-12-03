@@ -579,6 +579,7 @@ test('lookOf, nowe palety i synchronizacja wyglądu', () => {
   assert.deepEqual(P.LOOK_DEFAULT, { r: 'soft', f: 'geist', n: 'normal', dim: 55, blur: 0 });
   assert.deepEqual(P.lookOf({ r: 'square', f: 'pixel', n: 'high', dim: 120, blur: -3, x: 1 }), { r: 'square', f: 'pixel', n: 'high', dim: 90, blur: 0 });
   assert.deepEqual(P.lookOf({ r: 'zle', f: 'comic', n: 'max', dim: 'a', blur: 7.6 }), { ...P.LOOK_DEFAULT, blur: 8 });
+  assert.equal(P.lookOf({ f: 'dyslexic' }).f, 'dyslexic', 'czcionka dla dyslektyków (1.2.0)');
   assert.ok(P.SYNCED_KEYS.includes('look'));
   assert.deepEqual(P.sanitizeSynced({ look: { r: 'round', f: 'system', n: 'low', dim: 30, blur: 10 } }).look, { r: 'round', f: 'system', n: 'low', dim: 30, blur: 10 });
   assert.equal(P.sanitizeSynced({ look: 'x' }).look, undefined);

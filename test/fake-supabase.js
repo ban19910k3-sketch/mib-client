@@ -87,6 +87,8 @@ function createFake() {
       }
       if (p.startsWith('/rest/v1/rpc/')) {
         const fn = p.slice(13);
+        // gracze MiB online (1.2.0): bez logowania, obecność z ostatnich 5 minut
+        if (fn === 'mib_online') { const t = Date.now() - 300000, l = Object.values(st.presence).filter(p => (p.at || 0) > t); return json(res, 200, { online: l.length, playing: l.filter(p => p.playing).length }); }
         if (fn === 'nick_available') return json(res, 200, !st.users.some(u => u.nick.toLowerCase() === String(body.p_nick).toLowerCase()));
         if (fn === 'reset_password_with_code') {
           const u = st.users.find(x => x.email === String(body.p_email).trim().toLowerCase());

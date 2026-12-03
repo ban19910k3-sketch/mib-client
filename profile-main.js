@@ -263,6 +263,8 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       return state();
     },
     // Ogłoszenia widzą wszyscy, także bez profilu (baza pokazuje tylko aktualne)
+    // gracze MiB online na stronie głównej (od 1.2.0): same liczby, bez logowania
+    online: () => supa.rpc('mib_online', {}),
     announcements: () => supa.select('announcements', 'select=id,title,body,pinned,popup,created_at&order=pinned.desc,created_at.desc&limit=10')
       .catch(e => (e.code === 'schema_outdated' ? supa.select('announcements', 'select=id,title,body,pinned,created_at&order=pinned.desc,created_at.desc&limit=10') : Promise.reject(e))),
     // lite: bez tekstur (do list wyboru), żeby nie pobierać ich niepotrzebnie
@@ -548,7 +550,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
-  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog',
+  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online',
   outfits: 'prof:outfits', outfitSave: 'prof:outfitSave', outfitWear: 'prof:outfitWear', outfitDelete: 'prof:outfitDelete' };
 
 function register(ipcMain, api) {
