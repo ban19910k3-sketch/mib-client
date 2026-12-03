@@ -45,7 +45,8 @@ function png(w, h, px) {
       globalThis.fetch = (u, o) => {
         u = String(u);
         if (u.startsWith('https://sessionserver.mojang.com/')) return Promise.resolve(new Response(null, { status: 204 }));
-        if (u.endsWith('/minecraft/profile')) { globalThis.__mojang++; return Promise.resolve(new Response(JSON.stringify({ id: uuid, name, skins: [{ state: 'ACTIVE', url: 'https://textures.minecraft.net/texture/mib', variant: 'CLASSIC' }] }), { status: 200, headers: { 'content-type': 'application/json' } })); }
+        // liczy tylko pobranie skina (z tokenem); status usług Mojanga na stronie głównej (od 1.2.0) pyta ten adres bez tokenu
+        if (u.endsWith('/minecraft/profile')) { const h = (o && o.headers) || {}; if (h.Authorization || h.authorization) globalThis.__mojang++; return Promise.resolve(new Response(JSON.stringify({ id: uuid, name, skins: [{ state: 'ACTIVE', url: 'https://textures.minecraft.net/texture/mib', variant: 'CLASSIC' }] }), { status: 200, headers: { 'content-type': 'application/json' } })); }
         if (u.startsWith('https://textures.minecraft.net/') || u.startsWith('https://mc-heads.net/')) return Promise.resolve(new Response(buf, { status: 200 }));
         return f(u, o);
       };
