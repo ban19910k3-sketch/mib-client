@@ -1404,3 +1404,15 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 #bcast{position:fixed;top:calc(var(--top-h,56px) + 8px);left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;max-width:min(720px,90vw);padding:10px 14px;border-radius:var(--r-sm);background:var(--slab);border:1px solid color-mix(in srgb,var(--am) 55%,var(--edge2));box-shadow:0 12px 32px -8px rgba(0,0,0,.5);font-size:13px}
 #bcast b{color:var(--am-hi);white-space:nowrap}
 #bcast span{flex:1;min-width:0}
+/* Oceny modów od graczy MiB i lista złych modów (od 1.2.0) */
+.hc .hrate{color:var(--t2);font-size:12px}.hc .hrate:empty{display:none}.hc .hrate b{color:#f5b301;font-weight:600}
+.mdl-rate{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.mdl-rate .stars{display:inline-flex;gap:2px}
+.mdl-rate .stars button{background:none;border:0;padding:2px;font-size:20px;line-height:1;color:var(--slab2);cursor:pointer;border-radius:6px;-webkit-text-stroke:1px var(--edge)}
+.mdl-rate .stars button.on{color:#f5b301;-webkit-text-stroke:0}
+.mdl-rate .stars:hover button{color:#f5b301;-webkit-text-stroke:0}.mdl-rate .stars button:hover~button{color:var(--slab2);-webkit-text-stroke:1px var(--edge)}
+.mdl-rate .stars button:focus-visible{outline:2px solid var(--am);outline-offset:1px}
+.mrow .bad{flex:none;font-size:11px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#ef4444 16%,transparent);color:#f87171;cursor:help}
+/* Panel admina (od 1.2.0 kilkanaście zakładek): zakładki w kilku rzędach zamiast przesuwania całej strony w bok */
+#admin-box>.seg{flex-wrap:wrap}
+#admin-box>.seg button{white-space:nowrap}

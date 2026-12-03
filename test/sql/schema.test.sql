@@ -2156,3 +2156,103 @@ select pg_temp.expect_error($q$select public.admin_refund(current_setting('test.
 reset role;
 delete from private.discounts;
 do $$ begin assert not exists (select 1 from public.owned_cosmetics where user_id = '77777777-7777-7777-7777-777777777777' and cosmetic_id = 't12_cape_e'), 'zwrot zabiera przedmiot'; end $$;
+
+-- ===== Mody i launcher (od 1.2.0): minimalna wersja, lista złych modów, oceny i popularne mody =====
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
+do $$
+declare b bigint;
+begin
+  perform public.admin_set_config('min_version', '1.2.0');
+  assert (select value from public.app_config where key = 'min_version') = '1.2.0', 'minimalna wersja zapisana';
+  b := public.admin_save_bad_mod(null, 'ZlyMod', '1.21', '2.0.0', 'Wysypuje grę przy starcie');
+  assert (select mod_id from public.bad_mods where id = b) = 'zlymod', 'id moda małymi literami';
+  perform public.admin_save_bad_mod(b, 'zlymod', null, null, 'Niebezpieczny — kradnie konta');
+  assert (select game is null and below is null from public.bad_mods where id = b), 'zmiana wpisu';
+end $$;
+select pg_temp.expect_error($q$select public.admin_set_config('min_version', '1.2')$q$, 'min_version_invalid');
+select pg_temp.expect_error($q$select public.admin_set_config('cokolwiek', '1')$q$, 'config_key');
+select pg_temp.expect_error($q$select public.admin_save_bad_mod(null, 'zly mod!', null, null, 'Powód')$q$, 'bad_mod_invalid');
+select pg_temp.expect_error($q$select public.admin_save_bad_mod(null, 'mod', null, null, 'x')$q$, 'bad_mod_invalid');
+-- oceny: gracz 7 i 5 oceniają sodium, banowany się nie liczy
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select public.rate_mod('sodium', 5);
+select public.rate_mod('sodium', 4);
+select public.rate_mod('iris', 3);
+select pg_temp.expect_error($q$select public.rate_mod('sodium', 6)$q$, 'stars_invalid');
+select pg_temp.expect_error($q$select public.rate_mod('zły/mod', 3)$q$, 'mod_invalid');
+select public.mod_installed('sodium', '1.21.11');
+select public.mod_installed('iris', '1.21.11');
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+select public.rate_mod('sodium', 2);
+select public.mod_installed('sodium', 'zle');
+do $$
+declare r record;
+begin
+  select * into r from public.mod_ratings(array['sodium', 'iris', 'brak']) where project = 'sodium';
+  assert r.n = 2 and r.avg = 3.0 and r.mine = 2 and r.players = 2, 'średnia sodium: ' || r::text;
+  select * into r from public.mod_ratings(array['sodium', 'iris', 'brak']) where project = 'brak';
+  assert r.n = 0 and r.avg is null and r.players = 0, 'mod bez ocen: ' || r::text;
+  assert (select count(*) from public.mod_ratings(array['sodium', 'iris', 'brak', 'zły/mod'])) = 3, 'zły adres pominięty';
+  assert (select n from public.popular_mods(10) where project = 'sodium') = 2, 'sodium popularne';
+  assert not exists (select 1 from public.popular_mods(10) where project = 'iris'), 'jedna osoba to za mało';
+  perform public.rate_mod('sodium', 0);
+  assert (select n from public.mod_ratings(array['sodium'])) = 1, 'ocena usunięta';
+end $$;
+set role anon;
+do $$ begin
+  assert (select mine from public.mod_ratings(array['sodium'])) is null, 'bez logowania bez własnej oceny';
+  assert exists (select 1 from public.bad_mods where mod_id = 'zlymod'), 'lista złych modów bez logowania';
+  assert (select value from public.app_config where key = 'min_version') = '1.2.0', 'minimalna wersja bez logowania';
+end $$;
+select pg_temp.expect_error($q$select public.rate_mod('sodium', 5)$q$, 'permission denied');
+select pg_temp.expect_error($q$select public.mod_installed('sodium', null)$q$, 'permission denied');
+select pg_temp.expect_error($q$insert into public.bad_mods (mod_id, reason) values ('x', 'yyy')$q$, 'permission denied');
+reset role;
+delete from public.bad_mods; delete from public.app_config where key = 'min_version';
+
+-- ===== Test bezpieczeństwa bazy (od 1.2.0; w CI zadanie „sql” w desktop.yml) =====
+-- Nowa tabela albo funkcja widoczna z zewnątrz musi trafić na jedną z list poniżej — świadomie, a nie przez przypadek.
+reset role;
+do $$
+declare x text;
+begin
+  -- każda tabela w public ma RLS
+  select string_agg(c.relname, ', ') into x from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity;
+  assert x is null, 'tabele bez RLS: ' || x;
+  -- schemat private zamknięty: bez USAGE, bez praw do tabel i funkcji
+  assert not has_schema_privilege('anon', 'private', 'usage') and not has_schema_privilege('authenticated', 'private', 'usage'), 'schemat private otwarty';
+  select string_agg(c.relname || ' (' || r || ')', ', ') into x from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['anon', 'authenticated']) r
+    where n.nspname = 'private' and c.relkind in ('r', 'p', 'v', 'm') and has_table_privilege(r, c.oid, 'select,insert,update,delete');
+  assert x is null, 'tabele private dostępne: ' || x;
+  select string_agg(p.oid::regprocedure::text || ' (' || r || ')', ', ') into x from pg_proc p join pg_namespace n on n.oid = p.pronamespace, unnest(array['anon', 'authenticated']) r
+    where n.nspname = 'private' and has_function_privilege(r, p.oid, 'execute');
+  assert x is null, 'funkcje private dostępne: ' || x;
+  -- funkcje security definer zawsze ze stałym search_path
+  select string_agg(p.oid::regprocedure::text, ', ') into x from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and p.prosecdef and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%');
+  assert x is null, 'security definer bez search_path: ' || x;
+  -- panel admina tylko dla zalogowanych (i tak każda funkcja sprawdza admina)
+  select string_agg(p.oid::regprocedure::text, ', ') into x from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like 'admin\_%' and has_function_privilege('anon', p.oid, 'execute');
+  assert x is null, 'funkcje admina dla anon: ' || x;
+  -- zapis do tabel public tylko tam, gdzie gracz ma swoje wiersze (zasady RLS z auth.uid())
+  select string_agg(c.relname || ' (' || r || ')', ', ') into x from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['anon', 'authenticated']) r
+    where n.nspname = 'public' and c.relkind in ('r', 'p') and has_table_privilege(r, c.oid, 'insert,update,delete,truncate')
+      and not (r = 'authenticated' and c.relname in ('mod_backups'));
+  assert x is null, 'zapis do tabel public: ' || x;
+  assert (select bool_and(coalesce(pol.qual, '') like '%auth.uid()%' and coalesce(pol.with_check, pol.qual, '') like '%auth.uid()%')
+          from pg_policies pol where pol.schemaname = 'public' and pol.tablename = 'mod_backups'), 'mod_backups tylko własne wiersze';
+  -- bez logowania czytać można tylko te tabele
+  select string_agg(c.relname, ', ') into x from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p') and has_table_privilege('anon', c.oid, 'select')
+      and c.relname not in ('announcements', 'app_config', 'themes', 'cosmetics', 'cosmetic_colors', 'bad_mods');
+  assert x is null, 'nowe tabele czytelne bez logowania: ' || x;
+  -- bez logowania wywołać można tylko te funkcje
+  select string_agg(p.oid::regprocedure::text, ', ') into x from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+      and p.proname not in ('nick_available', 'reset_password_with_code', 'mib_hello', 'mib_ping', 'mib_who', 'mib_online', 'report_launcher_error',
+                            'color_textures', 'live_broadcast', 'launcher_hello', 'mod_ratings', 'popular_mods');
+  assert x is null, 'nowe funkcje dla anon: ' || x;
+end $$;

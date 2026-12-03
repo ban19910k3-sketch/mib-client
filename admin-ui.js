@@ -4,6 +4,10 @@
   const { h, msg, fmtDate, itemImage } = window.mibUI;
   const mibConfirm = (t, o) => window.mibConfirm(t, o); // okno potwierdzenia w launcherze (confirm() psuje pisanie w Electronie na Windowsie)
   const ERR = {
+    min_version_invalid: 'Wersja w postaci 1.2.0 (trzy liczby z kropkami).',
+    bad_mod_invalid: 'Id moda: małe litery, cyfry, _ . - (do 64 znaków); wersja gry jak 1.21 albo 1.21.11; powód od 3 do 200 znaków.',
+    bad_mod_missing: 'Tego wpisu już nie ma.',
+    config_key: 'Nieznane ustawienie.',
     poll_question_invalid: 'Pytanie: od 5 do 200 znaków.',
     poll_options_invalid: 'Ankieta potrzebuje od 2 do 6 odpowiedzi, każda do 80 znaków.',
     poll_end_past: 'Koniec ankiety musi być w przyszłości.',
@@ -450,12 +454,63 @@
   const ERR_KIND = { ui: 'Okno launchera', promise: 'Okno launchera (w tle)', main: 'Proces główny', gl: 'Postać 3D (WebGL)' };
   const sysName = x => String(x).replace(/^win32/, 'Windows').replace(/^darwin/, 'macOS').replace(/^linux/, 'Linux');
   let errFixed = false;
+  // Minimalna wersja launchera (od 1.2.0): starsze launchery nie uruchomią gry i pokażą okno aktualizacji bez „Później”
+  function minVersionBox() {
+    const inp = h('input', { id: 'amv-v', maxlength: 11, placeholder: 'np. 1.2.0 (puste = bez wymogu)', style: 'max-width:220px' });
+    const cur = h('small', { class: 'mut' });
+    const show = () => mib.call('prof:minVersion').then(r => { const v = r && r.min; cur.textContent = v ? 'Teraz: launchery starsze niż ' + v + ' muszą się zaktualizować.' : 'Teraz: bez wymogu — gracze mogą grać na każdej wersji.'; if (!inp.value && v) inp.value = v; });
+    show();
+    const save = h('button', { class: 'b', type: 'button', id: 'amv-save', on: { click: async () => {
+      const v = inp.value.trim();
+      if (v && !(await mibConfirm('Launchery starsze niż ' + v + ' nie uruchomią gry, dopóki gracz ich nie zaktualizuje. Ustaw tylko wtedy, gdy ta wersja jest już opublikowana na GitHubie.', { ok: 'Wymagaj ' + v }))) return;
+      const r = await call('admin_set_config', { p_key: 'min_version', p_value: v });
+      if (failed(r)) return toast(err(r), 1);
+      toast(v ? 'Zapisano. Starsze launchery poproszą o aktualizację w ciągu 30 minut.' : 'Wymóg wersji usunięty.');
+      inp.value = ''; show();
+    } } }, 'Zapisz');
+    return h('div', { class: 'sec', id: 'amv' }, h('h3', {}, 'Minimalna wersja launchera'),
+      h('p', { class: 'lead' }, 'Na wypadek krytycznego błędu: launcher starszy od tej wersji nie uruchomi gry i pokaże okno aktualizacji bez „Później”. Sprawdza przy starcie i co 30 minut.'),
+      h('div', { class: 'row' }, inp, save), cur);
+  }
+  // Zdalna lista złych modów (od 1.2.0): launchery wyłączają te mody przed GRAJ i pokazują powód
+  function badModsBox() {
+    const list = h('div', { id: 'abm-list' }, h('p', { class: 'mut' }, 'Wczytywanie…'));
+    const id = h('input', { id: 'abm-id', maxlength: 64, placeholder: 'id moda, np. sodium' });
+    const game = h('input', { id: 'abm-game', maxlength: 12, placeholder: 'wersja gry (puste = każda)' });
+    const below = h('input', { id: 'abm-below', maxlength: 40, placeholder: 'złe wersje poniżej (puste = każda)' });
+    const why = h('input', { id: 'abm-why', maxlength: 200, placeholder: 'Powód (gracz go zobaczy), np. Wysypuje grę przy starcie' });
+    async function load() {
+      const l = await mib.call('prof:badMods');
+      if (!Array.isArray(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l || {})));
+      if (!l.length) return list.replaceChildren(h('p', { class: 'empty' }, 'Lista jest pusta.'));
+      list.replaceChildren(...l.map(b => h('div', { class: 'card arow', 'data-id': b.id },
+        h('div', {}, h('b', {}, b.mod_id), h('small', { class: 'mut' }, ' · ' + (b.game ? 'Minecraft ' + b.game + (/^\d+\.\d+$/.test(b.game) ? '.x' : '') : 'każda wersja gry') + ' · ' + (b.below ? 'wersje moda poniżej ' + b.below : 'każda wersja moda')),
+          h('div', { class: 'mut' }, b.reason)),
+        h('button', { class: 'b ghost', type: 'button', on: { click: async () => {
+          if (!(await mibConfirm('Usunąć ' + b.mod_id + ' z listy złych modów? Launchery przestaną go wyłączać (już wyłączony gracz włączy sam).', { danger: true, ok: 'Usuń' }))) return;
+          const r = await call('admin_delete_bad_mod', { p_id: b.id });
+          if (failed(r)) return toast(err(r), 1);
+          load();
+        } } }, 'Usuń'))));
+    }
+    load();
+    const add = h('button', { class: 'b', type: 'button', id: 'abm-add', on: { click: async () => {
+      const r = await call('admin_save_bad_mod', { p_id: null, p_mod: id.value.trim(), p_game: game.value.trim(), p_below: below.value.trim(), p_reason: why.value.trim() });
+      if (failed(r)) return toast(err(r), 1);
+      toast('Dodano. Launchery wyłączą ten mod przy następnym GRAJ.');
+      for (const x of [id, game, below, why]) x.value = '';
+      load();
+    } } }, 'Dodaj');
+    return h('div', { class: 'sec', id: 'abm' }, h('h3', {}, 'Złe mody'),
+      h('p', { class: 'lead' }, 'Mod, który wywraca grę albo jest niebezpieczny: launchery graczy wyłączą go przed GRAJ i pokażą powód. Id moda jest w pliku moda (fabric.mod.json, mods.toml albo mcmod.info) i w raporcie awarii.'),
+      h('div', { class: 'row', style: 'flex-wrap:wrap' }, id, game, below, why, add), list);
+  }
   async function viewErrors(box) {
     const seg = h('div', { class: 'seg', role: 'tablist' }, ...[[false, 'Do naprawy'], [true, 'Naprawione']].map(([v, l]) =>
       h('button', { type: 'button', class: errFixed === v ? 'on' : '', 'data-f': String(v), on: { click: () => { errFixed = v; box.replaceChildren(); viewErrors(box); } } }, l)));
     const list = h('div', { id: 'ae-list' }, h('p', { class: 'mut' }, 'Wczytywanie…'));
     box.append(h('p', { class: 'lead' }, 'Launchery graczy same zgłaszają tu swoje błędy: treść błędu, wersję launchera i system — bez nicku, konta i ścieżek z nazwą użytkownika. ' +
-      'Ten sam błąd to jedna karta z liczbą graczy. Naprawiony wraca, jeśli pojawi się w nowszej wersji launchera. Gracz może to wyłączyć w Ustawieniach.'), seg, list);
+      'Ten sam błąd to jedna karta z liczbą graczy. Naprawiony wraca, jeśli pojawi się w nowszej wersji launchera. Gracz może to wyłączyć w Ustawieniach.'), seg, list, minVersionBox(), badModsBox());
     const l = await call('admin_launcher_errors', { p_fixed: errFixed });
     if (failed(l)) return list.replaceChildren(h('p', { class: 'err' }, err(l)));
     if (!l.length) return list.replaceChildren(h('p', { class: 'empty' }, errFixed ? 'Nic jeszcze nie oznaczono jako naprawione.' : 'Brak błędów do naprawy.'));

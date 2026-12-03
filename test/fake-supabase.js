@@ -99,6 +99,18 @@ function createFake() {
           u.password = body.p_new_password; delete st.recovery[u.id];
           return json(res, 200, true);
         }
+        // 1.2.0: oceny modów i popularne wśród graczy MiB (jak mod_ratings, popular_mods w schema.sql) — także bez logowania
+        if (fn === 'mod_ratings') {
+          const R = st.modRatings || [], I = st.modInstalls || [], me = user && user.id;
+          return json(res, 200, [...new Set((body.p_projects || []).slice(0, 40))].filter(x => /^[A-Za-z0-9_.-]{1,64}$/.test(x)).map(x => {
+            const r = R.filter(y => y.project === x), avg = r.length ? Math.round(r.reduce((a, y) => a + y.stars, 0) / r.length * 10) / 10 : null;
+            return { project: x, avg, n: r.length, mine: (r.find(y => y.user === me) || {}).stars || null, players: I.filter(y => y.project === x).length };
+          }));
+        }
+        if (fn === 'popular_mods') {
+          const c = {}; for (const i of st.modInstalls || []) c[i.project] = (c[i.project] || 0) + 1;
+          return json(res, 200, Object.entries(c).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, body.p_limit || 30).map(([project, n]) => ({ project, n })));
+        }
         // błędy launchera (0.47.3): bez logowania, jak report_launcher_error w schema.sql
         if (fn === 'report_launcher_error') {
           if (!/^[0-9a-f]{16}$/.test(body.p_hash || '') || !['ui', 'promise', 'main', 'gl'].includes(body.p_kind) || !String(body.p_message || '').trim()) return json(res, 400, { code: 'P0001', message: 'error_invalid' });
@@ -109,6 +121,19 @@ function createFake() {
           return json(res, 204);
         }
         if (!user) return json(res, 401, { code: '42501', message: 'permission denied' });
+        if (fn === 'rate_mod') {
+          const stars = body.p_stars | 0;
+          if (!/^[A-Za-z0-9_.-]{1,64}$/.test(body.p_project || '')) return json(res, 400, { code: 'P0001', message: 'mod_invalid' });
+          if (stars < 0 || stars > 5) return json(res, 400, { code: 'P0001', message: 'stars_invalid' });
+          st.modRatings = (st.modRatings || []).filter(r => !(r.user === user.id && r.project === body.p_project));
+          if (stars) st.modRatings.push({ user: user.id, project: body.p_project, stars });
+          return json(res, 204);
+        }
+        if (fn === 'mod_installed') {
+          st.modInstalls = (st.modInstalls || []).filter(r => !(r.user === user.id && r.project === body.p_project));
+          if (/^[A-Za-z0-9_.-]{1,64}$/.test(body.p_project || '')) st.modInstalls.push({ user: user.id, project: body.p_project, game: body.p_game || null });
+          return json(res, 204);
+        }
         if (fn === 'set_recovery_code') { st.recovery[user.id] = norm(body.p_code); return json(res, 204); }
         if (fn === 'add_play_session') {
           const m = Math.min(1440, Math.max(0, body.p_minutes)); user.playtime = (user.playtime || 0) + m; user.launches = (user.launches || 0) + 1;
@@ -201,12 +226,23 @@ function createFake() {
             },
             admin_set_config: () => {
               const v = String(body.p_value || '').trim();
-              if (body.p_key !== 'shop_url') throw Object.assign(new Error('config_key'), { pg: true });
-              if (!v) { delete st.config.shop_url; return null; }
+              if (!['shop_url', 'min_version'].includes(body.p_key)) throw Object.assign(new Error('config_key'), { pg: true });
+              if (!v) { delete st.config[body.p_key]; return null; }
+              if (body.p_key === 'min_version') { if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v)) throw Object.assign(new Error('min_version_invalid'), { pg: true }); st.config.min_version = v; return null; }
               if (v.length > 300 || !/^https:\/\/[^\s<>"'\/]+\.[^\s<>"']+$/.test(v)) throw Object.assign(new Error('shop_url_invalid'), { pg: true });
               st.config.shop_url = v;
               return null;
             },
+            // 1.2.0: lista złych modów (jak admin_save_bad_mod, admin_delete_bad_mod w schema.sql)
+            admin_save_bad_mod: () => {
+              const m = String(body.p_mod || '').trim().toLowerCase(), g = String(body.p_game || '').trim() || null, b = String(body.p_below || '').trim() || null, why = String(body.p_reason || '').trim();
+              if (!/^[a-z0-9_.-]{1,64}$/.test(m) || (g && !/^\d+(\.\d+){0,2}$/.test(g)) || why.length < 3 || why.length > 200) throw Object.assign(new Error('bad_mod_invalid'), { pg: true });
+              st.badMods = st.badMods || [];
+              const row = { id: body.p_id || (st.badId = (st.badId || 0) + 1), mod_id: m, game: g, below: b, reason: why, created_at: new Date().toISOString() };
+              st.badMods = [row, ...st.badMods.filter(x => x.id !== row.id)];
+              return row.id;
+            },
+            admin_delete_bad_mod: () => { st.badMods = (st.badMods || []).filter(x => x.id !== body.p_id); return null; },
             // 1.2.0: rzadkość i kolory (jak admin_set_rarity, admin_save_colors w schema.sql)
             admin_set_rarity: () => {
               const c = cosmetics[body.p_id];
@@ -788,7 +824,8 @@ function createFake() {
         const m = /cosmetic_id=(eq|in)\.\(?([^&)]*)\)?/.exec(decodeURIComponent(url.search)), ids = m ? m[2].split(',') : [];
         return json(res, 200, (st.colors || []).filter(c => ids.includes(c.cosmetic_id)).map(c => ({ ...c })));
       }
-      if (p === '/rest/v1/app_config') return json(res, 200, st.config.shop_url ? [{ key: 'shop_url', value: st.config.shop_url }] : []);
+      if (p === '/rest/v1/app_config') { const k = (/key=eq\.([\w]+)/.exec(url.search) || [])[1]; return json(res, 200, Object.entries(st.config).filter(([x]) => !k || x === k).map(([key, value]) => ({ key, value }))); }
+      if (p === '/rest/v1/bad_mods') return json(res, 200, (st.badMods || []).map(x => ({ ...x })));
       if (!user) return json(res, 401, { code: '42501', message: 'permission denied' });
       if (p === '/rest/v1/profiles') {
         if (req.method === 'PATCH') { user.settings = body.settings; user.settingsAt = body.settings_updated_at; return json(res, 204); }

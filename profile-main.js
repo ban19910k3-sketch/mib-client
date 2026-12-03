@@ -5,7 +5,7 @@ const P = require('./lib/profile');
 const SESSION = 'mib-session.json', QUEUE = 'mib-stats-queue.json', REVIEW = 'mib-mod-review.json';
 const QUEUE_MAX = 200;
 // Funkcje panelu admina; baza i tak sprawdza, czy wywołuje je admin
-const ADMIN_FNS = new Set(['admin_set_staff', 'admin_list_staff', 'admin_mute', 'admin_player_view', 'admin_appeals', 'admin_answer_appeal', 'admin_message', 'admin_broadcast', 'admin_end_broadcast', 'admin_names', 'admin_clear_name', 'admin_launcher_stats', 'admin_refund', 'admin_save_discount', 'admin_discounts', 'admin_delete_discount', 'admin_set_creator', 'admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
+const ADMIN_FNS = new Set(['admin_save_bad_mod', 'admin_delete_bad_mod', 'admin_set_staff', 'admin_list_staff', 'admin_mute', 'admin_player_view', 'admin_appeals', 'admin_answer_appeal', 'admin_message', 'admin_broadcast', 'admin_end_broadcast', 'admin_names', 'admin_clear_name', 'admin_launcher_stats', 'admin_refund', 'admin_save_discount', 'admin_discounts', 'admin_delete_discount', 'admin_set_creator', 'admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
   'admin_save_cosmetic', 'admin_delete_cosmetic', 'admin_create_codes', 'admin_list_codes', 'admin_delete_code',
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
@@ -512,6 +512,23 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     staffRead: ({ id }) => authed(t => supa.rpc('staff_message_read', { p_id: id }, t)).then(() => ({ ok: true })),
     broadcast: () => supa.rpc('live_broadcast', {}),
     launcherHello: ({ install, version, os }) => supa.rpc('launcher_hello', { p_install: install, p_version: version, p_os: os }).then(() => ({ ok: true })),
+    // ===== 1.2.0: mody i launcher — oceny, popularne wśród graczy MiB, lista złych modów, minimalna wersja launchera =====
+    // średnie i liczba graczy dla modów z listy; z profilem także własna ocena (bez profilu mine = null)
+    modRatings: async ({ projects }) => {
+      const p = (Array.isArray(projects) ? projects : []).filter(x => typeof x === 'string' && /^[\w.-]{1,64}$/.test(x)).slice(0, 40);
+      if (!p.length) return [];
+      const t = await token().catch(() => null);
+      return supa.rpc('mod_ratings', { p_projects: p }, t || undefined);
+    },
+    rateMod: ({ project, stars }) => authed(t => supa.rpc('rate_mod', { p_project: project, p_stars: stars | 0 }, t)).then(() => ({ ok: true })),
+    modInstalled: async ({ project, game }) => { if (!(await token().catch(() => null))) return { ok: false }; await authed(t => supa.rpc('mod_installed', { p_project: project, p_game: game || null }, t)); return { ok: true }; },
+    popularMods: () => supa.rpc('popular_mods', { p_limit: 30 }),
+    badMods: () => supa.select('bad_mods', 'select=id,mod_id,game,below,reason,created_at&order=created_at.desc&limit=500'),
+    minVersion: async () => {
+      const rows = await supa.select('app_config', 'select=value&key=eq.min_version');
+      const v = Array.isArray(rows) && rows[0] ? rows[0].value : null;
+      return { min: typeof v === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v) ? v : null };
+    },
     // ===== 1.2.0: reakcje, „pisze…”, aktywne sesje =====
     react: ({ id, emoji }) => authed(t => supa.rpc('message_react', { p_id: id, p_emoji: emoji || null }, t)).then(() => ({ ok: true })),
     typing: ({ id }) => authed(t => supa.rpc('typing_ping', { p_to: id }, t)).then(() => ({ ok: true })),
@@ -593,6 +610,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
   pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors', appeal: 'prof:appeal', myAppeal: 'prof:myAppeal', staffMessages: 'prof:staffMessages', staffRead: 'prof:staffRead', react: 'prof:react', typing: 'prof:typing', isTyping: 'prof:isTyping', sessionHello: 'prof:sessionHello', sessions: 'prof:sessions', endSession: 'prof:endSession', endOthers: 'prof:endOthers',
+  modRatings: 'prof:modRatings', rateMod: 'prof:rateMod', popularMods: 'prof:popularMods', badMods: 'prof:badMods', minVersion: 'prof:minVersion',
   outfits: 'prof:outfits', outfitSave: 'prof:outfitSave', outfitWear: 'prof:outfitWear', outfitDelete: 'prof:outfitDelete' };
 
 function register(ipcMain, api) {

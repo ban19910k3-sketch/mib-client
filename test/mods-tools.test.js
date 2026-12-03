@@ -138,3 +138,58 @@ test('gamefiles: sprawdzenie sum i usunięcie uszkodzonych', async () => {
   assert.ok(!fs.existsSync(r.broken[0]), 'uszkodzony usunięty');
   assert.deepEqual(await G.verifyGame({ inst, version: '1.12.2' }), { installed: false });
 });
+
+// ===== Etap 6 (1.2.0): zdalna lista złych modów i id modów starego Forge z mcmod.info =====
+test('modMeta: stary Forge z mcmod.info (lista i modList, wersja ${version} = nieznana)', () => {
+  const M = require('../lib/mibmod');
+  const z = new AdmZip(); z.addFile('mcmod.info', Buffer.from(JSON.stringify([{ modid: 'OptiFine', version: '1.8.9_HD_U_M5' }])));
+  assert.deepEqual(M.modMeta(z.toBuffer()), { loader: 'forge', id: 'optifine', version: '1.8.9_HD_U_M5' });
+  const y = new AdmZip(); y.addFile('mcmod.info', Buffer.from(JSON.stringify({ modListVersion: 2, modList: [{ modid: 'keystrokes', version: '${version}' }] })));
+  assert.deepEqual(M.modMeta(y.toBuffer()), { loader: 'forge', id: 'keystrokes', version: '' });
+});
+
+test('złe mody: reguły z bazy, wersja gry, wersje moda poniżej, wyłączanie przed GRAJ', () => {
+  const rules = T.cleanRules([
+    { mod_id: 'zlymod', game: null, below: null, reason: 'Kradnie konta' },
+    { mod_id: 'sodium', game: '1.21', below: '0.6.0', reason: 'Wysypuje grę' },
+    { mod_id: 'ZLE ID', reason: 'x' }, null, { mod_id: 'iris', game: '1.2x', reason: 'zła wersja gry pominięta' },
+  ]);
+  assert.equal(rules.length, 3);
+  assert.equal(rules[2].game, null, 'zła wersja gry = każda');
+  assert.equal(T.badRule(rules, { id: 'ZlyMod', version: '9.9' }, '1.8.9').reason, 'Kradnie konta', 'id bez wielkości liter, każda wersja');
+  assert.ok(T.badRule(rules, { id: 'sodium', version: '0.5.8+mc1.21.1' }, '1.21.1'), '1.21 obejmuje 1.21.1');
+  assert.equal(T.badRule(rules, { id: 'sodium', version: '0.6.13+mc1.21.11' }, '1.21.11'), null, 'nowsza wersja moda dobra');
+  assert.equal(T.badRule(rules, { id: 'sodium', version: '0.5.8' }, '1.20.1'), null, 'inna wersja gry');
+  assert.equal(T.badRule(rules, { id: 'sodium', version: '0.5.8' }, '1.210'), null, '1.210 to nie 1.21.x');
+  assert.equal(T.badRule(rules, { id: 'sodium', version: '' }, '1.21'), null, 'nieznana wersja moda nie pasuje do „poniżej”');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-bad-'));
+  fs.writeFileSync(path.join(dir, 'zly.jar'), jar('zlymod', '1.0.0'));
+  fs.writeFileSync(path.join(dir, 'sodium.jar'), jar('sodium', '0.5.8+mc1.21.1'));
+  fs.writeFileSync(path.join(dir, 'lithium.jar'), jar('lithium', '0.14.0'));
+  fs.writeFileSync(path.join(dir, 'fabric-api.jar'), jar('fabric-api', '0.1.0'));
+  // Fabric API dodane przez MiB (ours) jest usuwane — MiB pobierze je od nowa w wersji spoza listy
+  const off = T.disableBad(dir, '1.21.1', [...rules, { mod_id: 'fabric-api', below: '0.2.0', reason: 'Wysypuje mod MiB' }], { ours: ['fabric-api.jar'] });
+  assert.deepEqual(off.map(o => o.id + ':' + o.removed).sort(), ['fabric-api:true', 'sodium:false', 'zlymod:false']);
+  assert.ok(fs.existsSync(path.join(dir, 'zly.jar.disabled')) && fs.existsSync(path.join(dir, 'sodium.jar.disabled')) && fs.existsSync(path.join(dir, 'lithium.jar')));
+  assert.ok(!fs.existsSync(path.join(dir, 'fabric-api.jar')) && !fs.existsSync(path.join(dir, 'fabric-api.jar.disabled')));
+  assert.deepEqual(T.disableBad(dir, '1.21.1', rules), [], 'już wyłączone nie liczą się drugi raz');
+  assert.deepEqual(T.disableBad(dir, '1.21.1', []), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('złe mody: instalacja z Modrinth pomija złą wersję i bierze starszą', async () => {
+  const M = require('../lib/mibmod');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-badinst-'));
+  const files = { 'sodium-0.7.0.jar': jar('sodium', '0.7.0'), 'sodium-0.6.9.jar': jar('sodium', '0.6.9') };
+  const cand = n => ({ id: n, game_versions: ['1.21.11'], dependencies: [], files: [{ primary: true, filename: n, url: 'https://cdn.modrinth.com/' + n }] });
+  const fetch = async u => ({ arrayBuffer: async () => files[u.split('/').pop()] });
+  M.setBadRules([{ mod_id: 'sodium', game: '1.21', below: '0.7.1', reason: 'zepsuta' }]);
+  try {
+    const done = []; done.gv = '1.21.11'; done.loader = 'fabric';
+    assert.equal(await M.installFirstFit({ candidates: [cand('sodium-0.7.0.jar')], dest: dir, done, mr: async () => [], fetch }), null);
+    assert.match(done.why, /na liście złych modów MiB \(zepsuta\)/);
+    M.setBadRules([{ mod_id: 'sodium', game: null, below: '0.7.0', reason: 'tylko stare' }]);
+    const d2 = []; d2.gv = '1.21.11'; d2.loader = 'fabric';
+    assert.equal(await M.installFirstFit({ candidates: [cand('sodium-0.6.9.jar'), cand('sodium-0.7.0.jar')], dest: dir, done: d2, mr: async () => [], fetch }), 'sodium-0.7.0.jar', 'stara pominięta, nowa dobra');
+  } finally { M.setBadRules([]); fs.rmSync(dir, { recursive: true, force: true }); }
+});

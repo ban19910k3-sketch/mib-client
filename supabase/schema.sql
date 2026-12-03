@@ -4198,6 +4198,145 @@ end $$;
 revoke all on function public.ban_appeal(text), public.my_appeal(), public.my_staff_messages(), public.staff_message_read(bigint) from public, anon;
 grant execute on function public.ban_appeal(text), public.my_appeal(), public.my_staff_messages(), public.staff_message_read(bigint) to authenticated;
 
+-- ===== Mody i launcher (od 1.2.0) =====
+-- Minimalna wersja launchera (app_config 'min_version', x.y.z): starszy launcher pokazuje okno aktualizacji bez „Później”
+-- i nie uruchamia gry. Pusta wartość usuwa wymóg.
+alter table public.app_config drop constraint if exists app_config_key_check;
+alter table public.app_config add constraint app_config_key_check check (key in ('shop_url', 'min_version'));
+create or replace function public.admin_set_config(p_key text, p_value text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v text := trim(coalesce(p_value, ''));
+begin
+  perform private.need_admin();
+  if p_key is null or p_key not in ('shop_url', 'min_version') then raise exception 'config_key'; end if;
+  if v = '' then
+    delete from public.app_config where key = p_key;
+    return;
+  end if;
+  if p_key = 'min_version' then
+    if v !~ '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' then raise exception 'min_version_invalid'; end if;
+  elsif length(v) > 300 or v !~ '^https://[^\s<>"''/]+\.[^\s<>"'']+$' then raise exception 'shop_url_invalid'; end if;
+  insert into public.app_config (key, value) values (p_key, v)
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+end $$;
+
+-- Zdalna lista złych modów: mody, które psują grę albo są niebezpieczne. Launcher przed GRAJ wyłącza pasujące pliki (.disabled)
+-- i pokazuje powód. mod_id = id z fabric.mod.json / mcmod.info; game = wersja gry albo jej początek ('1.21' = 1.21 i 1.21.x,
+-- pusta = wszystkie); below = złe są wersje moda niższe od tej (pusta = wszystkie wersje). Czytają wszyscy, także bez logowania.
+create table if not exists public.bad_mods (
+  id bigserial primary key,
+  mod_id text not null check (mod_id ~ '^[a-z0-9_.-]{1,64}$'),
+  game text check (game is null or game ~ '^[0-9]+(\.[0-9]+){0,2}$'),
+  below text check (below is null or below ~ '^[0-9A-Za-z.+_-]{1,40}$'),
+  reason text not null check (length(reason) between 3 and 200),
+  created_at timestamptz not null default now()
+);
+alter table public.bad_mods enable row level security;
+revoke all on public.bad_mods from public, anon, authenticated;
+grant select on public.bad_mods to anon, authenticated;
+drop policy if exists bad_mods_read on public.bad_mods;
+create policy bad_mods_read on public.bad_mods for select to anon, authenticated using (true);
+create or replace function public.admin_save_bad_mod(p_id bigint, p_mod text, p_game text, p_below text, p_reason text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v_id bigint;
+begin
+  perform private.need_admin();
+  if p_id is null then
+    insert into public.bad_mods (mod_id, game, below, reason)
+      values (lower(trim(p_mod)), nullif(trim(coalesce(p_game, '')), ''), nullif(trim(coalesce(p_below, '')), ''), trim(coalesce(p_reason, '')))
+      returning id into v_id;
+  else
+    update public.bad_mods set mod_id = lower(trim(p_mod)), game = nullif(trim(coalesce(p_game, '')), ''), below = nullif(trim(coalesce(p_below, '')), ''),
+      reason = trim(coalesce(p_reason, '')) where id = p_id returning id into v_id;
+    if v_id is null then raise exception 'bad_mod_missing'; end if;
+  end if;
+  return v_id;
+exception when check_violation or not_null_violation then raise exception 'bad_mod_invalid';
+end $$;
+create or replace function public.admin_delete_bad_mod(p_id bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  delete from public.bad_mods where id = p_id;
+end $$;
+
+-- Oceny modów od graczy MiB (1–5 gwiazdek, jedna na gracza i mod z Modrinth; 0 albo null usuwa ocenę). Średnie widzą wszyscy.
+create table if not exists private.mod_ratings (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,64}$'),
+  stars smallint not null check (stars between 1 and 5),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, project)
+);
+create index if not exists mod_ratings_project on private.mod_ratings (project);
+create or replace function public.rate_mod(p_project text, p_stars integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if p_project is null or p_project !~ '^[A-Za-z0-9_.-]{1,64}$' then raise exception 'mod_invalid'; end if;
+  if coalesce(p_stars, 0) = 0 then
+    delete from private.mod_ratings where user_id = v_me and project = p_project;
+    return;
+  end if;
+  if p_stars not between 1 and 5 then raise exception 'stars_invalid'; end if;
+  if not exists (select 1 from private.mod_ratings where user_id = v_me and project = p_project)
+     and (select count(*) from private.mod_ratings where user_id = v_me) >= 500 then raise exception 'ratings_full'; end if;
+  insert into private.mod_ratings (user_id, project, stars) values (v_me, p_project, p_stars)
+    on conflict (user_id, project) do update set stars = excluded.stars, updated_at = now();
+end $$;
+
+-- Popularne wśród graczy MiB: kto zainstalował mod z MiB Hub (jeden wpis na gracza i mod), lista bez nazw graczy. Mod musi mieć
+-- co najmniej 2 graczy z ostatnich 90 dni, żeby nie dało się zgadnąć, co zainstalowała jedna osoba.
+create table if not exists private.mod_installs (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  project text not null check (project ~ '^[A-Za-z0-9_.-]{1,64}$'),
+  game text check (game is null or game ~ '^[0-9]+(\.[0-9]+){1,2}$'),
+  created_at timestamptz not null default now(),
+  primary key (user_id, project)
+);
+create index if not exists mod_installs_recent on private.mod_installs (created_at desc);
+create or replace function public.mod_installed(p_project text, p_game text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if p_project is null or p_project !~ '^[A-Za-z0-9_.-]{1,64}$' or private.is_banned(v_me) then return; end if;
+  if not exists (select 1 from private.mod_installs where user_id = v_me and project = p_project)
+     and (select count(*) from private.mod_installs where user_id = v_me) >= 1000 then return; end if;
+  insert into private.mod_installs (user_id, project, game)
+    values (v_me, p_project, case when p_game ~ '^[0-9]+(\.[0-9]+){1,2}$' then p_game end)
+    on conflict (user_id, project) do update set game = excluded.game, created_at = now();
+end $$;
+create or replace function public.popular_mods(p_limit integer default 30) returns table (project text, n integer)
+language sql stable security definer set search_path = '' as $$
+  select i.project, count(*)::int from private.mod_installs i
+  where i.created_at > now() - interval '90 days' and not private.is_banned(i.user_id)
+  group by i.project having count(*) >= 2
+  order by count(*) desc, i.project limit least(greatest(coalesce(p_limit, 30), 1), 50);
+$$;
+-- Oceny i gracze MiB z modem dla listy modów (najwyżej 40 naraz; wiersz dla każdego): avg i n — średnia i liczba ocen,
+-- mine — moja ocena (bez logowania null), players — ilu graczy MiB zainstalowało go z MiB Hub w 90 dni. Zbanowani się nie liczą.
+drop function if exists public.mod_ratings(text[]);
+create function public.mod_ratings(p_projects text[]) returns table (project text, avg numeric, n integer, mine integer, players integer)
+language sql stable security definer set search_path = '' as $$
+  with p as (select distinct x from unnest((coalesce(p_projects, '{}'::text[]))[1:40]) x where x ~ '^[A-Za-z0-9_.-]{1,64}$')
+  select p.x,
+    (select round(avg(r.stars), 1) from private.mod_ratings r where r.project = p.x and not private.is_banned(r.user_id)),
+    (select count(*)::int from private.mod_ratings r where r.project = p.x and not private.is_banned(r.user_id)),
+    (select r.stars::int from private.mod_ratings r where r.project = p.x and r.user_id = (select auth.uid())),
+    (select count(*)::int from private.mod_installs i where i.project = p.x and i.created_at > now() - interval '90 days' and not private.is_banned(i.user_id))
+  from p;
+$$;
+revoke all on function public.rate_mod(text, integer), public.mod_installed(text, text) from public, anon;
+grant execute on function public.rate_mod(text, integer), public.mod_installed(text, text) to authenticated;
+revoke all on function public.mod_ratings(text[]), public.popular_mods(integer) from public;
+grant execute on function public.mod_ratings(text[]), public.popular_mods(integer) to anon, authenticated;
+-- funkcje pomocnicze bez wcześniejszego odebrania praw (i tak niedostępne — schemat private jest zamknięty; test bezpieczeństwa
+-- w test/sql/schema.test.sql pilnuje, żeby żadna funkcja z private nie była dostępna dla anon/authenticated)
+revoke all on function private.ver_num(text), private.sync_admins(), private.admins_from_mc() from public, anon, authenticated;
+
 -- panel admina: wywołać może każdy zalogowany, ale każda funkcja sama sprawdza, czy to admin
 revoke all on function private.need_admin() from public, anon, authenticated;
 revoke all on function private.random_code() from public, anon, authenticated;

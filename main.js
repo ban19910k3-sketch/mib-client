@@ -275,6 +275,37 @@ setInterval(() => watchStaff().catch(() => {}), 60000);
 setTimeout(() => watchStaff().catch(() => {}), 9000);
 // wersja launchera i system do statystyk admina (od 1.2.0): losowy numer instalacji jak przy raportach błędów, raz na uruchomienie
 setTimeout(() => { try { const s = settingsNow(); if (s.errorReports !== false) Promise.resolve(prof.launcherHello({ install: errInstall(), version: app.getVersion(), os: process.platform })).catch(() => {}); } catch {} }, 12000);
+// Minimalna wersja launchera (od 1.2.0, app_config 'min_version' w bazie MiB — wymuszenie aktualizacji przy krytycznym błędzie):
+// starszy launcher nie uruchamia gry i pokazuje okno aktualizacji bez „Później”. Przy starcie i co 30 minut; bez sieci nic nie blokuje.
+let minVer = null;
+const minInfo = () => (minVer ? { min: minVer, current: app.getVersion() } : null);
+async function checkMin() {
+  const r = await Promise.resolve(prof.minVersion()).catch(() => null);
+  if (!r || r.error) return;
+  const old = r.min && mibmod.cmpVersion(app.getVersion(), r.min) < 0 ? r.min : null;
+  if (old === minVer) return;
+  minVer = old;
+  send('upd:required', minInfo());
+  if (minVer) checkUpdate(false).catch(() => {});
+}
+setTimeout(() => checkMin().catch(() => {}), 4000);
+setTimeout(() => badRules(0).catch(() => {}), 15000);
+setInterval(() => checkMin().catch(() => {}), 30 * 60000);
+ipcMain.handle('upd:required', async () => { await checkMin().catch(() => {}); return minInfo(); });
+ipcMain.handle('upd:page', () => { shell.openExternal('https://github.com/ban19910k3-sketch/mib-client/releases/latest').catch(() => {}); return true; });
+// Zdalna lista złych modów (od 1.2.0, public.bad_mods): świeża przed każdym GRAJ (najwyżej 4 s), w Zainstalowanych i MiB Hub
+// sprzed najwyżej 10 minut; bez sieci ostatnia zapisana w bad-mods.json. Pasujące mody gracza są wyłączane z powodem
+// (lib/modtools.js disableBad), a instalacja pomija złe wersje (mibmod.setBadRules).
+let badCache = null, badAt = 0;
+async function badRules(maxAge = 0) {
+  if (badCache && Date.now() - badAt < maxAge) return badCache;
+  const r = await Promise.race([Promise.resolve(prof.badMods()).catch(() => null), new Promise(ok => setTimeout(() => ok(null), 4000))]);
+  badAt = Date.now();
+  if (Array.isArray(r)) { badCache = modtools.cleanRules(r); try { wr('bad-mods.json', badCache); } catch {} }
+  else if (!badCache) badCache = modtools.cleanRules(rd('bad-mods.json', []));
+  mibmod.setBadRules(badCache); // instalacja modów (MiB Hub, biblioteki, mody MiB) pomija złe wersje
+  return badCache;
+}
 async function watchNews() {
   const l = await prof.announcements();
   if (!Array.isArray(l)) return;
@@ -568,6 +599,7 @@ ipcMain.handle('launch', (_, arg) => doLaunch(arg.version, arg.server, { theme: 
 async function doLaunch(version, server, once = {}) {
   lastVersion = version;
   if (launching) return 'Już trwa uruchamianie.';
+  if (minVer) { send('upd:required', minInfo()); return 'Ta wersja launchera jest za stara — zaktualizuj go do wersji ' + versionLabel(minVer) + ' lub nowszej, żeby grać.'; }
   if (!auth) return 'Najpierw zaloguj się kontem Microsoft (kliknij konto u góry).';
   const s = { ...defaults(), ...rd('settings.json', {}) };
   const root = path.join(s.root, 'instances', version); fs.mkdirSync(root, { recursive: true });
@@ -595,6 +627,14 @@ async function doLaunch(version, server, once = {}) {
       const agent = path.join(modResDir(), 'mib-dock.jar'), glfwNoIcon = mibmod.cmpVersion(version, '1.13') >= 0 && mibmod.cmpVersion(version, '1.19') < 0;
       opts.customArgs.push(...require('./lib/macupdate').dockArgs(icon, glfwNoIcon && fs.existsSync(agent) ? agent : null));
     }
+    // zdalna lista złych modów (od 1.2.0): mod gracza, który według MiB psuje grę albo jest niebezpieczny, jest wyłączany
+    // z powodem; plik dodany przez MiB (Sodium, Fabric API…) usuwany — przygotowanie moda MiB niżej pobierze wersję spoza listy
+    try {
+      const bad = modtools.disableBad(modsDir(version), version, await badRules(0), { ours: instGet(version).mibDeps || [] });
+      for (const d of bad) send('log', (d.removed ? 'Usunięto ' : 'Wyłączono mod ') + d.id + ' (' + d.file + ') z listy złych modów MiB: ' + d.reason + (d.removed ? ' — MiB pobierze inną wersję.' : ''));
+      const shown = bad.filter(d => !d.removed);
+      if (shown.length) send('modsBad', shown.map(d => ({ id: d.id, reason: d.reason })));
+    } catch (e) { send('log', 'Lista złych modów pominięta: ' + e.message); }
     // Mod MiB (menu pod prawym Shiftem): przy błędzie gra startuje bez niego. Ustawienia moda i most kont są wspólne dla wszystkich wersji gry.
     let mibDir = null;
     const gameAcc = String((auth.profile && (auth.profile.id || auth.profile.name)) || 'unknown');
@@ -676,6 +716,21 @@ ipcMain.handle('hub', async (_, { q, version, compat, offset, kind, cat, sort, c
     const query = pvp ? ((q || '') + ' pvp').trim() : (q || '');
     const r = await mr('/search?limit=20&index=' + idx + '&offset=' + (offset | 0) + '&query=' + encodeURIComponent(query) + '&facets=' + encodeURIComponent(JSON.stringify(facets)));
     return (r.hits || []).map(h => ({ title: h.title, desc: h.description, dl: h.downloads, slug: h.slug, icon: h.icon_url || '', type: h.project_type }));
+  } catch { return { error: 'Błąd połączenia z Modrinth.' }; }
+});
+// „Popularne wśród graczy MiB” (od 1.2.0): mody i paczki najczęściej instalowane z MiB Hub (baza MiB, bez nazw graczy),
+// dane z Modrinth; z „Tylko dla mojej wersji” bez tych, które nie mają wersji dla wybranej gry
+ipcMain.handle('hub:popular', async (_, { version, compat, kind }) => {
+  try {
+    const top = await prof.popularMods();
+    if (!Array.isArray(top)) return { error: 'Nie udało się pobrać listy z MiB.' };
+    const n = Object.fromEntries(top.filter(t => t && /^[\w.-]{1,64}$/.test(t.project)).map(t => [t.project, t.n | 0]));
+    if (!Object.keys(n).length) return [];
+    const ps = await mr('/projects?ids=' + encodeURIComponent(JSON.stringify(Object.keys(n))));
+    return (Array.isArray(ps) ? ps : [])
+      .filter(p => (!compat || !version || (p.game_versions || []).includes(version)) && (!kind || kind === 'all' || p.project_type === kind))
+      .map(p => ({ title: p.title, desc: p.description, dl: p.downloads, slug: p.slug, icon: p.icon_url || '', type: p.project_type, players: n[p.slug] || n[p.id] || 0 }))
+      .sort((a, b) => b.players - a.players || b.dl - a.dl);
   } catch { return { error: 'Błąd połączenia z Modrinth.' }; }
 });
 // Szczegóły moda w oknie instalacji (od 1.2.0): opis, galeria zdjęć, kategorie, strona na Modrinth
@@ -1022,18 +1077,26 @@ ipcMain.handle('hub:install', async (_, { slug, gv, force }) => {
     const cur = instGet(gv).loader;
     // znane konflikty (od 1.2.0): np. VulkanMod przy Sodium — pytanie przed instalacją
     if (!force) { const c = modtools.knownConflicts(slug, mibmod.modFiles(modsDir(gv)).filter(m => m.on)); if (c.length) return { conflicts: c.map(x => x.name) }; }
+    await badRules(10 * 60000);
     const r = await mibmod.installFromModrinth({ slug, gv, cur, instDir: path.join(rootDir(), 'instances', gv), mr, fetch: (...a) => fetch(...a), log: modLog });
     if (r.error && r.why) return 'Nie zainstalowano — ' + (/gryzie się/.test(r.why) ? 'ten mod gryzie się z modem, który już masz: ' : 'żadna wersja nie pasuje do tej gry: ') + r.why.replace(/^[^:]*: /, '') + '.';
     if (r.error) return cur && !r.pack ? 'Brak wersji tego moda dla ' + gv + ' z loaderem ' + cur + ' (ta instalacja używa ' + cur + ').' : 'Brak wersji dla ' + gv + ' (Fabric/Forge).';
     if (r.loader && !cur) instSet(gv, { loader: r.loader });
     if (!r.pack) modsChanged(gv);
+    // „Popularne wśród graczy MiB” i liczba graczy z modem (od 1.2.0): tylko z profilem MiB, bez nazwy gracza na liście
+    Promise.resolve(prof.modInstalled({ project: slug, game: gv })).catch(() => {});
     return 'Zainstalowano (' + r.files.length + ' plik/ów)' + (r.loader ? ', loader: ' + r.loader : '') + ': ' + r.files.join(', ');
   } catch (e) { return 'Błąd instalacji: ' + e.message; }
 });
 // ---- Zarządzanie zainstalowanymi modami ----
 const safe = f => f === path.basename(f);
 // Plik moda MiB należy do launchera: widoczny na liście, ale bez wyłączania, usuwania i aktualizacji z Modrinth
-ipcMain.handle('mods:list', (_, gv) => { try { const up = instGet(gv).updated || {}; return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), size: fs.statSync(path.join(modsDir(gv), f)).size, mib: mibmod.isMibFile(f), undo: up[f.replace(/\.disabled$/, '')] || null })); } catch { return []; } });
+// bad: powód z listy złych modów MiB (od 1.2.0) — taki mod launcher wyłącza przed GRAJ
+ipcMain.handle('mods:list', async (_, a) => { const gv = typeof a === 'string' ? a : a && a.gv;
+  await badRules(a && a.fresh ? 0 : 10 * 60000).catch(() => {});
+  try { const up = instGet(gv).updated || {};
+  const bad = {}; if (badCache.length) for (const m of mibmod.modFiles(modsDir(gv))) { const r = modtools.badRule(badCache, m, gv); if (r) bad[m.file] = r.reason; }
+  return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), size: fs.statSync(path.join(modsDir(gv), f)).size, mib: mibmod.isMibFile(f), undo: up[f.replace(/\.disabled$/, '')] || null, bad: bad[f] || null })); } catch { return []; } });
 ipcMain.handle('mods:toggle', (_, { gv, file }) => { if (!safe(file) || mibmod.isMibFile(file)) return false; const d = modsDir(gv); fs.renameSync(path.join(d, file), path.join(d, file.endsWith('.disabled') ? file.slice(0, -9) : file + '.disabled')); modsChanged(gv); return true; });
 // Mody przeciągnięte do „Moje mody”: tylko pliki .jar z modem na loader tej wersji gry (pierwszy mod wybiera loader jak w MiB Hub)
 ipcMain.handle('mods:add', async (_, { gv, paths }) => {

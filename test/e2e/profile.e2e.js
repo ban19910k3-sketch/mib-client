@@ -1201,6 +1201,65 @@ function png(w, h, px) {
     await w.click('[data-f="true"]');
     await w.waitForSelector('#ae-list .ae-row');
     ok('(ba) błędy launchera: zgłoszenie bez danych osobowych, raz na uruchomienie, wyłączanie, zakładka Błędy i Naprawione');
+
+    // Etap 6 (1.2.0): zdalna lista złych modów w zakładce Błędy → Zainstalowane i wyłączanie przed GRAJ
+    await w.waitForSelector('#abm-id');
+    await w.fill('#abm-id', 'ZlyMod');
+    await w.fill('#abm-why', 'Wysypuje grę przy starcie');
+    await w.click('#abm-add');
+    await w.waitForSelector('#abm-list .arow:has-text("zlymod")');
+    assert.equal(fake.st.badMods[0].mod_id, 'zlymod', 'id małymi literami');
+    const gvSel = await w.inputValue('#sel'), gameRoot = (await w.evaluate(() => mib.call('settings:get'))).root;
+    const badDir = path.join(gameRoot, 'instances', gvSel, 'mods');
+    fs.mkdirSync(badDir, { recursive: true });
+    { const z = new (require('adm-zip'))(); z.addFile('fabric.mod.json', Buffer.from(JSON.stringify({ schemaVersion: 1, id: 'zlymod', version: '1.0.0' }))); fs.writeFileSync(path.join(badDir, 'zly-mod.jar'), z.toBuffer()); }
+    const ml = await w.evaluate(gv => mib.call('mods:list', { gv, fresh: true }), gvSel);
+    assert.equal((ml.find(m => m.file === 'zly-mod.jar') || {}).bad, 'Wysypuje grę przy starcie', 'Zainstalowane pokazują zły mod: ' + JSON.stringify(ml));
+    await shot('admin-bad-mods.png');
+    await w.click('#abm-list .arow:has-text("zlymod") button:has-text("Usuń")');
+    await w.click('#cfm-ok');
+    await until(() => !fake.st.badMods.length);
+    fs.rmSync(path.join(badDir, 'zly-mod.jar'), { force: true });
+    assert.equal(await w.evaluate(() => { const b = document.getElementById('admin-box'); let e = b; while (e && e.scrollWidth <= e.clientWidth + 1) e = e.parentElement; return e && e !== document.documentElement && e !== document.body ? e.id || e.className : null; }), null, 'panel admina bez przewijania w bok');
+    ok('(bi) lista złych modów: dodanie w panelu, znaczek w Zainstalowanych, usunięcie');
+
+    // oceny modów od graczy MiB w oknie moda (karta wstawiona do MiB Hub bez Modrinth)
+    await w.evaluate(() => { const r = document.getElementById('hres'); r.insertAdjacentHTML('afterbegin', '<div class="card hc" id="e2e-hc" data-slug="mib-test-mod" data-title="Testowy mod"><div><b>Testowy mod</b><span class="hrate" data-r="mib-test-mod"></span></div></div>'); document.getElementById('e2e-hc').click(); });
+    await w.waitForSelector('#mdl.on');
+    await w.waitForFunction(() => /Nikt z MiB/.test(document.getElementById('mdl-avg').textContent));
+    await w.click('#mdl-stars button[data-s="4"]');
+    await until(() => (fake.st.modRatings || []).some(r => r.project === 'mib-test-mod' && r.stars === 4));
+    await w.waitForFunction(() => /★ 4,0 \(1\)/.test(document.getElementById('mdl-avg').textContent));
+    assert.equal(await w.$$eval('#mdl-stars button.on', l => l.length), 4);
+    assert.match(await w.evaluate(() => document.querySelector('#e2e-hc .hrate').textContent), /★ 4,0 \(1\)/, 'ocena też na karcie');
+    await shot('mod-rating.png');
+    await w.click('#mdl-stars button[data-s="4"]');
+    await until(() => !(fake.st.modRatings || []).some(r => r.project === 'mib-test-mod'));
+    await w.waitForFunction(() => !document.querySelector('#mdl-stars button.on'));
+    await w.click('#mdl-x');
+    await w.evaluate(() => document.getElementById('e2e-hc').remove());
+    ok('(bi) ocena moda: gwiazdki w oknie i na karcie, ta sama gwiazdka drugi raz usuwa ocenę');
+
+    // minimalna wersja launchera: okno „Wymagana aktualizacja” bez „Później”, GRAJ zablokowane
+    await w.fill('#amv-v', '99.0.0');
+    await w.click('#amv-save');
+    await w.click('#cfm-ok');
+    await until(() => fake.st.config.min_version === '99.0.0');
+    const req = await w.evaluate(() => mib.call('upd:required'));
+    assert.equal(req && req.min, '99.0.0', 'launcher widzi wymóg: ' + JSON.stringify(req));
+    await w.waitForSelector('#upd.on.req');
+    assert.equal(await w.textContent('#u-t'), 'Wymagana aktualizacja');
+    assert.ok(await w.$eval('#u-later', e => e.hidden), 'bez „Później”');
+    assert.ok(!(await w.$eval('#u-page', e => e.hidden)), 'bez aktualizacji z GitHuba (tryb deweloperski): pobranie ze strony');
+    assert.match(await w.evaluate(v => mib.call('launch', { version: v }), gvSel), /za stara/);
+    await w.waitForTimeout(400); // animacja otwierania okna
+    await shot('upd-required.png');
+    delete fake.st.config.min_version;
+    assert.equal(await w.evaluate(() => mib.call('upd:required')), null);
+    await w.waitForFunction(() => !document.getElementById('upd').classList.contains('req') && !document.getElementById('u-later').hidden);
+    await w.click('#u-later');
+    await w.waitForFunction(() => !document.getElementById('upd').classList.contains('on'));
+    ok('(bi) minimalna wersja launchera: wymagana aktualizacja bez „Później”, GRAJ zablokowane, zdjęcie wymogu');
     await w.click('[data-tab="ann"]');
     assert.equal(await w.textContent('[data-tab="ann"]'), 'Aktualności');
     await w.waitForSelector('#ad-title');
