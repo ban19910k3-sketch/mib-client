@@ -124,6 +124,15 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # skrót app.asar (od 1.2.0): launcher sprawdza po starcie, czy nikt go nie podmienił
+      - name: Skrót launchera (Windows)
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          node build/integrity.js dist/win-unpacked/resources/app.asar > dist/mib-integrity-win32.txt
+          bash .github/workflows/retry.sh gh release upload "v$v" dist/mib-integrity-win32.txt --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # ten sam opis na stronie szkicu wydania (electron-builder wpisuje go tylko do latest.yml)
       - name: Opis na stronie wydania
         shell: bash
@@ -161,7 +170,8 @@ jobs:
       - name: Do szkicu wydania
         run: |
           v=$(node -p "require('./package.json').version")
-          bash .github/workflows/retry.sh gh release upload "v$v" dist/MiB-Client-mac.dmg "dist/MiB-Client-$v-mac.zip" --clobber
+          node build/integrity.js "$(ls -d dist/mac*/*.app | head -1)/Contents/Resources/app.asar" > dist/mib-integrity-darwin.txt
+          bash .github/workflows/retry.sh gh release upload "v$v" dist/MiB-Client-mac.dmg "dist/MiB-Client-$v-mac.zip" dist/mib-integrity-darwin.txt --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -185,6 +195,8 @@ jobs:
           path: mod-dist
       - run: bash .github/workflows/retry.sh npx electron-builder --linux AppImage --x64 --publish never
       - name: Do szkicu wydania
-        run: bash .github/workflows/retry.sh gh release upload "v$(node -p "require('./package.json').version")" dist/MiB-Client-linux.AppImage dist/latest-linux.yml --clobber
+        run: |
+          node build/integrity.js dist/linux-unpacked/resources/app.asar > dist/mib-integrity-linux.txt
+          bash .github/workflows/retry.sh gh release upload "v$(node -p "require('./package.json').version")" dist/MiB-Client-linux.AppImage dist/latest-linux.yml dist/mib-integrity-linux.txt --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

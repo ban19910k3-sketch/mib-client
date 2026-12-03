@@ -92,7 +92,10 @@ app.on('before-quit', e => {
 let friendsPrev = null, invitesSeen = null;
 const shown = new Set(); // powiadomienia trzymane do kliknięcia (bez tego Windows gubi kliknięcie)
 function friendPopup(n) {
-  const s = { ...defaults(), ...rd('settings.json', {}) }, t = friendNotice(n, s.lang);
+  const s = { ...defaults(), ...rd('settings.json', {}) };
+  // tryb streamera (od 1.2.0): bez treści wiadomości i adresów serwerów w powiadomieniach i okienkach w grze
+  if (s.streamer) n = require('./lib/profile').streamerNotice(n, s.lang);
+  const t = friendNotice(n, s.lang);
   // w grze święto pokazuje się jak prezent („Prezent od MiB!”, tekst: co czeka w launcherze)
   const inGame = n.type === 'holiday' ? { type: 'gift', nick: 'MiB', text: t.title + ': ' + (n.kind === 'advent' ? n.day + (s.lang === 'en' ? ' December' : ' grudnia') : n.name) }
     // party w grze: okienko „Party” z gotowym tekstem (w grze nie ma przycisku Dołącz — jest w launcherze)
@@ -843,6 +846,28 @@ ipcMain.handle('clean:run', async (_, items) => {
   if (launching || gamePid) return { error: 'playing' };
   return { freed: await home.cleanRun({ ...cleanArgs(), items, busy: lastVersion && launching ? [lastVersion] : [] }) };
 });
+
+// ===== Czy launcher jest oryginalny (od 1.2.0): skrót app.asar porównany z mib-integrity-<system>.txt z wydania na GitHubie
+// (release.yml). Wykrywa podmienione pliki launchera (np. przerobiona kopia z innej strony); bez podpisu kodu nie zatrzyma
+// kogoś, kto usunie też samo sprawdzenie. Brak sieci albo brak pliku w wydaniu = nic nie wiadomo (bez ostrzeżenia).
+let integrity = { state: 'unknown' };
+async function checkIntegrity() {
+  if (!app.isPackaged) return integrity;
+  try {
+    const ofs = require('original-fs'), asar = path.join(process.resourcesPath, 'app.asar');
+    const mine = crypto.createHash('sha256').update(ofs.readFileSync(asar)).digest('hex');
+    const r = await fetch('https://github.com/ban19910k3-sketch/mib-client/releases/download/v' + app.getVersion() + '/mib-integrity-' + process.platform + '.txt');
+    if (!r.ok) return integrity;
+    const want = String(await r.text()).trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(want)) return integrity;
+    integrity = { state: want === mine ? 'ok' : 'modified' };
+    if (integrity.state === 'modified') { send('integrity', integrity); reportError('main', 'Zmieniony launcher (app.asar)', ''); }
+  } catch {}
+  return integrity;
+}
+ipcMain.handle('integrity:state', () => integrity);
+ipcMain.handle('integrity:download', () => { shell.openExternal('https://github.com/ban19910k3-sketch/mib-client/releases/latest'); return true; });
+app.whenReady().then(() => setTimeout(() => checkIntegrity().catch(() => {}), 20000));
 
 // ===== Błędy launchera do panelu admina (od 0.47.3, zakładka Błędy) =====
 // Okno (errors:report z ui.js: błędy skryptów i obietnic, utracona postać 3D) i proces główny. Bez danych osobowych (errReport

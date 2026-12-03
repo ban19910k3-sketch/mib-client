@@ -396,7 +396,8 @@ function createFake() {
           return json(res, 200, user.equipped);
         }
         // Znajomi: tak jak friend_* i friends_list w schema.sql (bez limitów)
-        if (fn.startsWith('friend') || fn.startsWith('presence') || fn.startsWith('game_invite') || fn.startsWith('message') || fn.startsWith('party_')) {
+        if (fn.startsWith('friend') || fn.startsWith('presence') || fn.startsWith('game_invite') || fn.startsWith('message') || fn.startsWith('party_')
+          || ['typing_ping', 'is_typing', 'session_hello', 'my_sessions', 'end_session', 'end_other_sessions'].includes(fn)) {
           const err = m => json(res, 400, { code: 'P0001', message: m });
           const pair = (a, b) => st.friends.find(f => (f.from === a && f.to === b) || (f.from === b && f.to === a));
           if (fn === 'friend_request') {
@@ -431,7 +432,11 @@ function createFake() {
             const b = String(body.p_body || '').replace(/§./g, '').replace(/[\u0000-\u001f]+/g, ' ').trim();
             if (!b) return err('message_empty');
             if (b.length > 500) return err('message_long');
-            const m = { id: ++st.msgId, from: user.id, to: body.p_to, body: b, at: new Date().toISOString(), read: false };
+            if (user.mutedUntil && user.mutedUntil > Date.now()) return err('muted');
+            const rp = body.p_reply != null ? st.messages.find(x => x.id === body.p_reply && ((x.from === user.id && x.to === body.p_to) || (x.from === body.p_to && x.to === user.id))) : null;
+            if (body.p_reply != null && !rp) return err('message_missing');
+            if (st.typing) delete st.typing[user.id + '>' + body.p_to];
+            const m = { id: ++st.msgId, from: user.id, to: body.p_to, body: b, at: new Date().toISOString(), read: false, reply: rp ? rp.id : null };
             st.messages.push(m);
             return json(res, 200, { id: m.id, created_at: m.at });
           }
@@ -439,8 +444,31 @@ function createFake() {
             if (!friends(user.id, body.p_user)) return json(res, 200, []);
             return json(res, 200, st.messages.filter(m => (m.from === user.id && m.to === body.p_user) || (m.from === body.p_user && m.to === user.id))
               .filter(m => !body.p_before || m.id < body.p_before).slice(-50)
-              .map(m => ({ id: m.id, mine: m.from === user.id, body: m.body, created_at: m.at, read: m.read })));
+              .map(m => { const q = m.reply ? st.messages.find(x => x.id === m.reply) : null, rs = (st.reactions || []).filter(r => r.msg === m.id), by = {};
+                for (const r of rs) { by[r.emoji] = by[r.emoji] || { emoji: r.emoji, n: 0, mine: false }; by[r.emoji].n++; if (r.user === user.id) by[r.emoji].mine = true; }
+                return { id: m.id, mine: m.from === user.id, body: m.body, created_at: m.at, read: m.read, reply_to: m.reply || null, reply_body: q ? q.body.slice(0, 120) : null, reply_mine: q ? q.from === user.id : null, reactions: Object.values(by) }; }));
           }
+          // 1.2.0: reakcje, „pisze…”, aktywne sesje (jak w schema.sql)
+          if (fn === 'message_react') {
+            const m = st.messages.find(x => x.id === body.p_id && (x.from === user.id || x.to === user.id));
+            if (!m) return err('message_missing');
+            st.reactions = (st.reactions || []);
+            const i = st.reactions.findIndex(r => r.msg === m.id && r.user === user.id);
+            if (body.p_emoji == null || (i >= 0 && st.reactions[i].emoji === body.p_emoji)) { if (i >= 0) st.reactions.splice(i, 1); return json(res, 204); }
+            if (!['👍', '❤️', '😂', '😮', '😢', '🔥'].includes(body.p_emoji)) return err('reaction_invalid');
+            if (i >= 0) st.reactions[i].emoji = body.p_emoji; else st.reactions.push({ msg: m.id, user: user.id, emoji: body.p_emoji });
+            return json(res, 204);
+          }
+          if (fn === 'typing_ping') { st.typing = st.typing || {}; if (friends(user.id, body.p_to)) st.typing[user.id + '>' + body.p_to] = Date.now(); return json(res, 204); }
+          if (fn === 'is_typing') return json(res, 200, !!(st.typing && Date.now() - (st.typing[body.p_user + '>' + user.id] || 0) < 6000));
+          if (fn === 'session_hello') { st.sessLabels = st.sessLabels || {}; st.sessLabels[user.id] = String(body.p_label || '').slice(0, 60); return json(res, 204); }
+          if (fn === 'my_sessions') {
+            const extra = (st.otherSessions || {})[user.id] || [];
+            return json(res, 200, [{ id: 'sess-cur', label: (st.sessLabels || {})[user.id] || 'Inne urządzenie', created_at: user.created, last_at: new Date().toISOString(), current: true },
+              ...extra.map(x => ({ ...x, current: false }))]);
+          }
+          if (fn === 'end_session') { if (st.otherSessions && st.otherSessions[user.id]) st.otherSessions[user.id] = st.otherSessions[user.id].filter(x => x.id !== body.p_id); return json(res, 204); }
+          if (fn === 'end_other_sessions') { const n = ((st.otherSessions || {})[user.id] || []).length; if (st.otherSessions) st.otherSessions[user.id] = []; return json(res, 200, n); }
           if (fn === 'messages_read') { for (const m of st.messages) if (m.to === user.id && m.from === body.p_user) m.read = true; return json(res, 204); }
           if (fn === 'messages_unread') {
             const by = {};
@@ -507,7 +535,7 @@ function createFake() {
               const live = f.accepted && fresh(pr);
               return { id: o.id, nick: o.nick, num: o.num, state: f.accepted ? 'friend' : f.from === user.id ? 'outgoing' : 'incoming',
                 status: !f.accepted ? null : live ? (pr.playing ? 'game' : 'launcher') : 'offline',
-                version: live && pr.playing ? pr.version : null, server: live && pr.playing ? pr.server : null, seen_at: f.accepted && pr ? new Date(pr.at).toISOString() : null, mc_name: f.accepted ? o.mcName || null : null };
+                version: live && pr.playing ? pr.version : null, server: live && pr.playing ? pr.server : null, seen_at: f.accepted && pr ? new Date(pr.at).toISOString() : null, mc_name: f.accepted ? o.mcName || null : null, verified: o.verified || null };
             }));
           }
           if (fn === 'presence_ping') {
@@ -708,7 +736,7 @@ function createFake() {
           const id = body.p_user || user.id, u = st.users.find(x => x.id === id);
           const fr = (a, b) => st.friends.some(f => f.accepted && ((f.from === a && f.to === b) || (f.from === b && f.to === a)));
           if (id !== user.id && !fr(user.id, id)) return json(res, 400, { code: 'P0001', message: 'not_friend' });
-          return json(res, 200, { id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, bugs_found: u.bugs || 0, playtime_min: u.playtime || 0, launches: u.launches || 0,
+          return json(res, 200, { verified: u.verified || null, id: u.id, nick: u.nick, num: u.num, founder: u.num <= 1000, created_at: u.created, bugs_found: u.bugs || 0, playtime_min: u.playtime || 0, launches: u.launches || 0,
             versions: Object.keys(u.vs || {}).length, friends: st.friends.filter(f => f.accepted && (f.from === id || f.to === id)).length, ideas: st.ideas.filter(i => i.user === id).length,
             ideas_done: st.ideas.filter(i => i.user === id && i.status === 'done').length, owned: st.owned.filter(o => o.user === id).length, mc_name: id === user.id ? null : u.mc || null,
             bio: banned(u) ? null : u.bio || null, fav_server: banned(u) ? null : u.favServer || null,

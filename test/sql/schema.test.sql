@@ -634,6 +634,38 @@ do $$ begin
   assert (select count(*) from public.messages_unread()) = 0, 'po otwarciu przeczytane';
   perform public.message_send('55555555-5555-5555-5555-555555555555', 'Już!');
 end $$;
+-- 1.2.0: odpowiedź z cytatem, reakcje, „pisze…”
+do $$
+declare q bigint; r bigint;
+begin
+  select id into q from public.messages_with('55555555-5555-5555-5555-555555555555') where body = 'Wchodzisz na serwer?';
+  r := (public.message_send('55555555-5555-5555-5555-555555555555', 'Tak, za 5 minut', q) ->> 'id')::bigint;
+  assert (select reply_body from public.messages_with('55555555-5555-5555-5555-555555555555') where id = r) = 'Wchodzisz na serwer?', 'cytat w odpowiedzi';
+  assert not (select reply_mine from public.messages_with('55555555-5555-5555-5555-555555555555') where id = r), 'cytat cudzej wiadomości';
+  perform public.message_react(q, '🔥');
+  assert (select reactions::text from public.messages_with('55555555-5555-5555-5555-555555555555') where id = q) like '%🔥%"n" : 1, "mine" : true%', 'reakcja';
+  perform public.message_react(q, '🔥');
+  assert (select json_array_length(reactions) from public.messages_with('55555555-5555-5555-5555-555555555555') where id = q) = 0, 'ta sama reakcja drugi raz zdejmuje';
+  perform public.message_react(q, '👍');
+  perform public.typing_ping('55555555-5555-5555-5555-555555555555');
+end $$;
+select pg_temp.expect_error($q$select public.message_react((select max(id) from public.messages_with('55555555-5555-5555-5555-555555555555')), '💩')$q$, 'reaction_invalid');
+select pg_temp.expect_error($q$select public.message_send('55555555-5555-5555-5555-555555555555', 'x', 999999)$q$, 'message_missing');
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+do $$ begin
+  assert public.is_typing('66666666-6666-6666-6666-666666666666'), 'znajomy pisze';
+  assert not public.is_typing('77777777-7777-7777-7777-777777777777'), 'obcy nie pisze';
+end $$;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select pg_temp.expect_error($q$select public.message_react((select max(id) from private.friend_messages), '👍')$q$, 'permission denied');
+reset role;
+update public.profiles set muted_until = now() + interval '1 hour' where id = '66666666-6666-6666-6666-666666666666';
+set role authenticated;
+set request.jwt.claim.sub = '66666666-6666-6666-6666-666666666666';
+select pg_temp.expect_error($q$select public.message_send('55555555-5555-5555-5555-555555555555', 'hej')$q$, 'muted');
+reset role;
+update public.profiles set muted_until = null where id = '66666666-6666-6666-6666-666666666666';
+set role authenticated;
 select pg_temp.expect_error($q$select * from private.friend_messages$q$, 'permission denied');
 select pg_temp.expect_error($q$select private.are_friends('55555555-5555-5555-5555-555555555555', '66666666-6666-6666-6666-666666666666')$q$, 'permission denied');
 set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
@@ -1967,4 +1999,40 @@ select pg_temp.expect_error($q$select public.poll_vote(current_setting('test.pol
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000ad001';
 select public.admin_delete_poll(current_setting('test.poll')::bigint);
 select pg_temp.expect_error($q$select public.admin_delete_poll(current_setting('test.poll')::bigint)$q$, 'poll_missing');
+reset role;
+
+-- 1.2.0: aktywne sesje profilu, znaczek „Zweryfikowany”, zgłoszenie podszywania się pod admina
+reset role;
+insert into auth.sessions (id, user_id) values ('5e5e5e5e-0000-0000-0000-000000000001', '55555555-5555-5555-5555-555555555555'),
+  ('5e5e5e5e-0000-0000-0000-000000000002', '55555555-5555-5555-5555-555555555555'), ('5e5e5e5e-0000-0000-0000-000000000003', '66666666-6666-6666-6666-666666666666');
+set role authenticated;
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+set request.jwt.claim.session_id = '5e5e5e5e-0000-0000-0000-000000000001';
+select public.session_hello('Windows · MiB Client 1.2.0');
+do $$ begin
+  assert (select count(*) from public.my_sessions()) = 2, 'dwie sesje, cudzej nie widać';
+  assert (select label from public.my_sessions() where current) = 'Windows · MiB Client 1.2.0', 'ten komputer z nazwą';
+  assert (select label from public.my_sessions() where not current) = 'Inne urządzenie', 'druga bez nazwy';
+  assert public.end_other_sessions() = 1, 'wylogowanie innych';
+  assert (select count(*) from public.my_sessions()) = 1;
+end $$;
+select public.end_session('5e5e5e5e-0000-0000-0000-000000000003');
+reset role;
+do $$ begin assert exists (select 1 from auth.sessions where id = '5e5e5e5e-0000-0000-0000-000000000003'), 'cudzej sesji nie da się zakończyć'; end $$;
+set request.jwt.claim.session_id = '';
+set role authenticated;
+set request.jwt.claim.sub = '55555555-5555-5555-5555-555555555555';
+select pg_temp.expect_error($q$select public.admin_set_creator('66666666-6666-6666-6666-666666666666', true)$q$, 'not_admin');
+select pg_temp.expect_error($q$select public.report_user('22222222-2222-2222-2222-222222222222', null, 'kłamie', null)$q$, 'report_reason');
+do $$ begin assert public.report_user('77777777-7777-7777-7777-777777777777', null, 'impersonation', 'Pisze, że jest adminem MiB') > 0, 'zgłoszenie podszywania'; end $$;
+reset role;
+do $$ begin
+  assert private.verified('aaaaaaaa-0000-0000-0000-0000000ad001') = 'admin', 'admin zweryfikowany (właściciel)';
+  assert private.verified('55555555-5555-5555-5555-555555555555') is null;
+end $$;
+update public.profiles set creator = true where id = '55555555-5555-5555-5555-555555555555';
+do $$ begin assert private.verified('55555555-5555-5555-5555-555555555555') = 'creator', 'twórca'; end $$;
+update public.profiles set creator = false where id = '55555555-5555-5555-5555-555555555555';
+set role anon;
+select pg_temp.expect_error($q$select public.my_sessions()$q$, 'permission denied');
 reset role;

@@ -1357,3 +1357,35 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 .ac-col i{width:44px;height:44px;display:grid;place-items:center;background:var(--slab2);border-radius:6px;overflow:hidden}
 .ac-col i img{max-width:100%;max-height:100%}
 .ac-col input{width:120px;padding:5px 8px;font-size:12px}
+/* ===== Znajomi i bezpieczeństwo (od 1.2.0): cytaty, reakcje, „pisze…”, przypięci, znaczek, sesje, ostrzeżenie ===== */
+.fi .fn{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.tag.verif{background:color-mix(in srgb,#22c55e 18%,transparent);color:#4ade80;font-style:normal;font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.tag.verif.creator{background:color-mix(in srgb,#38bdf8 18%,transparent);color:#7dd3fc}
+.frow .fpin{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--faint);display:grid;place-items:center;cursor:pointer;flex:none;opacity:0;transition:opacity .15s}
+.frow:hover .fpin,.frow .fpin.on,.frow .fpin:focus-visible{opacity:1}
+.frow .fpin.on{color:var(--am-hi)}
+.frow .fpin svg{width:16px;height:16px}
+.frow.pinned{border-color:color-mix(in srgb,var(--am) 40%,var(--edge))}
+.msg{position:relative}
+.msg .quote{display:block;font-size:12px;color:var(--t2);border-left:3px solid var(--am);padding:2px 0 2px 8px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+.msg .quote b{color:var(--am-hi);font-weight:700}
+.msg .reacts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.msg .rx{font:inherit;font-size:12px;padding:1px 7px;border-radius:999px;border:1px solid var(--edge2);background:var(--slab2);color:var(--t);cursor:pointer}
+.msg .rx.on{border-color:var(--am);background:var(--tint)}
+.msg .mtools{position:absolute;top:-14px;right:6px;display:none;gap:2px;padding:2px 4px;border-radius:999px;background:var(--slab);border:1px solid var(--edge2);box-shadow:0 4px 12px -4px rgba(0,0,0,.4);z-index:2}
+.msg:hover .mtools,.msg:focus-within .mtools{display:flex}
+.msg .rxb{font:inherit;font-size:13px;line-height:1;padding:3px 4px;border:0;background:transparent;cursor:pointer;border-radius:6px}
+.msg .rxb:hover{background:var(--slab2)}
+.msg .rxb.rep{font-size:11px;font-weight:600;color:var(--t2);padding:3px 6px}
+.chat-m .typing{padding:0 4px;font-style:italic}
+.reply-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:var(--r-sm);background:var(--slab2);font-size:12px;color:var(--t2)}
+.reply-bar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.imp-warn{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:var(--r-sm);background:color-mix(in srgb,#f59e0b 14%,var(--slab));border:1px solid color-mix(in srgb,#f59e0b 45%,transparent);font-size:12px}
+.imp-warn span{flex:1}
+.sess{display:flex;flex-direction:column;gap:6px}
+.sess-r{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--edge);border-radius:var(--r-sm)}
+.sess-r span{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.sess-r small{flex-basis:100%}
+.sess-r.cur{border-color:color-mix(in srgb,var(--am) 45%,var(--edge))}
+.sess>.b{align-self:flex-start;margin-top:4px}
+.msg:not(.me) .mtools{right:auto;left:6px}

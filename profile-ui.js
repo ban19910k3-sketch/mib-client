@@ -50,6 +50,7 @@
     code_used_up: 'Ten kod został już wykorzystany.',
     code_already_used: 'Ten kod został już odebrany na Twoim profilu.',
     already_owned: 'Masz już ten przedmiot.',
+    secret_like: 'Ta wiadomość wygląda na hasło albo token. Nie wysyłaj ich nikomu — nawet znajomemu ani administracji MiB.', muted: 'Administracja MiB wyciszyła Twój czat na jakiś czas.', message_missing: 'Tej wiadomości już nie ma.', reaction_invalid: 'Tej reakcji nie ma na liście.',
     not_owned: 'Nie masz tego przedmiotu.', color_missing: 'Tego koloru już nie ma — odśwież Kosmetyki.', wishlist_full: 'Lista życzeń jest pełna (najwyżej 50 przedmiotów).', gift_date_invalid: 'Wybierz dzień od jutra do roku naprzód.',
     loader_mismatch: 'Kopia używa innego loadera (Fabric/Forge) niż ta wersja na tym komputerze. Usuń mody tej wersji albo wybierz inną wersję gry.',
     not_logged_in: 'Zaloguj się do profilu MiB.',
@@ -281,6 +282,7 @@
         stat('Ulubiona wersja', fav || '—'),
         stat('Profil od', fmtDate(st.createdAt)))),
       cardSection(),
+      sessionsSection(),
       h('div', { class: 'sec', id: 'pf-ach' }, h('h3', {}, T('Osiągnięcia')), h('p', { class: 'mut' }, T('Wczytywanie…'))),
       h('div', { class: 'sec' }, h('h3', {}, T('Kosmetyki')),
         h('div', { class: 'row', style: 'align-items:center;justify-content:space-between' },
@@ -309,6 +311,36 @@
     mib.call('prof:card', {}).then(c => { if (c && !c.error && document.activeElement !== bio) { bio.value = c.bio || ''; srv.value = c.fav_server || ''; count(); } });
     return h('div', { class: 'sec', id: 'pf-card' }, h('h3', {}, T('Wizytówka')), h('p', { class: 'mut' }, T('Opis i ulubiony serwer widzą Twoi znajomi na Twojej karcie, razem z odznakami.')),
       h('label', { class: 'pf-field' }, h('span', {}, T('Opis')), bio, left), h('label', { class: 'pf-field' }, h('span', {}, T('Ulubiony serwer')), srv), err, h('div', { class: 'row' }, save));
+  }
+  // nazwa tego komputera w Aktywnych sesjach: system i wersja launchera (bez nazwy komputera — bywa w niej imię)
+  let helloSent = false;
+  async function sessionHello() {
+    if (helloSent) return; helloSent = true;
+    const pl = /Win/.test(navigator.platform) ? 'Windows' : /Mac/.test(navigator.platform) ? 'macOS' : /Linux/.test(navigator.platform) ? 'Linux' : 'Komputer';
+    const v = await mib.call('ver').catch(() => '');
+    mib.call('prof:sessionHello', { label: pl + ' · MiB Client ' + (v ? MibProfile.versionLabel(v) : '') });
+  }
+  // Aktywne sesje (od 1.2.0): komputery zalogowane do profilu MiB, „Wyloguj” i „Wyloguj wszędzie poza tym komputerem”
+  function sessionsSection() {
+    const list = h('div', { class: 'sess', id: 'pf-sess' }, h('p', { class: 'mut' }, T('Wczytywanie…')));
+    async function load() {
+      const l = await mib.call('prof:sessions');
+      if (!Array.isArray(l)) { list.replaceChildren(h('p', { class: 'mut' }, msg(l && l.error ? l.error : 'unknown'))); return; }
+      const others = l.filter(x => !x.current).length;
+      list.replaceChildren(...l.map(x => h('div', { class: 'sess-r' + (x.current ? ' cur' : '') },
+        h('span', {}, h('b', {}, x.label), x.current ? h('em', { class: 'tag' }, T('Ten komputer')) : null,
+          h('small', { class: 'mut' }, T('Zalogowano') + ' ' + fmtDate(x.created_at) + (x.last_at ? ' · ' + T('ostatnio') + ' ' + fmtDate(x.last_at) : ''))),
+        x.current ? null : h('button', { class: 'b ghost sm', type: 'button', on: { click: async e => { e.currentTarget.disabled = true; const r = await mib.call('prof:endSession', { id: x.id }); if (r && r.error) toast(msg(r.error), 1); else toast(T('Wylogowano tamto urządzenie.')); load(); } } }, T('Wyloguj')))),
+        others ? h('button', { class: 'b danger', type: 'button', id: 'pf-sess-all', on: { click: async () => {
+          if (!(await window.mibConfirm(T('Wylogować profil MiB ze wszystkich innych urządzeń?'), { danger: true, ok: T('Wyloguj wszędzie') }))) return;
+          const r = await mib.call('prof:endOthers');
+          if (r && r.error) toast(msg(r.error), 1); else toast(T('Wylogowano inne urządzenia') + ': ' + (r.ended || 0) + '.');
+          load();
+        } } }, T('Wyloguj wszędzie poza tym komputerem')) : '');
+    }
+    load();
+    return h('div', { class: 'sec', id: 'pf-sessions' }, h('h3', {}, T('Aktywne sesje')),
+      h('p', { class: 'mut' }, T('Komputery zalogowane do Twojego profilu MiB. Nie poznajesz któregoś? Wyloguj go i zmień hasło do konta Microsoft.')), list);
   }
   function render() {
     const box = $('prof-box');
@@ -1584,9 +1616,11 @@
 
   // ===== Strona Znajomi =====
   // Status znajomego: w grze (serwer, wersja), w launcherze albo offline z czasem ostatniej obecności
+  const streamer = () => document.documentElement.classList.contains('streamer');
   const when = d => new Date(d).toLocaleString(LANG === 'en' ? 'en-GB' : 'pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   function statusText(f) {
-    if (f.status === 'game') return T('W grze') + (f.server ? ' · ' + f.server : '') + (f.version ? ' · ' + f.version : '');
+    // tryb streamera (od 1.2.0): bez adresu serwera
+    if (f.status === 'game') return T('W grze') + (f.server ? ' · ' + (streamer() ? T('serwer ukryty') : f.server) : '') + (f.version ? ' · ' + f.version : '');
     if (f.status === 'launcher') return T('W launcherze');
     return T('Offline') + (f.seen_at ? ' · ' + T('ostatnio') + ' ' + when(f.seen_at) : '');
   }
@@ -1614,7 +1648,7 @@
   mib.on('chat:new', rows => {
     for (const u of rows || []) {
       if (chatWith && chatWith.id === u.from_id) { if (chatReload) chatReload(); continue; }
-      if (document.hasFocus()) toast(T('Nowa wiadomość od') + ' ' + u.nick + ': ' + clean(u.last_body).slice(0, 80));
+      if (document.hasFocus()) toast(T('Nowa wiadomość od') + ' ' + u.nick + (streamer() ? '' : ': ' + clean(u.last_body).slice(0, 80)));
     }
   });
   mib.on('chat:open', async id => {
@@ -1637,55 +1671,81 @@
     const o = $('chat'); if (o) o.remove();
     if (was && friendsReload && $('p-friends').classList.contains('on')) friendsReload();
   }
+  // 1.2.0: odpowiedź z cytatem, reakcje (6 do wyboru), „pisze…”, ostrzeżenie przed podszywaniem się pod administrację
+  const EMOJI = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
   function openChat(f) {
     closeChat();
     chatWith = f;
-    let shown = null, first = true;
+    let shown = null, first = true, replyTo = null, typedAt = 0;
     const list = h('div', { class: 'chat-list', id: 'chat-list' }, h('p', { class: 'mut' }, T('Wczytywanie…')));
-    const input = h('input', { id: 'chat-in', maxlength: 500, autocomplete: 'off', placeholder: T('Napisz wiadomość…') });
+    const input = h('input', { id: 'chat-in', maxlength: 500, autocomplete: 'off', placeholder: T('Napisz wiadomość…'), on: { input: () => {
+      if (Date.now() - typedAt > 3000 && input.value.trim()) { typedAt = Date.now(); mib.call('prof:typing', { id: f.id }); }
+    } } });
     const sendB = h('button', { class: 'b', id: 'chat-send', type: 'submit' }, T('Wyślij'));
     const err = h('p', { class: 'err', id: 'chat-err' });
+    const typing = h('small', { class: 'typing mut', id: 'chat-typing', hidden: true }, f.nick + ' ' + T('pisze…'));
+    const replyBar = h('div', { class: 'reply-bar', id: 'chat-reply', hidden: true });
+    function setReply(m) {
+      replyTo = m || null;
+      if (!m) { replyBar.hidden = true; replyBar.replaceChildren(); return; }
+      replyBar.replaceChildren(h('span', {}, h('b', {}, T('Odpowiedź na') + ' '), (m.mine ? m.body : clean(m.body)).slice(0, 90)),
+        h('button', { class: 'b ghost sm', type: 'button', title: T('Bez odpowiedzi'), on: { click: () => setReply(null) } }, '✕'));
+      replyBar.hidden = false; input.focus();
+    }
     const form = h('form', { class: 'row chat-form', on: { submit: async e => {
       e.preventDefault();
       const body = input.value.trim();
       if (!body || sendB.disabled) return;
+      if (MibProfile.secretLike(body)) { err.textContent = msg('secret_like'); return; }
       sendB.disabled = true; err.textContent = '';
-      const r = await mib.call('prof:chatSend', { id: f.id, body });
+      const r = await mib.call('prof:chatSend', { id: f.id, body, reply: replyTo ? replyTo.id : null });
       sendB.disabled = false;
       if (r.error) { err.textContent = msg(r.error, r.detail); return; }
       input.value = '';
+      setReply(null);
       first = true;
       load();
       input.focus();
     } } }, input, sendB);
+    const fake = !f.verified && looksOfficial(f.nick);
+    const warn = fake ? h('div', { class: 'imp-warn', id: 'chat-imp' }, h('span', {}, h('b', {}, T('Ten gracz nie jest administracją MiB.')), ' ', T('Administracja ma znaczek ✓ MiB i nigdy nie prosi o hasło, kody ani konto.')),
+      h('button', { class: 'b ghost sm', type: 'button', on: { click: () => openReport(f, null, b => { if (b) closeChat(); }, 'impersonation') } }, T('Zgłoś podszywanie się'))) : null;
     const ov = h('div', { class: 'ov on', id: 'chat' }, h('div', { class: 'm chat-m', role: 'dialog', 'aria-label': T('Rozmowa z') + ' ' + f.nick },
       h('div', { class: 'frow chat-head st-' + f.status },
         headDot(f.mc_name, 34),
-        h('div', { class: 'fi' }, h('b', {}, f.nick), h('span', { class: 'mut' }, statusText(f))),
+        h('div', { class: 'fi' }, h('span', { class: 'fn' }, h('b', {}, f.nick), verBadge(f.verified)), h('span', { class: 'mut' }, statusText(f))),
         h('button', { class: 'b ghost', id: 'chat-block', type: 'button', on: { click: () => blockUser(f, closeChat) } }, T('Zablokuj')),
         h('button', { class: 'b ghost', id: 'chat-x', type: 'button', on: { click: closeChat } }, T('Zamknij'))),
-      list, err, form));
+      warn, list, typing, err, replyBar, form));
     ov.addEventListener('mousedown', e => { if (e.target === ov) closeChat(); });
-    ov.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('report')) closeChat(); });
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('report')) { if (replyTo) setReply(null); else closeChat(); } });
     document.body.append(ov);
     input.focus();
+    const react = async (m, emoji) => { const r = await mib.call('prof:react', { id: m.id, emoji }); if (r && r.error) toast(msg(r.error, r.detail), 1); shown = null; load(); };
     async function load() {
       clearTimeout(chatTimer);
       if (chatWith !== f) return;
-      const l = await mib.call('prof:chat', { id: f.id });
+      const [l, ty] = await Promise.all([mib.call('prof:chat', { id: f.id }), mib.call('prof:isTyping', { id: f.id }).catch(() => null)]);
       if (chatWith !== f) return;
+      typing.hidden = !(ty && ty.typing);
       if (!Array.isArray(l)) list.replaceChildren(h('p', { class: 'err' }, msg(l.error, l.detail)));
       else {
-        const key = l.map(m => m.id + (m.read ? 'r' : '')).join(',');
+        const key = l.map(m => m.id + (m.read ? 'r' : '') + JSON.stringify(m.reactions || [])).join(',');
         if (key !== shown) {
           shown = key;
           const bottom = first || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
           const lastMine = l.reduce((a, m, i) => (m.mine ? i : a), -1);
           list.replaceChildren(...(l.length ? l.map((m, i) => {
-            const bubble = h('div', { class: 'msg' + (m.mine ? ' me' : '') },
+            const quote = m.reply_to && m.reply_body != null ? h('span', { class: 'quote' }, h('b', {}, m.reply_mine ? T('Ty') : f.nick), ' ', m.reply_mine ? m.reply_body : clean(m.reply_body)) : null;
+            const rx = Array.isArray(m.reactions) && m.reactions.length ? h('span', { class: 'reacts' }, ...m.reactions.map(r => h('button', { class: 'rx' + (r.mine ? ' on' : ''), type: 'button',
+              title: T(r.mine ? 'Zdejmij reakcję' : 'Dodaj reakcję'), on: { click: () => react(m, r.emoji) } }, r.emoji + (r.n > 1 ? ' ' + r.n : '')))) : null;
+            const tools = h('span', { class: 'mtools' }, ...EMOJI.map(e => h('button', { class: 'rxb', type: 'button', title: T('Reakcja') + ' ' + e, on: { click: () => react(m, e) } }, e)),
+              h('button', { class: 'rxb rep', type: 'button', on: { click: () => setReply(m) } }, T('Odpowiedz')));
+            const bubble = h('div', { class: 'msg' + (m.mine ? ' me' : '') }, quote,
               h('span', { class: 'tx' }, m.mine ? m.body : clean(m.body)),
               h('small', {}, timeOf(m.created_at) + (i === lastMine && m.read ? ' · ' + T('przeczytana') : ''),
-                m.mine ? null : h('button', { class: 'rep-b', type: 'button', title: T('Zgłoś wiadomość'), on: { click: () => openReport(f, m, b => { if (b) closeChat(); }) } }, T('Zgłoś'))));
+                m.mine ? null : h('button', { class: 'rep-b', type: 'button', title: T('Zgłoś wiadomość'), on: { click: () => openReport(f, m, b => { if (b) closeChat(); }) } }, T('Zgłoś'))),
+              rx, tools);
             return m.mine ? bubble : otherMsg(i === 0 || l[i - 1].mine, f.mc_name, f.nick, bubble);
           })
             : [h('p', { class: 'empty' }, T('Napisz pierwszą wiadomość do') + ' ' + f.nick + '.')]));
@@ -1694,7 +1754,7 @@
         }
         if (l.some(m => !m.mine && !m.read)) { await mib.call('prof:chatRead', { id: f.id }); friendsBadge(); }
       }
-      chatTimer = setTimeout(load, 4000);
+      chatTimer = setTimeout(load, typing.hidden ? 4000 : 2500);
     }
     chatReload = load;
     load();
@@ -1766,7 +1826,7 @@
     const old = $('party-pop'); if (old) old.remove();
     const el = h('div', { id: 'party-pop', class: 'card', role: 'alert' },
       h('small', { class: 'gift-kicker' }, 'Party'),
-      h('p', {}, T('Lider') + ' ', h('b', {}, p.nick), ' ' + T('gra na') + ' ' + p.server + ' (Minecraft ' + p.version + ')'),
+      h('p', {}, T('Lider') + ' ', h('b', {}, p.nick), ' ' + T('gra na') + ' ' + (streamer() ? T('serwer ukryty') : p.server) + ' (Minecraft ' + p.version + ')'),
       h('div', { class: 'row' },
         h('button', { class: 'b', id: 'pp-join', type: 'button', on: { click: () => { el.remove(); window.mibJoin(p.version, p.server); } } }, T('Dołącz')),
         h('button', { class: 'b ghost', id: 'pp-x', type: 'button', on: { click: () => el.remove() } }, T('Później'))));
@@ -1801,6 +1861,14 @@
       h('p', { class: 'mut' }, T('Zagrajcie razem: zaproś do 7 znajomych przyciskiem „Do party” przy ich nicku. Gdy lider wejdzie na serwer, reszta dostaje „Dołącz” i czat party.'))));
     return out.length ? h('div', { class: 'sec', id: 'party-sec' }, ...out) : null;
   }
+  // ===== 1.2.0: przypięci znajomi (na tym komputerze), znaczek „Zweryfikowany”, ostrzeżenie przed podszywaniem =====
+  const pinned = () => { try { const a = JSON.parse(localStorage.getItem('mibpin-' + (st.mibId || '')) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+  function pinToggle(id) { const l = pinned(), i = l.indexOf(id); if (i < 0) l.unshift(id); else l.splice(i, 1); try { localStorage.setItem('mibpin-' + (st.mibId || ''), JSON.stringify(l.slice(0, 50))); } catch {} }
+  const PIN_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 2h6v2h2v6h2v2h2v2h-8v8h-2v-8H3v-2h2v-2h2V4h2V2zm2 2v8H9v2h6v-2h-2V4h-2z"/></svg>';
+  const iconBtnP = (cls, svg, label, on, click) => { const b = h('button', { class: cls + (on ? ' on' : ''), type: 'button', 'aria-label': label, title: label, 'aria-pressed': String(!!on), on: { click } }); b.innerHTML = svg; return b; };
+  const verBadge = v => (v === 'admin' ? h('em', { class: 'tag verif', title: T('Zweryfikowana administracja MiB') }, '✓ MiB') : v === 'creator' ? h('em', { class: 'tag verif creator', title: T('Twórca zweryfikowany przez MiB') }, '✓ ' + T('Twórca')) : null);
+  // nick udający administrację, a konto bez znaczka: ostrzeżenie w rozmowie
+  const looksOfficial = n => /(admin|adm1n|moder|mod_|_mod\b|staff|support|pomoc|helper|owner|wlasciciel|właściciel|mib.?client|mib_?team|^mib)/i.test(String(n || ''));
   async function renderFriends() {
     const box = $('friends-box');
     clearTimeout(friendsTimer);
@@ -1827,13 +1895,16 @@
     } } }, who, add);
     const list = h('div', { id: 'fr-list' }, h('p', { class: 'mut' }, T('Wczytywanie…')));
     const act = (label, cls, fn) => h('button', { class: 'b ' + cls, type: 'button', on: { click: async e => { e.currentTarget.disabled = true; const r = await fn(); if (r && r.error) toast(msg(r.error, r.detail), 1); load(); } } }, T(label));
-    const row = (f, ...buttons) => h('div', { class: 'card frow' + (f.status ? ' st-' + f.status : '') },
+    let pins = pinned();
+    const row = (f, ...buttons) => h('div', { class: 'card frow' + (f.status ? ' st-' + f.status : '') + (pins.includes(f.id) ? ' pinned' : '') },
       headDot(f.mc_name, 32),
-      h('div', { class: 'fi' }, f.state === 'friend' ? h('button', { class: 'linkb fr-name', type: 'button', title: T('Pokaż kartę gracza'), on: { click: () => openCard(f) } }, f.nick) : h('b', {}, f.nick),
+      h('div', { class: 'fi' }, h('span', { class: 'fn' }, f.state === 'friend' ? h('button', { class: 'linkb fr-name', type: 'button', title: T('Pokaż kartę gracza'), on: { click: () => openCard(f) } }, f.nick) : h('b', {}, f.nick), verBadge(f.verified)),
         h('span', { class: 'mut' }, f.state === 'friend' ? statusText(f) : f.num ? MibProfile.formatMibId(f.num) : '')),
+      f.state === 'friend' ? iconBtnP('fpin', PIN_SVG, T(pins.includes(f.id) ? 'Odepnij' : 'Przypnij na górze'), pins.includes(f.id), () => { pinToggle(f.id); load(); }) : null,
       ...buttons);
     async function load() {
       clearTimeout(friendsTimer);
+      pins = pinned();
       const [l, inv, me, un, bl, ps, pi] = await Promise.all([mib.call('prof:friends'), mib.call('prof:invites'), mib.call('prof:nowPlaying'), mib.call('prof:chatUnread'), mib.call('prof:blocked'),
         mib.call('prof:partyState'), mib.call('prof:partyInvites')]);
       if (!box.isConnected || !$('p-friends').classList.contains('on')) return;
@@ -1861,7 +1932,7 @@
       });
       const inc = l.filter(f => f.state === 'incoming'), out = l.filter(f => f.state === 'outgoing');
       const order = { game: 0, launcher: 1, offline: 2 };
-      const fr = l.filter(f => f.state === 'friend').sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.nick.localeCompare(b.nick));
+      const fr = l.filter(f => f.state === 'friend').sort((a, b) => (pins.includes(b.id) - pins.includes(a.id)) || (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.nick.localeCompare(b.nick));
       const sec = (title, items) => items.length ? h('div', { class: 'sec' }, h('h3', {}, T(title) + ' (' + items.length + ')'), ...items) : null;
       list.replaceChildren(...[
         ps && ps.error === 'schema_outdated' ? null : partySection(party, pinv, here, load),
@@ -1895,11 +1966,11 @@
   }
 
   // ===== Zgłoszenie gracza (z wiadomością albo samego gracza) i blokowanie =====
-  const REASONS = [['insult', 'Wyzwiska albo obrażanie'], ['spam', 'Spam'], ['scam', 'Oszustwo (np. kradzież konta albo przedmiotów)'], ['other', 'Inne']];
+  const REASONS = [['insult', 'Wyzwiska albo obrażanie'], ['spam', 'Spam'], ['scam', 'Oszustwo (np. kradzież konta albo przedmiotów)'], ['impersonation', 'Podszywa się pod admina albo MiB'], ['other', 'Inne']];
   // after(blocked): po wysłaniu; blocked = gracz od razu zablokowany
-  function openReport(f, m, after) {
+  function openReport(f, m, after, why) {
     const old = $('report'); if (old) old.remove();
-    const reason = h('select', { id: 'rp-reason' }, ...REASONS.map(([v, l]) => h('option', { value: v }, T(l))));
+    const reason = h('select', { id: 'rp-reason' }, ...REASONS.map(([v, l]) => h('option', { value: v, ...(why === v ? { selected: '' } : {}) }, T(l))));
     const note = h('textarea', { id: 'rp-note', maxlength: 300, rows: 3, placeholder: T('Co się stało? (nieobowiązkowe)') });
     const blk = h('input', { type: 'checkbox', id: 'rp-block' }), err = errBox();
     const sendB = h('button', { class: 'b', id: 'rp-send', type: 'submit' }, T('Wyślij zgłoszenie'));
@@ -1957,7 +2028,7 @@
     const list = MibProfile.achievements(c), done = list.filter(a => a.done).length, eq = Array.isArray(c.equipped) ? c.equipped : [];
     const line = (l, v) => h('div', { class: 'sr' }, h('span', {}, T(l)), h('b', {}, v));
     body.replaceChildren(
-      h('div', { class: 'phead' }, h('h3', {}, c.nick), c.founder ? h('em', { class: 'tag founder' }, T('Założyciel')) : null,
+      h('div', { class: 'phead' }, h('h3', {}, c.nick), verBadge(c.verified), c.founder ? h('em', { class: 'tag founder' }, T('Założyciel')) : null,
         c.bugs_found ? h('em', { class: 'tag hunter' }, T('Łowca błędów') + (c.bugs_found > 1 ? ' ×' + c.bugs_found : '')) : null),
       h('span', { class: 'mono mut' }, MibProfile.formatMibId(c.num) + ' · ' + statusText(f)),
       // wizytówka (od 1.1.0): opis (z filtrem przekleństw), zdobyte odznaki i ulubiony serwer z „Zagraj”
@@ -2188,7 +2259,7 @@
     friendsBadge();
     giftsCheck(!!st.loggedIn); ideasBadge();
     if (st.loggedIn) mib.call('prof:warnings').then(showWarnings);
-    if (st.loggedIn && !was) { achievementsCheck(false); founderCape(); mib.call('news:check'); daily = null; dailyAt = 0; }
+    if (st.loggedIn && !was) { achievementsCheck(false); founderCape(); mib.call('news:check'); daily = null; dailyAt = 0; sessionHello(); }
     dailyCheck();
     holidayCheck(st.loggedIn !== was);
     pollCheck(st.loggedIn !== was);

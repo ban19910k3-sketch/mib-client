@@ -863,6 +863,65 @@ function png(w, h, px) {
     await w.waitForFunction(() => !document.getElementById('chat'));
     ok('(w) wiadomości do znajomego: licznik, okno rozmowy, wysyłanie Enterem, przeczytane');
 
+    // (bf) 1.2.0: odpowiedź z cytatem, reakcja, „pisze…”, hasło nie wychodzi, ostrzeżenie przed podszywaniem, przypięcie, sesje
+    {
+      await w.click('#fr-list .frow:has-text("Kolega") .chat-b');
+      await w.waitForSelector('#chat .msg:has-text("Siema, gramy?")');
+      await w.hover('#chat .msg:has-text("Siema, gramy?")');
+      await w.click('#chat .msg:has-text("Siema, gramy?") .rxb:has-text("🔥")');
+      await until(() => (fake.st.reactions || []).some(r => r.user === me.id && r.emoji === '🔥'));
+      await w.waitForSelector('#chat .msg:has-text("Siema, gramy?") .rx.on:has-text("🔥")');
+      await w.hover('#chat .msg:has-text("Siema, gramy?")');
+      await w.click('#chat .msg:has-text("Siema, gramy?") .rxb.rep');
+      await w.waitForSelector('#chat-reply:not([hidden])');
+      await w.fill('#chat-in', 'Za 5 minut');
+      await w.press('#chat-in', 'Enter');
+      await w.waitForSelector('#chat .msg.me:has-text("Za 5 minut") .quote:has-text("Siema, gramy?")');
+      assert.ok(fake.st.messages.some(m => m.body === 'Za 5 minut' && m.reply === fake.st.messages[0].id), 'odpowiedź z cytatem w bazie');
+      const before = fake.st.messages.length;
+      await w.fill('#chat-in', 'moje hasło: Kotek123');
+      await w.press('#chat-in', 'Enter');
+      await w.waitForFunction(() => /wygląda na hasło albo token/.test(document.getElementById('chat-err').textContent));
+      assert.equal(fake.st.messages.length, before, 'hasło nie wyszło');
+      await w.fill('#chat-in', '');
+      fake.st.typing = { [kolega.id + '>' + me.id]: Date.now() };
+      await w.waitForSelector('#chat-typing:not([hidden])', { timeout: 8000 });
+      assert.equal(await w.$('#chat-imp'), null, 'zwykły nick bez ostrzeżenia');
+      await shot('chat-12.png');
+      await w.press('#chat-in', 'Escape');
+      await w.waitForFunction(() => !document.getElementById('chat'));
+      // nick udający administrację: ostrzeżenie i zgłoszenie z powodem „podszywa się”
+      const was = kolega.nick; kolega.nick = 'MiB_Admin';
+      await w.evaluate(() => mibProfileUI.refresh());
+      await w.click('.nav[data-p="friends"]');
+      await w.waitForSelector('#fr-list .frow:has-text("MiB_Admin") .chat-b');
+      await w.hover('#fr-list .frow:has-text("MiB_Admin")');
+      await w.click('#fr-list .frow:has-text("MiB_Admin") .fpin');
+      await w.waitForSelector('#fr-list .frow.pinned:has-text("MiB_Admin")');
+      await w.click('#fr-list .frow:has-text("MiB_Admin") .chat-b');
+      await w.waitForSelector('#chat-imp');
+      await w.click('#chat-imp .b');
+      assert.equal(await w.inputValue('#rp-reason'), 'impersonation');
+      await w.press('#report form', 'Escape').catch(() => {});
+      await w.evaluate(() => { const r = document.getElementById('report'); if (r) r.remove(); });
+      await w.press('#chat-in', 'Escape');
+      kolega.nick = was; kolega.verified = 'admin';
+      await w.evaluate(() => mibProfileUI.refresh());
+      await w.click('.nav[data-p="friends"]');
+      await w.waitForSelector('#fr-list .frow:has-text("Kolega") .tag.verif');
+      delete kolega.verified;
+      // aktywne sesje na stronie Profil MiB
+      fake.st.otherSessions = { [me.id]: [{ id: 'sess-2', label: 'macOS · MiB Client Beta 1.2', created_at: new Date().toISOString(), last_at: new Date().toISOString() }] };
+      await w.click('.nav[data-p="prof"]');
+      await w.waitForSelector('#pf-sess .sess-r.cur');
+      assert.match(await w.textContent('#pf-sess'), /Ten komputer.*macOS · MiB Client Beta 1\.2/s);
+      await w.click('#pf-sess-all');
+      await w.click('#cfm-ok');
+      await until(() => fake.st.otherSessions[me.id].length === 0);
+      await w.waitForFunction(() => document.querySelectorAll('#pf-sess .sess-r').length === 1);
+      ok('(bf) czat 1.2.0: reakcja, odpowiedź z cytatem, hasło zatrzymane, „pisze…”, podszywanie się, przypięcie, znaczek, aktywne sesje');
+    }
+
     // Zgłoszenie wiadomości z rozmowy: powód, opis, kopia rozmowy trafia do twórcy
     fake.st.messages.push({ id: ++fake.st.msgId, from: kolega.id, to: me.id, body: 'Jesteś noobem, kurwa', at: new Date().toISOString(), read: false });
     await w.click('.nav[data-p="friends"]');

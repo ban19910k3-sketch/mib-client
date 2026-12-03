@@ -674,6 +674,8 @@ end $$;
 -- Znajomi i zaproszenia; status: game (w grze), launcher, offline — tylko u przyjętych znajomych. Od 0.38.0 także nazwa
 -- konta Minecraft przyjętego znajomego (główka skina przy nicku w launcherze)
 drop function if exists public.friends_list();
+-- (od 1.2.0 nowsza wersja z polem verified niżej, w „Znajomi i bezpieczeństwo”; drop, bo ponowne uruchomienie zmienia typ wyniku)
+drop function if exists public.friends_list();
 create or replace function public.friends_list()
 returns table (id uuid, nick text, num bigint, state text, status text, version text, server text, seen_at timestamptz, mc_name text)
 language sql stable security definer set search_path = '' as $$
@@ -833,7 +835,8 @@ begin
   return json_build_object('id', v_id, 'created_at', v_at);
 end $$;
 
--- Rozmowa ze znajomym: ostatnie 50 wiadomości (albo 50 przed p_before), od najstarszej
+-- Rozmowa ze znajomym: ostatnie 50 wiadomości (albo 50 przed p_before), od najstarszej (od 1.2.0 z odpowiedziami i reakcjami niżej)
+drop function if exists public.messages_with(uuid, bigint);
 create or replace function public.messages_with(p_user uuid, p_before bigint default null)
 returns table (id bigint, mine boolean, body text, created_at timestamptz, read boolean)
 language sql stable security definer set search_path = '' as $$
@@ -1067,6 +1070,7 @@ begin
     'owned', (select count(*) from public.owned_cosmetics where user_id = v),
     'bio', case when private.is_banned(v) then null else p.bio end, 'fav_server', case when private.is_banned(v) then null else p.fav_server end,
     'mc_name', case when v <> v_me then (select name from private.mib_players where user_id = v order by seen_at desc limit 1) end,
+    'verified', private.verified(v),
     'equipped', case when v = v_me then '[]'::json else (
       select coalesce(json_agg(json_build_object('type', c.type, 'id', c.id, 'name', c.name, 'texture', c.texture)), '[]'::json)
       from jsonb_each_text(p.equipped) e join public.cosmetics c on c.id = e.value and c.type = e.key
@@ -3530,6 +3534,220 @@ revoke all on function public.buy_cosmetic(text, uuid, text, date) from public, 
 grant execute on function public.buy_cosmetic(text, uuid, text, date) to authenticated;
 revoke all on function public.set_cosmetic_color(text, integer), public.wish_toggle(text), public.my_wishlist(), public.friend_wishlist(uuid) from public, anon;
 grant execute on function public.set_cosmetic_color(text, integer), public.wish_toggle(text), public.my_wishlist(), public.friend_wishlist(uuid) to authenticated;
+
+-- ===== Znajomi i bezpieczeństwo (od 1.2.0) =====
+-- Odpowiedź na wiadomość (cytat), reakcje (jedna na osobę, z 6 do wyboru) i „pisze…” (ostatnie 6 sekund)
+alter table private.friend_messages add column if not exists reply_to bigint references private.friend_messages (id) on delete set null;
+create table if not exists private.message_reactions (
+  message_id bigint not null references private.friend_messages (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  emoji text not null check (emoji in ('👍', '❤️', '😂', '😮', '😢', '🔥')),
+  primary key (message_id, user_id)
+);
+create table if not exists private.typing (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  to_id uuid not null references public.profiles (id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (user_id, to_id)
+);
+
+-- Wyciszenie czatu przez admina (bez bana): do końca czasu nie wyśle wiadomości do znajomych ani party
+alter table public.profiles add column if not exists muted_until timestamptz;
+create or replace function private.muted(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select muted_until > now() from public.profiles where id = p_user), false);
+$$;
+revoke all on function private.muted(uuid) from public, anon, authenticated;
+drop function if exists public.message_send(uuid, text);
+create or replace function public.message_send(p_to uuid, p_body text, p_reply bigint default null) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := auth.uid();
+  v_body text := btrim(regexp_replace(regexp_replace(coalesce(p_body, ''), '§.?', '', 'g'), '[[:cntrl:]]+', ' ', 'g'));
+  v_id bigint;
+  v_at timestamptz;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if private.muted(v_me) then raise exception 'muted'; end if;
+  if p_to is null or not private.are_friends(v_me, p_to) then raise exception 'message_not_friend'; end if;
+  if length(v_body) = 0 then raise exception 'message_empty'; end if;
+  if length(v_body) > 500 then raise exception 'message_long'; end if;
+  if p_reply is not null and not exists (select 1 from private.friend_messages m where m.id = p_reply
+      and ((m.from_id = v_me and m.to_id = p_to) or (m.from_id = p_to and m.to_id = v_me))) then raise exception 'message_missing'; end if;
+  if (select count(*) from private.friend_messages where from_id = v_me and created_at > now() - interval '1 minute') >= 20
+    or (select count(*) from private.friend_messages where from_id = v_me and created_at > now() - interval '1 day') >= 1000 then
+    raise exception 'message_limit';
+  end if;
+  delete from private.friend_messages where created_at < now() - interval '30 days'
+    and ((from_id = v_me and to_id = p_to) or (from_id = p_to and to_id = v_me));
+  delete from private.typing where user_id = v_me and to_id = p_to;
+  insert into private.friend_messages (from_id, to_id, body, reply_to) values (v_me, p_to, v_body, p_reply) returning id, created_at into v_id, v_at;
+  return json_build_object('id', v_id, 'created_at', v_at);
+end $$;
+
+drop function if exists public.messages_with(uuid, bigint);
+create or replace function public.messages_with(p_user uuid, p_before bigint default null)
+returns table (id bigint, mine boolean, body text, created_at timestamptz, read boolean, reply_to bigint, reply_body text, reply_mine boolean, reactions json)
+language sql stable security definer set search_path = '' as $$
+  select x.id, x.mine, x.body, x.created_at, x.read, x.reply_to, x.reply_body, x.reply_mine,
+    coalesce((select json_agg(json_build_object('emoji', r.emoji, 'n', r.n, 'mine', r.mine) order by r.emoji)
+      from (select r.emoji, count(*) as n, bool_or(r.user_id = (select auth.uid())) as mine from private.message_reactions r where r.message_id = x.id group by r.emoji) r), '[]'::json)
+  from (
+    select m.id, m.from_id = (select auth.uid()) as mine, m.body, m.created_at, m.read_at is not null as read, m.reply_to,
+      left(q.body, 120) as reply_body, q.from_id = (select auth.uid()) as reply_mine
+    from private.friend_messages m left join private.friend_messages q on q.id = m.reply_to
+    where private.are_friends((select auth.uid()), p_user)
+      and ((m.from_id = (select auth.uid()) and m.to_id = p_user) or (m.from_id = p_user and m.to_id = (select auth.uid())))
+      and m.created_at > now() - interval '30 days'
+      and (p_before is null or m.id < p_before)
+    order by m.id desc limit 50) x
+  order by x.id;
+$$;
+
+create or replace function public.message_react(p_id bigint, p_emoji text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not exists (select 1 from private.friend_messages m where m.id = p_id and (m.from_id = v_me or m.to_id = v_me)
+      and private.are_friends(m.from_id, m.to_id)) then raise exception 'message_missing'; end if;
+  if p_emoji is null or exists (select 1 from private.message_reactions where message_id = p_id and user_id = v_me and emoji = p_emoji) then
+    delete from private.message_reactions where message_id = p_id and user_id = v_me;
+    return;
+  end if;
+  if p_emoji not in ('👍', '❤️', '😂', '😮', '😢', '🔥') then raise exception 'reaction_invalid'; end if;
+  insert into private.message_reactions (message_id, user_id, emoji) values (p_id, v_me, p_emoji)
+    on conflict (message_id, user_id) do update set emoji = excluded.emoji;
+end $$;
+
+create or replace function public.typing_ping(p_to uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null or not private.are_friends(v_me, p_to) then return; end if;
+  insert into private.typing (user_id, to_id, at) values (v_me, p_to, now()) on conflict (user_id, to_id) do update set at = now();
+end $$;
+create or replace function public.is_typing(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.typing where user_id = p_user and to_id = (select auth.uid()) and at > now() - interval '6 seconds');
+$$;
+
+-- Znaczek „Zweryfikowany” (admin albo twórca nadany przez admina): przy nicku w launcherze, trudniej się podszyć
+alter table public.profiles add column if not exists creator boolean not null default false;
+create or replace function private.verified(p_user uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when exists (select 1 from private.admins a where a.user_id = p_user) then 'admin'
+    when exists (select 1 from public.profiles p where p.id = p_user and p.creator) then 'creator' end;
+$$;
+revoke all on function private.verified(uuid) from public, anon, authenticated;
+create or replace function public.admin_set_creator(p_user uuid, p_on boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.need_admin();
+  update public.profiles set creator = coalesce(p_on, false) where id = p_user;
+  if not found then raise exception 'player_missing'; end if;
+end $$;
+
+drop function if exists public.friends_list();
+create or replace function public.friends_list()
+returns table (id uuid, nick text, num bigint, state text, status text, version text, server text, seen_at timestamptz, mc_name text, verified text)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.nick, p.num,
+    case when f.accepted then 'friend' when f.from_id = (select auth.uid()) then 'outgoing' else 'incoming' end,
+    case when not f.accepted then null
+         when pr.seen_at > now() - interval '5 minutes' then case when pr.playing then 'game' else 'launcher' end
+         else 'offline' end,
+    case when f.accepted and pr.playing and pr.seen_at > now() - interval '5 minutes' then pr.version end,
+    case when f.accepted and pr.playing and pr.seen_at > now() - interval '5 minutes' then pr.server end,
+    case when f.accepted then pr.seen_at end,
+    case when f.accepted then p.mc_name end,
+    private.verified(p.id)
+  from private.friends f
+  join public.profiles p on p.id = case when f.from_id = (select auth.uid()) then f.to_id else f.from_id end
+  left join private.presence pr on pr.user_id = p.id
+  where f.from_id = (select auth.uid()) or f.to_id = (select auth.uid())
+  order by f.accepted, p.nick;
+$$;
+
+-- Zgłoszenie „podszywa się pod admina albo MiB”
+alter table private.reports drop constraint if exists reports_reason_check;
+alter table private.reports add constraint reports_reason_check check (reason in ('insult', 'spam', 'scam', 'other', 'impersonation'));
+create or replace function public.report_user(p_user uuid, p_message bigint, p_reason text, p_note text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := auth.uid();
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_msgs jsonb := '[]'::jsonb;
+  v_id bigint;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not exists (select 1 from public.profiles where id = v_me) then raise exception 'no_profile'; end if;
+  if p_user is null or p_user = v_me or not exists (select 1 from public.profiles where id = p_user) then raise exception 'player_missing'; end if;
+  if p_reason is null or p_reason not in ('insult', 'spam', 'scam', 'other', 'impersonation') then raise exception 'report_reason'; end if;
+  if v_note is not null and length(v_note) > 300 then raise exception 'report_long'; end if;
+  if (select count(*) from private.reports where reporter_id = v_me and created_at > now() - interval '1 day') >= 10 then raise exception 'report_limit'; end if;
+  if p_message is not null then
+    if not exists (select 1 from private.friend_messages where id = p_message and from_id = p_user and to_id = v_me) then raise exception 'report_message_missing'; end if;
+    select coalesce(jsonb_agg(jsonb_build_object('from', x.nick, 'body', x.body, 'at', x.created_at, 'reported', x.id = p_message) order by x.id), '[]'::jsonb) into v_msgs
+    from (select m.id, p.nick, m.body, m.created_at from private.friend_messages m join public.profiles p on p.id = m.from_id
+          where ((m.from_id = v_me and m.to_id = p_user) or (m.from_id = p_user and m.to_id = v_me)) and m.id <= p_message
+          order by m.id desc limit 10) x;
+  end if;
+  insert into private.reports (reporter_id, user_id, message_id, reason, note, messages) values (v_me, p_user, p_message, p_reason, v_note, v_msgs) returning id into v_id;
+  return v_id;
+exception when unique_violation then
+  raise exception 'report_exists';
+end $$;
+
+-- Aktywne sesje profilu MiB: komputery zalogowane do profilu (nazwa od launchera: system i wersja), „Wyloguj” i „Wyloguj
+-- wszędzie poza tym komputerem”. Wylogowanie usuwa sesję Supabase (auth.sessions; tokeny odświeżania znikają razem z nią).
+create table if not exists private.session_labels (
+  session_id uuid primary key,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  label text not null check (length(label) between 1 and 60),
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now()
+);
+create or replace function public.session_hello(p_label text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid(); v_sid uuid := private.session_id();
+begin
+  if v_me is null or v_sid is null then return; end if;
+  if not exists (select 1 from public.profiles where id = v_me) then return; end if;
+  insert into private.session_labels (session_id, user_id, label) values (v_sid, v_me, left(coalesce(nullif(btrim(regexp_replace(coalesce(p_label, ''), '[[:cntrl:]]+', ' ', 'g')), ''), 'MiB Client'), 60))
+    on conflict (session_id) do update set label = excluded.label, last_at = now() where private.session_labels.user_id = v_me;
+  delete from private.session_labels l where l.user_id = v_me and not exists (select 1 from auth.sessions s where s.id = l.session_id);
+end $$;
+create or replace function public.my_sessions()
+returns table (id uuid, label text, created_at timestamptz, last_at timestamptz, current boolean)
+language sql stable security definer set search_path = '' as $$
+  select s.id, coalesce(l.label, 'Inne urządzenie'), coalesce(l.first_at, s.created_at), coalesce(l.last_at, s.updated_at, s.created_at), s.id = private.session_id()
+  from auth.sessions s left join private.session_labels l on l.session_id = s.id
+  where s.user_id = (select auth.uid())
+  order by s.id = private.session_id() desc, coalesce(l.last_at, s.updated_at, s.created_at) desc;
+$$;
+create or replace function public.end_session(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'not_logged_in'; end if;
+  delete from auth.sessions where id = p_id and user_id = auth.uid();
+  delete from private.session_labels where session_id = p_id;
+end $$;
+create or replace function public.end_other_sessions() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  if auth.uid() is null then raise exception 'not_logged_in'; end if;
+  delete from auth.sessions where user_id = auth.uid() and id is distinct from private.session_id();
+  get diagnostics n = row_count;
+  delete from private.session_labels where user_id = auth.uid() and session_id is distinct from private.session_id();
+  return n;
+end $$;
+revoke all on function public.message_send(uuid, text, bigint), public.messages_with(uuid, bigint), public.message_react(bigint, text), public.typing_ping(uuid), public.is_typing(uuid),
+  public.friends_list(), public.session_hello(text), public.my_sessions(), public.end_session(uuid), public.end_other_sessions() from public, anon;
+grant execute on function public.message_send(uuid, text, bigint), public.messages_with(uuid, bigint), public.message_react(bigint, text), public.typing_ping(uuid), public.is_typing(uuid),
+  public.friends_list(), public.session_hello(text), public.my_sessions(), public.end_session(uuid), public.end_other_sessions() to authenticated;
 
 -- panel admina: wywołać może każdy zalogowany, ale każda funkcja sama sprawdza, czy to admin
 revoke all on function private.need_admin() from public, anon, authenticated;

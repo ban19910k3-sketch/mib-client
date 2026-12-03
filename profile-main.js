@@ -5,7 +5,7 @@ const P = require('./lib/profile');
 const SESSION = 'mib-session.json', QUEUE = 'mib-stats-queue.json', REVIEW = 'mib-mod-review.json';
 const QUEUE_MAX = 200;
 // Funkcje panelu admina; baza i tak sprawdza, czy wywołuje je admin
-const ADMIN_FNS = new Set(['admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
+const ADMIN_FNS = new Set(['admin_set_creator', 'admin_set_rarity', 'admin_save_colors', 'admin_stats', 'admin_find_players', 'admin_player_cosmetics', 'admin_grant', 'admin_revoke', 'admin_grant_all', 'admin_revoke_all', 'admin_list_banned', 'admin_delete_player',
   'admin_save_cosmetic', 'admin_delete_cosmetic', 'admin_create_codes', 'admin_list_codes', 'admin_delete_code',
   'admin_list_announcements', 'admin_save_announcement', 'admin_delete_announcement',
   'admin_list_ideas', 'admin_count_new_ideas', 'admin_set_idea_status', 'admin_delete_idea', 'admin_answer_idea', 'admin_gift', 'admin_gift_all',
@@ -471,6 +471,7 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
       const b = String(body == null ? '' : body).trim();
       if (!b) return { error: 'message_empty' };
       if (b.length > 300) return { error: 'message_long' };
+      if (P.secretLike(body)) return { error: 'secret_like' };
       return { result: await authed(t => supa.rpc('party_send', { p_body: b }, t)) };
     },
     // ===== Bezpieczeństwo: blokowanie, zgłoszenia, ostrzeżenia =====
@@ -492,12 +493,22 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     cardSave: ({ bio, server } = {}) => authed(t => supa.rpc('set_profile_card', { p_bio: String(bio || '').slice(0, 200), p_server: String(server || '').slice(0, 80) }, t)),
     // ===== Wiadomości do znajomych =====
     chat: ({ id, before }) => authed(t => supa.rpc('messages_with', { p_user: id, p_before: before || null }, t)),
-    async chatSend({ id, body }) {
+    // reply: wiadomość, na którą to odpowiedź (od 1.2.0); hasła i tokenów czat nie wysyła (także z menu w grze)
+    async chatSend({ id, body, reply }) {
       const b = String(body == null ? '' : body).trim();
       if (!b) return { error: 'message_empty' };
       if (b.length > 500) return { error: 'message_long' };
-      return { result: await authed(t => supa.rpc('message_send', { p_to: id, p_body: b }, t)) };
+      if (P.secretLike(b)) return { error: 'secret_like' };
+      return { result: await authed(t => supa.rpc('message_send', { p_to: id, p_body: b, ...(Number.isInteger(reply) ? { p_reply: reply } : {}) }, t)) };
     },
+    // ===== 1.2.0: reakcje, „pisze…”, aktywne sesje =====
+    react: ({ id, emoji }) => authed(t => supa.rpc('message_react', { p_id: id, p_emoji: emoji || null }, t)).then(() => ({ ok: true })),
+    typing: ({ id }) => authed(t => supa.rpc('typing_ping', { p_to: id }, t)).then(() => ({ ok: true })),
+    isTyping: ({ id }) => authed(t => supa.rpc('is_typing', { p_user: id }, t)).then(v => ({ typing: !!v })),
+    sessionHello: ({ label }) => authed(t => supa.rpc('session_hello', { p_label: String(label || '').slice(0, 60) }, t)).then(() => ({ ok: true })),
+    sessions: () => authed(t => supa.rpc('my_sessions', {}, t)),
+    endSession: ({ id }) => authed(t => supa.rpc('end_session', { p_id: id }, t)).then(() => ({ ok: true })),
+    endOthers: () => authed(t => supa.rpc('end_other_sessions', {}, t)).then(n => ({ ended: Number(n) || 0 })),
     async chatRead({ id }) {
       await authed(t => supa.rpc('messages_read', { p_user: id }, t));
       return { ok: true };
@@ -570,7 +581,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
-  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors',
+  pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors', react: 'prof:react', typing: 'prof:typing', isTyping: 'prof:isTyping', sessionHello: 'prof:sessionHello', sessions: 'prof:sessions', endSession: 'prof:endSession', endOthers: 'prof:endOthers',
   outfits: 'prof:outfits', outfitSave: 'prof:outfitSave', outfitWear: 'prof:outfitWear', outfitDelete: 'prof:outfitDelete' };
 
 function register(ipcMain, api) {
