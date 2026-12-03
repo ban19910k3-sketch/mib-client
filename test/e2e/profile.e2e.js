@@ -169,6 +169,28 @@ function png(w, h, px) {
       await w.waitForFunction(v => document.getElementById('sel').value === v && !document.getElementById('vp').classList.contains('on'), was);
     }
     ok('(bh) wersje bez moda MiB oznaczone na liście i w karcie wersji; okno wyboru wersji');
+
+    // Etap 8 (1.2.0): serwer dla znajomych — okno z adresami, bez zgody na EULA serwer nie rusza; e4mc w Ustawieniach
+    await w.click('#q-server');
+    await w.waitForSelector('#srv-go');
+    assert.match(await w.textContent('#srv-addr'), /localhost/);
+    assert.equal(await w.textContent('#srv-st'), 'Wyłączony');
+    assert.ok(!(await w.$eval('#srv-eula', e => e.checked)), 'EULA nie jest zaznaczona za gracza');
+    await w.click('#srv-go');
+    await w.waitForSelector('.toast:has-text("EULA")');
+    const srvSt = await w.evaluate(() => mib.call('server:status', document.getElementById('srv-ver').value));
+    assert.equal(srvSt.state, 'off', 'serwer nie ruszył bez EULA');
+    assert.equal(srvSt.eula, false);
+    await shot('server.png');
+    await w.click('#cfm-ok');
+    await w.waitForFunction(() => !document.getElementById('srv-go'));
+    const set0 = await w.evaluate(() => mib.call('settings:get'));
+    assert.notEqual(set0.openWorld, true, 'e4mc domyślnie wyłączony');
+    await w.evaluate(() => { document.getElementById('s-e4mc').checked = true; document.getElementById('s-save').click(); });
+    await until(async () => (await w.evaluate(() => mib.call('settings:get'))).openWorld === true);
+    await w.evaluate(() => { document.getElementById('s-e4mc').checked = false; document.getElementById('s-save').click(); });
+    await until(async () => (await w.evaluate(() => mib.call('settings:get'))).openWorld === false);
+    ok('(bk) serwer dla znajomych: okno, adresy, EULA wymagana przed startem; „Otwórz świat przez internet” w Ustawieniach');
     // po zalogowaniu kontem Microsoft profil MiB loguje się sam (0.37.0): dolny blok „Logowanie…”
     await w.waitForFunction(() => document.getElementById('plname').textContent === 'Profil MiB' && document.getElementById('plsub').textContent === 'Logowanie…');
     ok('(a) dolny blok zachęca do założenia profilu');

@@ -478,6 +478,8 @@ public class MibClientGameTest implements FabricClientGameTest {
 				rp.setPos(at.x, c.player.getY(), at.z);
 				rp.setYRot(c.player.getYRot() + 180f);
 				rp.setYHeadRot(c.player.getYRot() + 180f);
+				// numer encji (26.3 sprawdza, czy jest nadany przed dodaniem do świata); ujemny — nie koliduje z serwerem
+				rp.setId(-4242);
 				c.level.addEntity(rp);
 				MibClient.get().emotesForTest(new pl.mibclient.mod.core.PlayerEmotes(java.util.Collections.singletonList(
 						new pl.mibclient.mod.core.PlayerEmotes.Entry(other.toString(), "Kolega", "heart", System.currentTimeMillis(), 10000))));
