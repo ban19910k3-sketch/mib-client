@@ -173,7 +173,8 @@ function png(w, h, px) {
     // Etap 8 (1.2.0): serwer dla znajomych — okno z adresami, bez zgody na EULA serwer nie rusza; e4mc w Ustawieniach
     await w.click('#q-server');
     await w.waitForSelector('#srv-go');
-    assert.match(await w.textContent('#srv-addr'), /localhost/);
+    assert.match(await w.textContent('#srv-addr'), /W domu.*localhost/);
+    assert.ok(await w.isChecked('#srv-net'), 'znajomi z innych domów (przez internet) domyślnie włączone (od 1.2.1)');
     assert.equal(await w.textContent('#srv-st'), 'Wyłączony');
     assert.ok(!(await w.$eval('#srv-eula', e => e.checked)), 'EULA nie jest zaznaczona za gracza');
     await w.click('#srv-go');
@@ -182,6 +183,16 @@ function png(w, h, px) {
     assert.equal(srvSt.state, 'off', 'serwer nie ruszył bez EULA');
     assert.equal(srvSt.eula, false);
     await shot('server.png');
+    // adres dla znajomych z innych domów (od 1.2.1): stan jak po „Domain assigned” z e4mc — adres i „Kopiuj”
+    await w.evaluate(() => srvShow({ state: 'on', version: '1.21.11', players: ['Kolega'], net: 'e4mc', netState: 'ok', publicAddr: 'kot.eu.e4mc.link' }));
+    assert.equal(await w.textContent('#srv-pub'), 'kot.eu.e4mc.link');
+    assert.ok(await w.isDisabled('#srv-net'), 'przełącznik zablokowany, gdy serwer działa');
+    await w.click('#srv-copy');
+    await w.waitForSelector('.toast:has-text("Skopiowano")');
+    await shot('server-net.png');
+    await w.evaluate(() => srvShow({ state: 'on', version: '1.8.9', players: [], net: 'upnp', netState: 'fail', netWhy: 'cgnat' }));
+    assert.match(await w.textContent('#srv-addr'), /publicznego adresu IP/);
+    await w.evaluate(() => srvShow({ state: 'off', players: [] }));
     await w.click('#cfm-ok');
     await w.waitForFunction(() => !document.getElementById('srv-go'));
     const set0 = await w.evaluate(() => mib.call('settings:get'));

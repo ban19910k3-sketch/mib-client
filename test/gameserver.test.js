@@ -94,3 +94,82 @@ test('uruchamianie: bez EULA nie rusza, konsola, gracze, polecenia, stop', () =>
   assert.deepEqual([...new Set(states)].slice(0, 2), ['starting', 'on']);
   fs.rmSync(d, { recursive: true, force: true });
 });
+
+// ===== Od 1.2.1: przez internet (e4mc albo port w routerze) i ogłoszenie w sieci domowej =====
+test('internet: e4mc od 1.17, starsze przez router; adres e4mc i błąd z konsoli', () => {
+  assert.deepEqual(['1.8.9', '1.12.2', '1.16.5', '1.17', '1.17.1', '1.21.11', '26.3'].map(G.netKind), ['upnp', 'upnp', 'upnp', 'e4mc', 'e4mc', 'e4mc', 'e4mc']);
+  // linie jak z prawdziwego serwera Fabric z e4mc 6.2.3
+  assert.deepEqual(G.parseLog('[21:02:12] [e4mc_minecraft-init/INFO]: Domain assigned: Brave-Fox.EU.e4mc.link'), { type: 'domain', domain: 'brave-fox.eu.e4mc.link' });
+  assert.deepEqual(G.parseLog('[21:02:20] [Netty Epoll IO #1/ERROR]: error in e4mc'), { type: 'e4mc_error' });
+  assert.equal(G.parseLog('[21:03:00] [Server thread/INFO]: <Kolega> Domain assigned: zly.e4mc.link'), null, 'gracz na czacie nie podmieni adresu');
+  assert.equal(G.parseLog('[1] [x/INFO]: Domain assigned: zly.example.com'), null, 'tylko domeny e4mc');
+  assert.equal(G.parseLog('[1] [x/INFO]: Domain assigned: a.e4mc.link.zly.com'), null);
+  assert.deepEqual(G.javaArgs(2048, 'fabric-server.jar').slice(2), ['-jar', 'fabric-server.jar', 'nogui']);
+  assert.equal(G.javaArgs(2048, '../x.jar')[3], 'server.jar', 'tylko nazwa pliku w folderze serwera');
+  assert.equal(G.lanMessage('Serwer MiB 1.8.9', 25565), '[MOTD]Serwer MiB 1.8.9[/MOTD][AD]25565[/AD]');
+  assert.equal(G.lanMessage('a[/MOTD]b', 25599), '[MOTD]a/MOTDb[/MOTD][AD]25599[/AD]', 'MOTD bez nawiasów');
+  assert.equal(G.pickStable([{ version: '0.21.0-beta', stable: false }, { version: '0.20.1', stable: true }]), '0.20.1');
+  assert.equal(G.pickStable([{ version: '../x', stable: true }]), null);
+});
+
+test('ogłoszenie w „Grach w sieci lokalnej”: UDP 224.0.2.60:4445 co chwilę, stop zamyka', async () => {
+  const sent = [], { EventEmitter } = require('events');
+  let closed = false;
+  const dgram = { createSocket: () => Object.assign(new EventEmitter(), { bind: (p, cb) => cb(), setMulticastTTL() {}, send: (m, port, host) => sent.push([String(m), port, host]), close: () => { closed = true; } }) };
+  const stop = G.lanAnnouncer({ motd: 'Serwer MiB 1.21.11', port: 25565, dgram, every: 20 });
+  await new Promise(r => setTimeout(r, 70));
+  stop();
+  assert.ok(sent.length >= 2, 'wysyła co chwilę');
+  assert.deepEqual(sent[0], ['[MOTD]Serwer MiB 1.21.11[/MOTD][AD]25565[/AD]', 4445, '224.0.2.60']);
+  assert.ok(closed);
+  const n = sent.length;
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(sent.length, n, 'po stop już nic');
+});
+
+test('serwer Fabric dla e4mc: launcher z meta.fabricmc.net, plik Mojanga podany Fabricowi, bez sieci wcześniejszy', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-fab-'));
+  fs.writeFileSync(path.join(d, 'server.jar'), 'serwer-mojanga');
+  const urls = [];
+  const fetch = async u => { urls.push(u);
+    if (u.endsWith('/loader/1.21.11')) return { json: async () => [{ loader: { version: '0.21.0-beta.1', stable: false } }, { loader: { version: '0.20.1', stable: true } }] };
+    if (u.endsWith('/versions/installer')) return { json: async () => [{ version: '1.1.2', stable: true }] };
+    if (u.endsWith('/server/jar')) return { ok: true, arrayBuffer: async () => Buffer.from('fabric-launcher') };
+    throw new Error('nieznany adres ' + u); };
+  assert.equal(await G.fabricServerJar({ dir: d, version: '1.21.11', fetch }), 'fabric-server.jar');
+  assert.equal(urls.at(-1), 'https://meta.fabricmc.net/v2/versions/loader/1.21.11/0.20.1/1.1.2/server/jar');
+  assert.equal(fs.readFileSync(path.join(d, 'fabric-server.jar'), 'utf8'), 'fabric-launcher');
+  assert.equal(fs.readFileSync(path.join(d, '.fabric', 'server', '1.21.11-server.jar'), 'utf8'), 'serwer-mojanga', 'Fabric nie pobiera serwera drugi raz');
+  const n = urls.length;
+  await G.fabricServerJar({ dir: d, version: '1.21.11', fetch });
+  assert.equal(urls.length, n + 2, 'ten sam loader — launcher nie jest pobierany drugi raz');
+  assert.equal(await G.fabricServerJar({ dir: d, version: '1.21.11', fetch: async () => { throw new Error('offline'); } }), 'fabric-server.jar', 'bez sieci — wcześniej pobrany');
+  const d2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-fab-'));
+  await assert.rejects(G.fabricServerJar({ dir: d2, version: '1.21.11', fetch: async () => { throw new Error('offline'); } }), /offline/);
+  fs.rmSync(d, { recursive: true, force: true }); fs.rmSync(d2, { recursive: true, force: true });
+});
+
+test('uruchamianie przez internet: plik Fabric, adres e4mc w stanie, zdarzenia dla launchera, update tylko gdy działa', () => {
+  const { EventEmitter } = require('events');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mib-run-')), events = [];
+  fs.writeFileSync(path.join(d, 'eula.txt'), G.eulaText(true));
+  let proc, args;
+  const spawn = (cmd, a) => { args = a; proc = new EventEmitter(); proc.stdout = new EventEmitter(); proc.stderr = new EventEmitter(); proc.stdin = { write() {} }; return proc; };
+  const r = G.createRunner({ spawn, onEvent: ev => events.push(ev.type) });
+  r.start({ java: 'java', dir: d, version: '1.21.11', ram: 2048, jar: 'fabric-server.jar', net: 'e4mc' });
+  assert.equal(args[3], 'fabric-server.jar');
+  assert.deepEqual([r.status().net, r.status().netState, r.status().publicAddr], ['e4mc', 'wait', null]);
+  proc.stdout.emit('data', Buffer.from('[1] [Server thread/INFO]: Done (2.1s)! For help\n[2] [e4mc_minecraft-init/INFO]: Domain assigned: kot.eu.e4mc.link\n'));
+  assert.deepEqual([r.status().netState, r.status().publicAddr], ['ok', 'kot.eu.e4mc.link']);
+  r.update({ netWhy: 'x' });
+  assert.equal(r.status().netWhy, 'x');
+  proc.emit('exit', 0);
+  assert.deepEqual(events, ['ready', 'domain', 'exit']);
+  assert.deepEqual([r.status().net, r.status().publicAddr], [null, null], 'po zamknięciu adres znika');
+  r.update({ publicAddr: 'z' });
+  assert.equal(r.status().publicAddr, null, 'update bez działającego serwera nic nie zmienia');
+  // tylko dom: bez sieci
+  r.start({ java: 'java', dir: d, version: '1.8.9', ram: 1024 });
+  assert.deepEqual([r.status().net, r.status().netState, args[3]], [null, null, 'server.jar']);
+  fs.rmSync(d, { recursive: true, force: true });
+});

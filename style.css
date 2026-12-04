@@ -1442,3 +1442,8 @@ html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:pa
 .vl-i.on,.vl-c.on{outline:2px solid var(--am);outline-offset:1px}
 .vl-c{width:28px;height:28px;border-radius:50%;border:1px solid var(--edge2);background:var(--slab2);cursor:pointer;padding:0}
 .vl-none{color:var(--t2);font-size:16px}
+/* Serwer dla znajomych przez internet (od 1.2.1): adres do skopiowania, powód błędu */
+.srv-addr>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.srv-pub{font:600 13px ui-monospace,Consolas,monospace;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r-sm);padding:3px 8px;user-select:all;overflow-wrap:anywhere}
+.srv-bad{color:var(--am-hi);overflow-wrap:anywhere}
+.srv-hint{margin-top:-6px;font-size:12px}

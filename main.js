@@ -861,13 +861,47 @@ const settingsNow = () => ({ ...defaults(), ...rd('settings.json', {}) });
 // ===== Serwer dla znajomych jednym kliknięciem (od 1.2.0, lib/gameserver.js) =====
 // Oficjalny serwer od Mojanga w <folder gry>/servers/<wersja>, Java z launchera, EULA tylko po zgodzie gracza w oknie,
 // zawsze tryb online (konta Microsoft). Jeden serwer naraz; zamknięcie launchera zatrzymuje serwer.
+// Od 1.2.1 także dla znajomych z innych domów (net): od 1.17 serwer Fabric z e4mc (adres …e4mc.link), starsze wersje albo
+// gdy e4mc nie połączy się w 45 s — przekierowanie portu w routerze przez UPnP (lib/upnp.js, zamykane po zatrzymaniu);
+// w domu serwer ogłasza się w „Grach w sieci lokalnej” (lanAnnouncer).
 const gameServer = require('./lib/gameserver');
-const srvRun = gameServer.createRunner({ onLog: l => send('server:log', l), onState: st => send('server:state', st) });
+const upnp = require('./lib/upnp');
+let srvLanStop = null, srvMap = null, srvRenew = null, srvE4mcWait = null, srvUpnpTried = false;
+const srvRun = gameServer.createRunner({ onLog: l => send('server:log', l), onState: st => send('server:state', st), onEvent: (ev, st) => srvEvent(ev, st) });
+async function srvUpnp() {
+  const st = srvRun.status();
+  if (!srvRun.running || srvUpnpTried) return; // raz na uruchomienie (e4mc może zgłaszać błąd wiele razy)
+  srvUpnpTried = true;
+  srvRun.update({ net: 'upnp', netState: 'wait', netWhy: null });
+  send('server:log', 'Otwieram port ' + st.port + ' w routerze (UPnP)…');
+  const r = await upnp.openPort({ port: st.port, fetch: (...a) => fetch(...a), log: l => send('server:log', l) }).catch(e => ({ ok: false, why: 'error', detail: String(e.message || e) }));
+  if (r.ok && !srvRun.running) { upnp.closePort(r, (...a) => fetch(...a)).catch(() => {}); return; }
+  if (!r.ok) { srvRun.update({ netState: 'fail', netWhy: r.why }); return; }
+  srvMap = r;
+  if (r.lease) { srvRenew = setInterval(() => upnp.renewPort(srvMap, (...a) => fetch(...a)).catch(() => {}), r.lease * 800); if (srvRenew.unref) srvRenew.unref(); }
+  srvRun.update({ netState: 'ok', netWhy: null, publicAddr: r.ip + (st.port === 25565 ? '' : ':' + st.port) });
+  send('server:log', 'Port otwarty: znajomi wchodzą na ' + r.ip + (st.port === 25565 ? '' : ':' + st.port));
+}
+function srvCleanup() {
+  if (srvLanStop) { srvLanStop(); srvLanStop = null; }
+  clearTimeout(srvE4mcWait); clearInterval(srvRenew); srvE4mcWait = srvRenew = null; srvUpnpTried = false;
+  if (srvMap) { const m = srvMap; srvMap = null; return upnp.closePort(m, (...a) => fetch(...a)).catch(() => {}); }
+  return Promise.resolve();
+}
+function srvEvent(ev, st) {
+  if (ev.type === 'ready') {
+    if (!srvLanStop) srvLanStop = gameServer.lanAnnouncer({ motd: 'Serwer MiB ' + st.version, port: st.port });
+    if (st.net === 'upnp') srvUpnp();
+    else if (st.net === 'e4mc' && !st.publicAddr) srvE4mcWait = setTimeout(() => { if (srvRun.running && !srvRun.status().publicAddr) { send('server:log', 'e4mc nie odpowiada — próbuję przez router.'); srvRun.update({ e4mcFail: true }); srvUpnp(); } }, 45000);
+  } else if (ev.type === 'domain') { clearTimeout(srvE4mcWait); send('server:log', 'Adres dla znajomych: ' + ev.domain); }
+  else if (ev.type === 'e4mc_error' && !st.publicAddr && !srvUpnpTried) { clearTimeout(srvE4mcWait); srvRun.update({ e4mcFail: true }); srvUpnp(); }
+  else if (ev.type === 'exit') srvCleanup();
+}
 ipcMain.handle('server:status', (_, version) => {
   const sd = validVer(version) ? gameServer.serverDir(settingsNow().root, version) : null;
   return { ...srvRun.status(), lan: gameServer.lanAddresses(), eula: !!(sd && gameServer.eulaAccepted(sd)), eulaUrl: gameServer.EULA_URL };
 });
-ipcMain.handle('server:start', async (_, { version, eula, ram } = {}) => {
+ipcMain.handle('server:start', async (_, { version, eula, ram, net } = {}) => {
   if (!validVer(version)) return { error: 'version' };
   if (srvRun.running) return { error: 'server_running' };
   const s = settingsNow(), sd = gameServer.serverDir(s.root, version);
@@ -885,16 +919,31 @@ ipcMain.handle('server:start', async (_, { version, eula, ram } = {}) => {
     await gameServer.ensureServerJar({ dir: sd, dl, fetch: (...a) => fetch(...a) });
     let props = ''; try { props = fs.readFileSync(path.join(sd, 'server.properties'), 'utf8'); } catch {}
     fs.writeFileSync(path.join(sd, 'server.properties'), gameServer.serverProperties(props, { motd: 'Serwer MiB ' + version }));
+    // przez internet: od 1.17 Fabric z e4mc i Fabric API w <serwer>/mods (zwykły server.jar folderu mods nie czyta)
+    let plan = net === true ? gameServer.netKind(version) : null, jar = 'server.jar', e4mcFail = false;
+    if (plan === 'e4mc') {
+      try {
+        send('server:log', 'Przygotowanie serwera z e4mc (adres przez internet)…');
+        const md = path.join(sd, 'mods');
+        fs.mkdirSync(md, { recursive: true });
+        try { await mibmod.ensureModDep({ slug: 'e4mc', gv: version, loader: 'fabric', dest: md, mr, fetch: (...a) => fetch(...a), log: l => send('server:log', l) }); }
+        catch (e) { if (!mibmod.modFiles(md).some(m => m.id === 'e4mc' && m.on)) throw e; }
+        jar = await gameServer.fabricServerJar({ dir: sd, version, fetch: (...a) => fetch(...a) });
+      } catch (e) { send('server:log', 'e4mc niedostępny (' + san(String(e.message || e)).slice(0, 120) + ') — spróbuję przez router.'); plan = 'upnp'; jar = 'server.jar'; e4mcFail = true; }
+    }
     const major = (vj.javaVersion && vj.javaVersion.majorVersion) || 8;
     const java = s.java || await ensureJava(major === 16 ? 17 : major);
-    return srvRun.start({ java, dir: sd, version, ram: Math.min(Number(ram) || 2048, 16384) });
+    await srvCleanup();
+    const r = srvRun.start({ java, dir: sd, version, ram: Math.min(Number(ram) || 2048, 16384), jar, net: plan });
+    if (e4mcFail) srvRun.update({ e4mcFail: true });
+    return r;
   } catch (e) { return { error: 'start', detail: san(String(e.message || e)).slice(0, 200) }; }
 });
 ipcMain.handle('server:eula', () => { shell.openExternal(gameServer.EULA_URL).catch(() => {}); return true; });
 ipcMain.handle('server:stop', () => srvRun.stop());
 ipcMain.handle('server:cmd', (_, c) => srvRun.command(c));
 ipcMain.handle('server:folder', (_, version) => { const sd = validVer(version) ? gameServer.serverDir(settingsNow().root, version) : null; if (sd && fs.existsSync(sd)) shell.openPath(sd); return !!sd; });
-app.on('before-quit', () => { try { srvRun.stop(); } catch {} });
+app.on('before-quit', () => { try { srvRun.stop(); } catch {} try { srvCleanup(); } catch {} });
 const validVer = v => typeof v === 'string' && /^[0-9][0-9A-Za-z._-]{0,30}$/.test(v);
 // Miejsce przed GRAJ: ile wolne na dysku z folderem gry i ile potrzeba (nowa wersja, Java)
 async function diskFor(version) {
