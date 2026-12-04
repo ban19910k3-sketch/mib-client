@@ -81,31 +81,35 @@ const mr = m.modrinthApi(fetch, 'MiB-Client-CI (github.com/ban19910k3-sketch/mib
     try { proc.kill('SIGKILL'); } catch {}
     await new Promise(x => setTimeout(x, 1500));
     if (r.ok) return r;
+    // wirtualny ekran CI (Xvfb) nie daje okna OpenGL, którego chce gra od 26.3 — sama gra przechodzi wtedy na Vulkan, ale mod
+    // tylko na OpenGL (Iris) nie ma wyjścia; tego nie da się tu sprawdzić (u gracza z kartą graficzną OpenGL jest)
+    const env = log.some(l => /Couldn't find matching GLX visual/.test(l)) && log.some(l => /Failed to create backend OpenGL/.test(l));
     // przyczyna w skrócie: raport awarii (opis, wyjątek, Caused by, mixiny) i błędy Fabric
     const cut = l => (l.length > 220 ? l.slice(0, 220) + '…' : l);
     const crash = (() => { try { const d = path.join(INST, 'crash-reports'), f = fs.readdirSync(d).sort().pop(); return f ? fs.readFileSync(path.join(d, f), 'utf8').split('\n') : []; } catch { return []; } })();
     const ci = crash.findIndex(l => /^Description:/.test(l));
     const why = [...(ci >= 0 ? crash.slice(ci, ci + 4) : []), ...crash.filter(l => /^Caused by|Mixin|mixin/.test(l)).slice(0, 8),
       ...log.filter(l => /\[MIB-SMOKE\]|Incompatible mod|requires|ERROR\]|FATAL|Exception in|Crash report saved/i.test(l) && !/401|Realms|flite|narrator|Patreon|patreon/i.test(l)).slice(0, 12)].map(cut);
-    return { ...r, detail: why.join('\n') || log.slice(-10).map(cut).join('\n') };
+    return { ...r, env, detail: why.join('\n') || log.slice(-10).map(cut).join('\n') };
   }
   const first = await play(slugs);
   if (first.ok) { note('PASS gra z ' + all.length + ' plikami modów' + (mib ? ' (menu i edytor HUD moda MiB działają)' : '')); return; }
   console.log('::warning::' + GV + ': ze wszystkimi modami gra nie działa (' + first.why + '):%0A' + first.detail.replace(/\n/g, '%0A'));
   // 5. który mod: dzielenie listy na pół (bez winnych w obu połówkach = wina tylko razem)
-  const bad = [];
+  const bad = [], envOnly = [];
   async function search(set) {
     if (!set.length) return;
     const r = await play(set);
     if (r.ok) return;
-    if (set.length === 1) { bad.push({ slug: set[0], why: r.why, detail: r.detail }); return; }
-    const before = bad.length, h = Math.ceil(set.length / 2);
+    if (set.length === 1) { (r.env ? envOnly : bad).push({ slug: set[0], why: r.why, detail: r.detail }); return; }
+    const before = bad.length + envOnly.length, h = Math.ceil(set.length / 2);
     await search(set.slice(0, h)); await search(set.slice(h));
-    if (bad.length === before) bad.push({ slug: set.join('+') + ' (tylko razem)', why: r.why, detail: r.detail });
+    if (bad.length + envOnly.length === before) bad.push({ slug: set.join('+') + ' (tylko razem)', why: r.why, detail: r.detail });
   }
   const alone = await play([]);
   if (!alone.ok) { fail('NIE DZIAŁA nawet bez popularnych modów (sam mod MiB z bibliotekami i modami na FPS): ' + alone.why + '\n' + alone.detail); return; }
   await search(slugs);
   for (const b of bad) fail('NIE DZIAŁA z ' + b.slug + ' (' + b.why + ')\n' + b.detail);
-  if (!bad.length) note('ze wszystkimi naraz nie działało, ale każda połowa osobno tak — prawdopodobnie brak pamięci albo czasu');
+  for (const b of envOnly) console.log('::warning::' + GV + ': nie do sprawdzenia w CI: ' + b.slug + ' wymaga okna OpenGL, którego wirtualny ekran nie daje (gra bez niego przechodzi na Vulkan)');
+  if (!bad.length && !envOnly.length) note('ze wszystkimi naraz nie działało, ale każda połowa osobno tak — prawdopodobnie brak pamięci albo czasu');
 })().catch(e => fail(e.stack || e));

@@ -659,6 +659,45 @@ test('fitsInstance: „fabric” (Fabric API do 0.58) sprawdzany jak biblioteka 
   fs.writeFileSync(path.join(d2, 'fabric-api-0.77.0+1.19.2.jar'), z.toBuffer());
   assert.strictEqual(m.fitsInstance(fm, '1.19.2', d2).ok, true);
 });
+test('MOD_FIXES: znane złe pary modów z testu z popularnymi modami (More Culling + stara Sodium, Not Enough Animations na 1.21.2)', async () => {
+  const jarD = (o) => { const z = new AdmZipD(); z.addFile('fabric.mod.json', Buffer.from(JSON.stringify({ schemaVersion: 1, ...o }))); return z.toBuffer(); };
+  // wersje i warunki jak w prawdziwych plikach z Modrinth
+  const mc111 = jarD({ id: 'moreculling', version: '1.1.1', depends: { minecraft: '>=1.21' }, breaks: { sodium: '<=0.5.11' } });
+  const mc110 = jarD({ id: 'moreculling', version: '1.1.0', depends: { minecraft: '>=1.21' }, breaks: { sodium: '<=0.5.11' } });
+  const mc021 = jarD({ id: 'moreculling', version: '1.20.4-0.21.0', depends: { minecraft: '>=1.20' } });
+  const mc019 = jarD({ id: 'moreculling', version: '1.20.1-0.19.0', depends: { minecraft: '>=1.20' } });
+  const nea = jarD({ id: 'notenoughanimations', version: '1.9.2', depends: { minecraft: '1.21.x' }, breaks: { tlskincape: '*' } });
+  const nea12 = jarD({ id: 'notenoughanimations', version: '1.12.7', depends: { minecraft: '1.21.x' } });
+  const withSodium = v => { const d = tmp(); fs.writeFileSync(path.join(d, 'sodium.jar'), jarD({ id: 'sodium', version: v })); return d; };
+  // 1.21.2: Sodium 0.6.0 (przypięta przez Iris 1.8.0) — 1.1.1 nie, 1.1.0 tak; z Sodium 0.6.13 1.1.1 pasuje
+  const d060 = withSodium('0.6.0+mc1.21.3');
+  assert.deepStrictEqual([m.fitsInstance(mc111, '1.21.2', d060).ok, m.fitsInstance(mc111, '1.21.2', d060).kind], [false, 'breaks']);
+  assert.match(m.fitsInstance(mc111, '1.21.2', d060).why, /gryzie się z sodium 0\.6\.0/);
+  assert.strictEqual(m.fitsInstance(mc110, '1.21.2', d060).ok, true);
+  assert.strictEqual(m.fitsInstance(mc111, '1.21.2', withSodium('0.6.13+mc1.21.3')).ok, true);
+  // w drugą stronę: More Culling 1.1.1 w folderze, a do folderu ma trafić Sodium 0.6.0
+  const dm = tmp(); fs.writeFileSync(path.join(dm, 'moreculling.jar'), mc111);
+  assert.strictEqual(m.fitsInstance(jarD({ id: 'sodium', version: '0.6.0+mc1.21.3' }), '1.21.2', dm).kind, 'reverse');
+  assert.strictEqual(m.fitsInstance(jarD({ id: 'sodium', version: '0.6.7+mc1.21.3' }), '1.21.2', dm).ok, true);
+  // 1.20: jedyna Sodium to 0.4.10 — More Culling 0.21 nie, 0.19 tak; na 1.20.1 z Sodium 0.5 0.21 pasuje
+  const d0410 = withSodium('0.4.10+build.27');
+  assert.strictEqual(m.fitsInstance(mc021, '1.20', d0410).ok, false);
+  assert.strictEqual(m.fitsInstance(mc019, '1.20', d0410).ok, true);
+  assert.strictEqual(m.fitsInstance(mc021, '1.20.1', withSodium('0.5.0+mc1.20.1')).ok, true);
+  // Not Enough Animations 1.9.x „dla 1.21.x”: na 1.21.1 tak, na 1.21.2 i nowszych nie (warunek gry dopisany do „1.21.x”)
+  const dapi = tmp(); fs.writeFileSync(path.join(dapi, 'fabric-api.jar'), jarD({ id: 'fabric-api', version: '0.100.0' }));
+  assert.strictEqual(m.fitsInstance(nea, '1.21.1', dapi).ok, true);
+  assert.deepStrictEqual([m.fitsInstance(nea, '1.21.2', dapi).ok, m.fitsInstance(nea, '1.21.2', dapi).kind], [false, 'game']);
+  assert.strictEqual(m.fitsInstance(nea12, '1.21.3', dapi).ok, true, 'nowe wydania bez poprawki');
+  assert.strictEqual(m.versionOk('1.21.4', m.modRequires(nea).minecraft), false);
+  assert.deepStrictEqual(m.fixJson({ id: 'notenoughanimations', version: '1.9.2', depends: { minecraft: ['1.21', '1.21.1'] } }).depends.minecraft, ['1.21 <1.21.2', '1.21.1 <1.21.2']);
+  assert.deepStrictEqual(m.fixJson({ id: 'x', version: '1' }), { id: 'x', version: '1' }, 'inne mody bez zmian');
+  // przed GRAJ: zainstalowana zła para — fixMods wyłącza More Culling z powodem
+  const dg = withSodium('0.6.0+mc1.21.3'); fs.writeFileSync(path.join(dg, 'moreculling.jar'), mc111);
+  const fx = await m.fixMods({ dir: dg, gv: '1.21.2' });
+  assert.deepStrictEqual(fx.disabled.map(x => [x.id, x.kind]), [['moreculling', 'breaks']]);
+  assert.ok(fs.existsSync(path.join(dg, 'moreculling.jar.disabled')));
+});
 
 // ===== Zgodność modów (0.47.0): wymagania z fabric.mod.json (wersja gry, biblioteki) przed instalacją =====
 test('versionOk: warunki wersji Fabric', () => {
