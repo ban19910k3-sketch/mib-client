@@ -9,9 +9,9 @@ import net.minecraftforge.fml.common.event.FMLServerStoppingEvent;
 
 /** Wejście moda MiB dla Forge 1.8.9 (tylko klient). Całość w Mib189. */
 //#if MC >= 1.12
-@Mod(modid = "mibclient", name = "MiB Client", version = "1.1.1", clientSideOnly = true, acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = "mibclient", name = "MiB Client", version = "1.2.0", clientSideOnly = true, acceptedMinecraftVersions = "[1.12.2]")
 //#else
-@Mod(modid = "mibclient", name = "MiB Client", version = "1.1.1", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
+@Mod(modid = "mibclient", name = "MiB Client", version = "1.2.0", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 //#endif
 public class MibForge {
 	private Mib189 mib;
