@@ -1,13 +1,16 @@
 // Mod MiB na Minecraft 1.12.2 (Forge) — osobny build: Forge 1.12.2 budowany wtyczką gg.essential.loom (nazwy MCP),
 // która nie może żyć w jednym buildzie z fabric-loom wersji 1.20–26.x. Część wspólna: ../common (Java 8).
+// Portal wtyczek Gradle na końcu (od 1.2.0): pytany o coś, czego nie ma, odsyła do Maven Central, który przy ~40 zadaniach
+// naraz w CI odpowiada 429 — Gradle przerywa wtedy szukanie i nie dochodzi do repo Essential („Plugin gg.essential.loom was
+// not found”). Essential daje też biblioteki Mojanga dla wtyczki (np. datafixerupper), więc nie może być tylko dla swoich.
 pluginManagement {
 	repositories {
 		mavenCentral()
-		gradlePluginPortal()
-		maven { url = 'https://maven.fabricmc.net/' }
-		maven { url = 'https://maven.architectury.dev/' }
-		maven { url = 'https://maven.minecraftforge.net/' }
 		maven { url = 'https://repo.essential.gg/repository/maven-public' }
+		maven { url = 'https://maven.architectury.dev/' }
+		maven { url = 'https://maven.fabricmc.net/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
+		gradlePluginPortal()
 	}
 }
 rootProject.name = 'mibclient-forge1122'
