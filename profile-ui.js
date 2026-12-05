@@ -2242,22 +2242,39 @@
       const ready = adv.days.filter(d => d.day <= adv.today && !d.opened).length;
       cards.push(h('div', { class: 'card reward hol', id: 'hol-adv' }, h('small', { class: 'gift-kicker' }, T('Kalendarz adwentowy')),
         h('b', {}, ready ? (ready === 1 ? T('1 okienko do otwarcia') : T(few(ready) ? '{n} okienka do otwarcia' : '{n} okienek do otwarcia').replace('{n}', ready)) : T('Wszystko otwarte. Wróć jutro!')),
+        h('span', { class: 'adv-mini', title: T('Otwarte okienka') }, h('i', { style: '--p:' + (adv.days.filter(d => d.opened).length / 24 * 100) + '%' }), h('small', {}, adv.days.filter(d => d.opened).length + '/24')),
         h('button', { class: ready ? 'b' : 'b ghost', type: 'button', id: 'hol-adv-go', on: { click: () => adventOpen(adv) } }, T('Otwórz kalendarz'))));
     }
     box.replaceChildren(...cards);
   }
   // polska liczba mnoga: 2–4, 22–24… okienka, reszta okienek
   const few = n => n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
-  // Kalendarz: 24 okienka w stałej, pomieszanej kolejności; dzisiejsze i zaległe świecą, otwarte pokazują nagrodę
+  // Kalendarz (nowy wygląd od 1.2.1): 24 okienka-prezenty w stałej, pomieszanej kolejności — papier w 4 kolorach ze wstążką
+  // i karteczką z numerem; zamknięte przygaszone z kłódką, dzisiejsze i zaległe świecą („Dziś”), otwarcie to drzwiczki
+  // obracające się na bok, otwarte pokazują nagrodę. Na górze girlanda, w tle śnieg, licznik otwartych i dni do Wigilii.
   const ADV_ORDER = [7, 18, 3, 22, 11, 1, 15, 24, 9, 20, 5, 13, 2, 17, 10, 23, 6, 14, 19, 4, 12, 21, 8, 16];
+  const ADV_WRAP = ['red', 'green', 'blue', 'gold'];
+  const advWrap = n => (n === 24 ? 'gold' : ADV_WRAP[(n * 5 + Math.floor(n / 4)) % 4]);
+  const advLock = () => { const s = h('span', { class: 'adv-lock', 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 10 12" width="10" height="12"><path fill="currentColor" d="M3 0h4v1h1v4h1v7H1V5h1V1h1zm0 2v3h4V2zm1 5v3h2V7z"/></svg>'; return s; };
   function adventOpen(adv) {
     const old = $('adv'); if (old) old.remove();
     const byDay = Object.fromEntries(adv.days.map(d => [d.day, d]));
     const reward = d => d.cosmetic ? h('span', { class: 'adv-prize' }, h('i', { 'aria-hidden': 'true' }, itemImage({ ...d.cosmetic, imageUrl: d.cosmetic.texture }, 3)), h('small', {}, d.cosmetic.name))
       : h('span', { class: 'adv-prize' }, coinIcon(), h('b', {}, '+' + fmtCoins(d.coins || 0)));
+    const door = (d, n, ready, today) => h('span', { class: 'adv-door', 'aria-hidden': 'true' }, h('span', { class: 'adv-tag' }, h('span', { class: 'adv-bow' }), h('em', {}, String(n))),
+      d.kind === 'cosmetic' ? h('span', { class: 'adv-star' }, '★') : null, ready ? null : advLock(), today ? h('span', { class: 'adv-today' }, T('Dziś')) : null);
+    const inside = (d, n) => h('span', { class: 'adv-in' }, h('em', {}, String(n)), reward(d));
+    const count = () => adv.days.filter(d => d.opened).length;
+    const progBar = h('i', {}), progNum = h('b', {});
+    const prog = h('div', { class: 'adv-prog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '24', 'aria-label': T('Otwarte okienka') }, h('span', {}, progNum, ' / 24 ', T('otwarte')), progBar);
+    const progSet = () => { const n = count(); progNum.textContent = String(n); progBar.style.setProperty('--p', (n / 24 * 100) + '%'); prog.setAttribute('aria-valuenow', String(n)); };
+    progSet();
+    const left = 24 - adv.today;
+    const sub = left > 1 ? T('Do Wigilii zostało {n} dni').replace('{n}', left) : left === 1 ? T('Do Wigilii został 1 dzień') : left === 0 ? T('Dziś Wigilia — Wesołych Świąt!') : T('Zaległe okienka otworzysz do 26 grudnia.');
     const win = n => {
-      const d = byDay[n] || { day: n, kind: 'coins', opened: false }, ready = !d.opened && n <= adv.today;
-      const b = h('button', { type: 'button', class: 'adv-win' + (d.opened ? ' open' : ready ? ' ready' : '') + (d.kind === 'cosmetic' ? ' big' : ''), 'data-day': n,
+      const d = byDay[n] || { day: n, kind: 'coins', opened: false }, ready = !d.opened && n <= adv.today, today = ready && n === adv.today;
+      const base = 'adv-win w-' + advWrap(n) + (d.kind === 'cosmetic' ? ' big' : '') + (n === 24 ? ' eve' : '');
+      const b = h('button', { type: 'button', class: base + (d.opened ? ' open' : ready ? ' ready' + (today ? ' today' : '') : ' locked'), 'data-day': n,
         disabled: !ready, 'aria-label': T('{n} grudnia').replace('{n}', n) + (d.opened ? ' · ' + T('otwarte') : ready ? '' : ' · ' + T('jeszcze zamknięte')),
         title: ready || d.opened ? null : T('Otworzysz {n} grudnia').replace('{n}', n), on: { click: async () => {
           if (!ready || b.dataset.busy) return;
@@ -2267,24 +2284,28 @@
           if (r.error) { toast(msg(r.error, r.detail), 1); return; }
           if (window.mibSfx) mibSfx.reward();
           Object.assign(d, { opened: true, coins: r.amount, cosmetic: r.cosmetic });
-          b.className = 'adv-win open opening' + (d.kind === 'cosmetic' ? ' big' : '');
+          // drzwiczki obracają się na bok i znikają, pod nimi nagroda; iskry dookoła
+          const dr = b.querySelector('.adv-door');
+          b.className = base + ' open opening';
           b.disabled = true;
-          b.replaceChildren(h('em', {}, String(n)), reward(d));
+          b.replaceChildren(inside(d, n), h('span', { class: 'adv-burst', 'aria-hidden': 'true' }), ...(dr ? [dr] : []));
+          setTimeout(() => { b.classList.remove('opening'); b.querySelectorAll('.adv-door, .adv-burst').forEach(e => e.remove()); }, 900);
+          progSet();
           if (r.cosmetic && window.mibUnlock) mibUnlock({ name: r.cosmetic.name, type: r.cosmetic.type, imageUrl: r.cosmetic.texture, label: T('Kalendarz adwentowy') });
           else if (r.amount > 0) toast(T('Kalendarz adwentowy') + ': +' + fmtCoins(r.amount) + ' MiB Coins');
           refreshWallet(); holidayCheck(true);
           // otwarte okienko traci fokus (wyłączone): fokus na następne do otwarcia albo na Zamknij
           (ov.querySelector('.adv-win.ready') || ov.querySelector('.m .b.ghost')).focus();
-        } } }, h('em', {}, String(n)), d.opened ? reward(d) : d.kind === 'cosmetic' ? h('span', { class: 'adv-star', 'aria-hidden': 'true' }, '★') : null);
+        } } }, d.opened ? inside(d, n) : door(d, n, ready, today));
       return b;
     };
     const esc = e => { if (e.key === 'Escape') close(); };
     const close = () => { ov.remove(); document.removeEventListener('keydown', esc); };
     const ov = h('div', { class: 'ov on', id: 'adv' }, h('div', { class: 'm adv-m', role: 'dialog', 'aria-label': T('Kalendarz adwentowy') },
-      h('h3', {}, T('Kalendarz adwentowy')),
-      h('p', { class: 'mut' }, T('Codziennie od 1 do 24 grudnia nowe okienko: MiB Coins, a w ostatnich dniach kosmetyki (gwiazdka). Zaległe okienka otworzysz do 26 grudnia.')),
+      h('div', { class: 'adv-head' }, h('div', {}, h('h3', {}, T('Kalendarz adwentowy')), h('p', { class: 'adv-sub' }, sub)), prog),
       h('div', { class: 'adv-cal' }, ...ADV_ORDER.map(win)),
-      h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { class: 'b ghost', type: 'button', on: { click: close } }, T('Zamknij')))));
+      h('div', { class: 'adv-foot' }, h('small', { class: 'mut' }, h('span', { class: 'adv-key' }, '★'), ' ' + T('w tym okienku kosmetyk') + ' · ' + T('Zaległe okienka otworzysz do 26 grudnia.')),
+        h('button', { class: 'b ghost', type: 'button', on: { click: close } }, T('Zamknij')))));
     ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
     document.addEventListener('keydown', esc);
     document.body.append(ov);
@@ -2418,7 +2439,7 @@
     document.body.append(o);
     setTimeout(() => { if (o.isConnected) close(); }, 2200);
   };
-  window.mibProfileUI = { modsShown, refresh, sidebar, holidays: () => holidayCheck(true), polls: () => pollCheck(true), coinIcon, get loggedIn() { return !!(st.loggedIn || st.offline); },
+  window.mibProfileUI = { modsShown, refresh, sidebar, holidays: () => holidayCheck(true), polls: () => pollCheck(true), advent: adventOpen, coinIcon, get loggedIn() { return !!(st.loggedIn || st.offline); },
     openShop: () => document.querySelector('#side .nav[data-tab="shop"]').click() };
   window.mibUI = { h, msg, fmtDate, capeThumb, itemImage, copyText, kindIcon };
   sidebar();

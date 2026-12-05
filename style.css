@@ -503,22 +503,95 @@ pre.codes{background:var(--void);border:1px solid var(--edge);padding:10px;margi
 /* ===== Święta (od 0.25.0): nagroda świąteczna i kalendarz adwentowy na stronie głównej, kolekcje w sklepie ===== */
 #hol-home .card.reward{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin:0 0 10px;padding:10px 12px}
 #hol-home .card.reward b{margin:0;font-size:14px}#hol-home .card.reward p{font-size:12px}#hol-home .b{margin-top:4px}
-.adv-m{width:620px}
-.adv-cal{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0 14px}
-.adv-win{position:relative;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;cursor:default;
-  background:var(--slab2);border:1px solid var(--edge2);border-radius:var(--r-sm);color:var(--m);transition:transform .15s,border-color .15s}
-.adv-win em{font:normal 800 22px/1 Geist,sans-serif;font-style:normal;letter-spacing:-.02em}
-.adv-win.big{border-color:#a16207}.adv-star{position:absolute;top:3px;right:6px;color:#facc15;font-size:13px}
-.adv-win.ready{cursor:pointer;color:var(--t);border-color:var(--am);background:linear-gradient(160deg,rgba(var(--g,168,85,247),.28),var(--slab2) 70%);animation:advglow 1.6s ease-in-out infinite}
-.adv-win.ready:hover{transform:translateY(-2px)}.adv-win.ready:focus-visible{outline:2px solid var(--am-hi);outline-offset:2px}
-.adv-win.open{background:var(--slab);border-style:dashed;color:var(--m)}.adv-win.open em{font-size:14px;position:absolute;top:4px;left:6px}
-.adv-prize{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;text-align:center;color:var(--t);line-height:1.15}
-.adv-prize .coin{width:22px;height:22px;image-rendering:pixelated}.adv-prize b{color:#fde047;font-size:13px;font-variant-numeric:tabular-nums}
-.adv-prize i{display:grid;place-items:center;height:34px}.adv-prize i img,.adv-prize i canvas{max-height:34px;max-width:46px;image-rendering:pixelated}
-.adv-win.opening{animation:advopen .45s steps(6)}
-@keyframes advglow{50%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}}
-@keyframes advopen{from{transform:rotateY(90deg)}to{transform:none}}
-.noanim .adv-win.ready,.noanim .adv-win.opening{animation:none}
+.ov .m.adv-m{width:min(800px,94vw);max-height:92vh;overflow:auto;position:relative;padding-top:30px!important;
+  /* zawsze nocne niebo (też w jasnym trybie): kolory launchera na ciemne tylko w tym oknie */
+  --t:#e8edf6;--m:#9fb0c9;--hi:#fff;--edge:#2a3b5e;--edge2:#34496f;--slab:#101b30;--slab2:#17243d;color:var(--t);border-color:#2a3b5e!important;
+  background:radial-gradient(120% 70% at 50% -10%,rgba(70,110,200,.28),transparent 60%),linear-gradient(180deg,#101b30,#0a1222)!important}
+/* kalendarz adwentowy (nowy wygląd od 1.2.1): girlanda z lampkami u góry i padający śnieg w tle okna */
+.adv-m::before{content:'';position:absolute;left:0;right:0;top:0;height:22px;pointer-events:none;z-index:2;
+  background:radial-gradient(circle at 8px 13px,#ef4444 0 3.5px,transparent 4.5px) 0 0/64px 22px repeat-x,
+    radial-gradient(circle at 24px 15px,#facc15 0 3.5px,transparent 4.5px) 0 0/64px 22px repeat-x,
+    radial-gradient(circle at 40px 13px,#22c55e 0 3.5px,transparent 4.5px) 0 0/64px 22px repeat-x,
+    radial-gradient(circle at 56px 15px,#60a5fa 0 3.5px,transparent 4.5px) 0 0/64px 22px repeat-x,
+    radial-gradient(ellipse 34px 9px at 16px 0,transparent 7px,rgba(20,40,30,.9) 7px 8.5px,transparent 9.5px) 0 0/32px 22px repeat-x;
+  filter:drop-shadow(0 0 3px rgba(255,220,120,.45));animation:advlights 2.4s steps(2) infinite}
+.adv-m::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.55;
+  background-image:radial-gradient(1.6px 1.6px at 18px 22px,#fff,transparent),radial-gradient(1.2px 1.2px at 74px 60px,#fff,transparent),
+    radial-gradient(1.8px 1.8px at 120px 14px,#fff,transparent),radial-gradient(1.2px 1.2px at 160px 96px,#fff,transparent),
+    radial-gradient(1.5px 1.5px at 42px 130px,#fff,transparent),radial-gradient(1px 1px at 98px 170px,#fff,transparent);
+  background-size:180px 190px;animation:advsnow 14s linear infinite}
+.adv-m>*{position:relative;z-index:1}
+@keyframes advsnow{to{background-position:30px 190px}}
+@keyframes advlights{50%{filter:drop-shadow(0 0 1px rgba(255,220,120,.2)) brightness(.75)}}
+.adv-head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.adv-head>div:first-child{flex:1;min-width:200px}.adv-head h3{font-size:22px;letter-spacing:-.01em}
+.adv-sub{margin-top:2px;font-size:13px;color:#fde68a}
+.adv-prog{display:flex;flex-direction:column;gap:5px;min-width:170px;font-size:12px;color:var(--m)}
+.adv-prog b{font-size:16px;color:var(--hi)}
+.adv-prog i,.adv-mini i{display:block;height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;position:relative}
+.adv-prog i::after,.adv-mini i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:inherit;
+  background:repeating-linear-gradient(135deg,#dc2626 0 6px,#f8fafc 6px 12px);transition:width .5s}
+.adv-cal{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin:14px 0 12px}
+@media (max-width:640px){.adv-cal{grid-template-columns:repeat(6,1fr)}}
+.adv-win{position:relative;aspect-ratio:1;padding:0;border:0;border-radius:10px;background:none;cursor:default;perspective:420px;color:var(--t);min-width:0;
+  --wrap:#b8322c;--wrap2:#8b231f;--rib:#f2c94c}
+.adv-win.w-green{--wrap:#1e7b4b;--wrap2:#135634;--rib:#f2c94c}
+.adv-win.w-blue{--wrap:#2c4f99;--wrap2:#1c346d;--rib:#e2e8f0}
+.adv-win.w-gold{--wrap:#d9a326;--wrap2:#a4760f;--rib:#c0352e}
+/* papier z paskami, wstążka na krzyż, karteczka z numerem i kokardą */
+.adv-door{position:absolute;inset:0;border-radius:inherit;display:grid;place-items:center;transform-origin:0 50%;backface-visibility:hidden;
+  background:linear-gradient(90deg,transparent calc(50% - 5px),var(--rib) calc(50% - 5px) calc(50% + 5px),transparent calc(50% + 5px)),
+    linear-gradient(0deg,transparent calc(50% - 5px),var(--rib) calc(50% - 5px) calc(50% + 5px),transparent calc(50% + 5px)),
+    repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 5px,transparent 5px 11px),linear-gradient(160deg,var(--wrap),var(--wrap2));
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 -5px 0 rgba(0,0,0,.2),0 4px 10px -4px rgba(0,0,0,.6);transition:filter .2s,transform .15s}
+.adv-tag{position:relative;display:grid;place-items:center}
+.adv-tag em{display:block;min-width:32px;padding:4px 6px 3px;border-radius:6px;background:#fff7e6;color:#3f1d0b;text-align:center;
+  font:normal 800 18px/1 Geist,sans-serif;letter-spacing:-.02em;box-shadow:0 2px 0 rgba(0,0,0,.28),inset 0 -2px 0 rgba(63,29,11,.12)}
+.adv-bow{position:absolute;bottom:100%;left:50%;width:26px;height:11px;margin-left:-13px;pointer-events:none}
+.adv-bow::before,.adv-bow::after{content:'';position:absolute;bottom:-1px;width:11px;height:8px;border:3px solid var(--rib);border-radius:50%;box-sizing:border-box}
+.adv-bow::before{left:1px;transform:rotate(18deg)}.adv-bow::after{right:1px;transform:rotate(-18deg)}
+.adv-star{position:absolute;top:4px;right:6px;color:#fde047;font-size:13px;text-shadow:0 0 6px rgba(250,204,21,.9),0 1px 0 rgba(0,0,0,.5)}
+.adv-win.w-gold .adv-star{color:#fff7e6}
+.adv-lock{position:absolute;right:6px;bottom:5px;color:rgba(255,255,255,.75);line-height:0}
+.adv-today{position:absolute;top:-1px;left:50%;transform:translate(-50%,-50%);padding:2px 7px;border-radius:99px;background:#facc15;color:#422006;
+  font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 6px rgba(0,0,0,.4);white-space:nowrap}
+/* zamknięte: przygaszone; do otwarcia: świecą i co chwilę się trzęsą; dzisiejsze z plakietką */
+.adv-win.locked .adv-door{filter:saturate(.45) brightness(.62)}
+.adv-win.ready{cursor:pointer}
+.adv-win.ready .adv-door{animation:advglow 1.8s ease-in-out infinite,advwiggle 5s ease-in-out infinite}
+.adv-win.ready:hover .adv-door{transform:translateY(-3px) scale(1.03);filter:brightness(1.12)}
+.adv-win.ready:focus-visible{outline:2px solid #fde047;outline-offset:3px}
+.adv-win.today .adv-door{animation-duration:1.2s,3.5s}
+@keyframes advglow{0%,100%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 0 0 2px rgba(250,204,21,.55),0 0 10px rgba(250,204,21,.35)}
+  50%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),0 0 0 2px rgba(250,204,21,.9),0 0 22px rgba(250,204,21,.6)}}
+@keyframes advwiggle{0%,86%,100%{rotate:0deg}89%{rotate:-4deg}92%{rotate:4deg}95%{rotate:-2deg}98%{rotate:1deg}}
+/* otwarte: środek okienka z nagrodą */
+.adv-in{position:absolute;inset:0;border-radius:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:14px 4px 4px;
+  background:radial-gradient(circle at 50% 40%,rgba(250,204,21,.18),transparent 70%),rgba(0,0,0,.28);border:1px dashed rgba(250,204,21,.45);box-sizing:border-box}
+.adv-in>em{position:absolute;top:5px;left:7px;font:normal 800 11px/1 Geist,sans-serif;color:var(--m);opacity:.85}
+.adv-win.open.big .adv-in{border-style:solid;border-color:rgba(250,204,21,.7);background:radial-gradient(circle at 50% 40%,rgba(250,204,21,.3),transparent 72%),rgba(0,0,0,.28)}
+.adv-prize{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;text-align:center;color:var(--t);line-height:1.15;max-width:100%;overflow:hidden}
+.adv-prize small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.adv-prize .coin{width:24px;height:24px;image-rendering:pixelated}.adv-prize b{color:#fde047;font-size:14px;font-variant-numeric:tabular-nums}
+.adv-prize i{display:grid;place-items:center;height:32px}.adv-prize i img,.adv-prize i canvas{max-height:32px;max-width:44px;image-rendering:pixelated}
+/* otwieranie: drzwiczki odchylają się na zawiasie i znikają, iskry dookoła, nagroda wyskakuje */
+.adv-win.opening .adv-door{animation:advdoor .7s cubic-bezier(.3,.7,.4,1) forwards;z-index:2}
+.adv-win.opening .adv-in{animation:advpop .55s .2s cubic-bezier(.2,1.6,.5,1) both}
+.adv-burst{position:absolute;inset:-14px;pointer-events:none;z-index:3;border-radius:50%;
+  background:radial-gradient(circle,#fde047 0 2px,transparent 3px) 50% 0/100% 100% no-repeat,radial-gradient(circle,#f87171 0 2px,transparent 3px) 0 50%/100% 100% no-repeat,
+    radial-gradient(circle,#4ade80 0 2px,transparent 3px) 100% 50%/100% 100% no-repeat,radial-gradient(circle,#93c5fd 0 2px,transparent 3px) 50% 100%/100% 100% no-repeat,
+    radial-gradient(circle,#fde047 0 1.5px,transparent 2.5px) 12% 12%/100% 100% no-repeat,radial-gradient(circle,#fff 0 1.5px,transparent 2.5px) 88% 14%/100% 100% no-repeat,
+    radial-gradient(circle,#f87171 0 1.5px,transparent 2.5px) 14% 88%/100% 100% no-repeat,radial-gradient(circle,#fde047 0 1.5px,transparent 2.5px) 86% 86%/100% 100% no-repeat;
+  background-size:8px 8px;animation:advburst .8s ease-out forwards}
+@keyframes advdoor{to{transform:rotateY(-108deg);opacity:0}}
+@keyframes advpop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes advburst{from{transform:scale(.6);opacity:1}to{transform:scale(1.25);opacity:0}}
+.adv-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.adv-foot small{flex:1;min-width:200px}
+.adv-key{color:#fde047;text-shadow:0 0 6px rgba(250,204,21,.8)}
+/* karta na stronie głównej: pasek otwartych okienek */
+.adv-mini{display:flex;align-items:center;gap:8px;width:100%;max-width:220px}.adv-mini i{flex:1;height:6px}.adv-mini small{font-size:11px;color:var(--m)}
+.noanim .adv-m::before,.noanim .adv-m::after,.noanim .adv-win .adv-door,.noanim .adv-win .adv-in,.noanim .adv-burst{animation:none!important}
+@media (prefers-reduced-motion:reduce){.adv-m::before,.adv-m::after,.adv-win .adv-door,.adv-win .adv-in,.adv-burst{animation:none!important}}
 .shop-col{margin:14px 0 6px;padding:12px 14px;border:1px solid var(--am-lo);border-radius:var(--r-sm);background:linear-gradient(120deg,rgba(var(--g,168,85,247),.14),var(--slab) 55%)}
 .col-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.col-head b{font:normal 800 20px/1.1 Geist,sans-serif;letter-spacing:-.02em}
 .shop-rest{margin:18px 0 8px}
@@ -772,7 +845,7 @@ label.srow{cursor:pointer}
 .card.reward b{font-size:18px;font-weight:800;letter-spacing:-.02em}
 .card.reward .b{align-self:flex-start;margin-top:8px}
 #hol-home{display:flex;flex-direction:column;gap:12px}
-.adv-win{border-radius:var(--r-sm)}
+
 
 /* ===== Motyw Halloween (od 0.22.0) =====
    Zwykły motyw (czerń i ametyst) to wszystko powyżej, bez zmian. Halloweenowy włącza klasa t-halloween na <html>
