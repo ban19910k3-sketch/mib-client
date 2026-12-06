@@ -1,10 +1,17 @@
 // Maven Central przez lustro Google (od 1.1.1): przy wielu zadaniach naraz repo1.maven.org odpowiada 429 (za dużo
 // zapytań) i budowanie padało mimo ponowień w retry.sh. Kopiowany do ~/.gradle/init.d w krokach CI z Gradle.
+// Od 1.2.2 także drugie adresy plików (artifactUrls): repo „Mojang” wtyczki Forge (gg.essential.loom) szuka plików
+// także w Maven Central, więc Forge 1.8.9 dostawał 429 mimo lustra.
 def MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'
-def fix = { RepositoryHandler rh ->
-  rh.withType(MavenArtifactRepository).configureEach { r ->
-    if (r.url.toString() ==~ /https:\/\/repo1?\.maven(\.apache)?\.org\/maven2\/?/) r.url = MIRROR
-  }
+def central = { u -> u.toString() ==~ /https:\/\/repo1?\.maven(\.apache)?\.org\/maven2\/?/ }
+def fixRepo = { MavenArtifactRepository r ->
+  if (central(r.url)) r.url = MIRROR
+  if (r.artifactUrls.any(central)) r.artifactUrls = r.artifactUrls.collect { central(it) ? new URI(MIRROR) : it } as Set
 }
+def fix = { RepositoryHandler rh -> rh.withType(MavenArtifactRepository).configureEach(fixRepo) }
 beforeSettings { s -> fix(s.pluginManagement.repositories); fix(s.buildscript.repositories) }
-allprojects { fix(buildscript.repositories); fix(repositories) }
+allprojects { p ->
+  fix(p.buildscript.repositories); fix(p.repositories)
+  // wtyczka może dopisać drugi adres już po dodaniu repo — sprawdzamy jeszcze raz przed jej afterEvaluate
+  p.afterEvaluate { p.repositories.withType(MavenArtifactRepository).each(fixRepo) }
+}
