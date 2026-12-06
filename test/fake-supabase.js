@@ -786,6 +786,24 @@ function createFake() {
         }
         if (fn === 'my_warnings') return json(res, 200, st.warnings.filter(w => w.user === user.id && !w.seen).map(w => ({ id: w.id, num: w.num, reason: w.reason, created_at: w.at })));
         if (fn === 'warnings_seen') { st.warnings.forEach(w => { if (w.user === user.id) w.seen = true; }); return json(res, 204); }
+        // kod serwera dla znajomych (1.2.2): jak server_code_open / _ping / _close / _join w schema.sql (bez limitu i blokad)
+        if (fn === 'server_code_open') {
+          const a = String(body.p_address || '').toLowerCase();
+          if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.e4mc\.link$/.test(a) && !/^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(a)) return json(res, 400, { code: 'P0001', message: 'server_address_invalid' });
+          st.srvCodes = (st.srvCodes || []).filter(c => c.owner !== user.id || c.address === a);
+          let c = st.srvCodes.find(x => x.owner === user.id);
+          if (!c) { c = { code: 1000 + Math.floor(Math.random() * 9000), owner: user.id, address: a }; st.srvCodes.push(c); }
+          c.version = body.p_version;
+          return json(res, 200, c.code);
+        }
+        if (fn === 'server_code_ping') return json(res, 200, (st.srvCodes || []).some(c => c.owner === user.id));
+        if (fn === 'server_code_close') { st.srvCodes = (st.srvCodes || []).filter(c => c.owner !== user.id); return json(res, 204); }
+        if (fn === 'server_code_join') {
+          const c = (st.srvCodes || []).find(x => x.code === body.p_code);
+          if (!c) return json(res, 400, { code: 'P0001', message: 'server_code_missing' });
+          const host = st.users.find(u => u.id === c.owner);
+          return json(res, 200, { address: c.address, version: c.version, host: host ? host.nick : '?', mine: c.owner === user.id });
+        }
         if (fn === 'polls') return json(res, 200, (st.polls || []).filter(p => !p.closed).slice().reverse().map(p => pollJson(p, user.id, p.votes[user.id] != null)));
         if (fn === 'poll_vote') {
           const p = (st.polls || []).find(x => x.id === body.p_poll);

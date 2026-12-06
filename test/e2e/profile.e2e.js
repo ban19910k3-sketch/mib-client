@@ -184,8 +184,9 @@ function png(w, h, px) {
     assert.equal(srvSt.eula, false);
     await shot('server.png');
     // adres dla znajomych z innych domów (od 1.2.1): stan jak po „Domain assigned” z e4mc — adres i „Kopiuj”
-    await w.evaluate(() => srvShow({ state: 'on', version: '1.21.11', players: ['Kolega'], net: 'e4mc', netState: 'ok', publicAddr: 'kot.eu.e4mc.link' }));
+    await w.evaluate(() => srvShow({ state: 'on', version: '1.21.11', players: ['Kolega'], net: 'e4mc', netState: 'ok', publicAddr: 'kot.eu.e4mc.link', code: 4821 }));
     assert.equal(await w.textContent('#srv-pub'), 'kot.eu.e4mc.link');
+    assert.equal(await w.textContent('#srv-mib'), 'MiBClient#4821', 'kod MiB obok adresu (od 1.2.2)');
     assert.ok(await w.isDisabled('#srv-net'), 'przełącznik zablokowany, gdy serwer działa');
     await w.click('#srv-copy');
     await w.waitForSelector('.toast:has-text("Skopiowano")');
@@ -1316,6 +1317,29 @@ function png(w, h, px) {
     await w.click('#mdl-x');
     await w.evaluate(() => document.getElementById('e2e-hc').remove());
     ok('(bi) ocena moda: gwiazdki w oknie i na karcie, ta sama gwiazdka drugi raz usuwa ocenę');
+
+    // (bl) „Dołącz do serwera” po kodzie MiBClient# (od 1.2.2): zły kod — powód w oknie, dobry (też małymi literami, Enter) —
+    // gra od razu na serwerze kolegi w jego wersji; zwykły adres też działa
+    fake.st.srvCodes = [{ code: 4821, owner: fake.st.users[0].id, address: 'kot.eu.e4mc.link', version: '1.21.11' }];
+    await w.evaluate(() => { window.__mj = window.mibJoin; window.__joined = null; window.mibJoin = (v, a) => { window.__joined = [v, a]; }; });
+    assert.equal(await w.textContent('#q-join'), 'Dołącz do serwera', 'przycisk na stronie głównej');
+    await w.evaluate(() => { joinOpen(); }); // to samo co #q-join (strona panelu admina zostaje dla kolejnych kroków)
+    await w.fill('#join-q', 'MiBClient#1111');
+    await w.click('#cfm-ok');
+    await w.waitForFunction(() => /Nie ma takiego serwera/.test(document.getElementById('join-msg').textContent));
+    assert.ok(await w.$('#join-q'), 'okno zostaje przy złym kodzie');
+    await w.fill('#join-q', 'mibclient #4821');
+    await w.press('#join-q', 'Enter');
+    await w.waitForFunction(() => window.__joined);
+    assert.deepEqual(await w.evaluate(() => window.__joined), ['1.21.11', 'kot.eu.e4mc.link']);
+    await w.waitForFunction(() => !document.getElementById('join-q'));
+    await w.evaluate(() => { window.__joined = null; joinOpen(); });
+    await w.fill('#join-q', 'mc.przyklad.pl:25566');
+    await w.click('#cfm-ok');
+    await w.waitForFunction(() => window.__joined);
+    assert.equal((await w.evaluate(() => window.__joined))[1], 'mc.przyklad.pl:25566');
+    await w.evaluate(() => { window.mibJoin = window.__mj; });
+    ok('(bl) dołączanie po kodzie MiBClient# i po adresie; zły kod z powodem');
 
     // minimalna wersja launchera: okno „Wymagana aktualizacja” bez „Później”, GRAJ zablokowane
     await w.fill('#amv-v', '99.0.0');

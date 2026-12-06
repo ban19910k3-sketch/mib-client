@@ -2259,6 +2259,81 @@ do $$ begin assert (select name from public.cosmetics where id = 'emote_heart') 
 reset role;
 delete from private.mib_players where uuid in ('a1a1a1a1-0000-4000-8000-000000000001', 'b2b2b2b2-0000-4000-8000-000000000002');
 
+-- ===== Kod serwera dla znajomych (od 1.2.2): MiBClient#1234 — otwarcie, ten sam adres = ten sam kod, dołączenie, blokada,
+-- wygaśnięcie, zamknięcie, limit sprawdzeń, tylko publiczne adresy, bez anon =====
+-- gospodarz: profil 77777777 (Tancerz z testu emotek), gość: 99999999 (z testu ankiet)
+reset role;
+select set_config('test.srvhost', (select nick from public.profiles where id = '77777777-7777-7777-7777-777777777777'), false);
+set role authenticated;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select pg_temp.expect_error($q$select public.server_code_open('http://zly.example.com', '1.21.11')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('zly.example.com', '1.21.11')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('192.168.1.5:25565', '1.21.11')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('100.72.1.9', '1.8.9')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('127.0.0.1', '1.8.9')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('83.10.20.30:99999', '1.8.9')$q$, 'server_address_invalid');
+select pg_temp.expect_error($q$select public.server_code_open('kot.eu.e4mc.link', 'abc')$q$, 'version_invalid');
+do $$
+declare c1 integer; c2 integer;
+begin
+  c1 := public.server_code_open('Kot.EU.e4mc.link', '1.21.11');
+  assert c1 between 1000 and 9999, 'kod 4 cyfry: ' || c1;
+  c2 := public.server_code_open('kot.eu.e4mc.link', '1.21.11');
+  assert c1 = c2, 'ten sam adres — ten sam kod';
+  perform set_config('test.srvcode', c1::text, false);
+  c2 := public.server_code_open('83.10.20.30', '1.8.9');
+end $$;
+reset role;
+do $$ begin assert (select count(*) from private.server_codes where owner = '77777777-7777-7777-7777-777777777777') = 1, 'jeden kod na gracza'; end $$;
+set role authenticated;
+do $$
+declare c1 integer;
+begin
+  perform public.server_code_close();
+  c1 := public.server_code_open('kot.eu.e4mc.link', '1.21.11');
+  perform set_config('test.srvcode', c1::text, false);
+  assert public.server_code_ping(), 'odświeżenie';
+end $$;
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+do $$
+declare r json := public.server_code_join(current_setting('test.srvcode')::integer);
+begin
+  assert r ->> 'address' = 'kot.eu.e4mc.link' and r ->> 'version' = '1.21.11' and r ->> 'host' = current_setting('test.srvhost') and not (r ->> 'mine')::boolean, 'dołączenie: ' || r::text;
+  assert not public.server_code_ping(), 'gość nie ma serwera';
+end $$;
+select pg_temp.expect_error($q$select public.server_code_join(case when current_setting('test.srvcode')::integer = 1000 then 1001 else 1000 end)$q$, 'server_code_missing');
+reset role;
+insert into private.blocks (user_id, blocked_id) values ('77777777-7777-7777-7777-777777777777', '99999999-9999-9999-9999-999999999999');
+set role authenticated;
+select pg_temp.expect_error($q$select public.server_code_join(current_setting('test.srvcode')::integer)$q$, 'server_code_missing');
+reset role;
+delete from private.blocks where user_id = '77777777-7777-7777-7777-777777777777';
+update private.server_codes set seen_at = now() - interval '6 minutes' where owner = '77777777-7777-7777-7777-777777777777';
+set role authenticated;
+select pg_temp.expect_error($q$select public.server_code_join(current_setting('test.srvcode')::integer)$q$, 'server_code_missing');
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+do $$ begin assert public.server_code_ping(), 'gospodarz odświeża'; end $$;
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+do $$ begin assert public.server_code_join(current_setting('test.srvcode')::integer) ->> 'host' = current_setting('test.srvhost'), 'po odświeżeniu znowu działa'; end $$;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select public.server_code_close();
+set request.jwt.claim.sub = '99999999-9999-9999-9999-999999999999';
+select pg_temp.expect_error($q$select public.server_code_join(current_setting('test.srvcode')::integer)$q$, 'server_code_missing');
+reset role;
+insert into private.server_code_lookups (user_id) select '99999999-9999-9999-9999-999999999999' from generate_series(1, 15);
+set role authenticated;
+select pg_temp.expect_error($q$select public.server_code_join(1234)$q$, 'rate_limited');
+reset role;
+update public.profiles set banned_at = now() where id = '77777777-7777-7777-7777-777777777777';
+set role authenticated;
+set request.jwt.claim.sub = '77777777-7777-7777-7777-777777777777';
+select pg_temp.expect_error($q$select public.server_code_open('kot.eu.e4mc.link', '1.21.11')$q$, 'banned');
+set role anon;
+select pg_temp.expect_error($q$select public.server_code_join(1234)$q$, 'permission denied');
+reset role;
+update public.profiles set banned_at = null where id = '77777777-7777-7777-7777-777777777777';
+delete from private.server_code_lookups where user_id = '99999999-9999-9999-9999-999999999999';
+
 -- ===== Test bezpieczeństwa bazy (od 1.2.0; w CI zadanie „sql” w desktop.yml) =====
 -- Nowa tabela albo funkcja widoczna z zewnątrz musi trafić na jedną z list poniżej — świadomie, a nie przez przypadek.
 reset role;

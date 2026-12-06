@@ -866,7 +866,22 @@ const settingsNow = () => ({ ...defaults(), ...rd('settings.json', {}) });
 // w domu serwer ogłasza się w „Grach w sieci lokalnej” (lanAnnouncer).
 const gameServer = require('./lib/gameserver');
 const upnp = require('./lib/upnp');
-let srvLanStop = null, srvMap = null, srvRenew = null, srvE4mcWait = null, srvUpnpTried = false;
+let srvLanStop = null, srvMap = null, srvRenew = null, srvE4mcWait = null, srvUpnpTried = false, srvCodeTick = null, srvCodeAddr = null;
+// Kod serwera MiBClient#1234 (od 1.2.2): gdy jest adres przez internet i profil MiB — kod w bazie, odświeżany co 2 minuty
+async function srvCode(addr) {
+  if (!addr || addr === srvCodeAddr || !srvRun.running) return;
+  srvCodeAddr = addr;
+  const st = srvRun.status();
+  try {
+    const code = await prof.serverCodeOpen({ address: addr, version: st.version });
+    if (!Number.isInteger(code) || !srvRun.running) return;
+    srvRun.update({ code });
+    send('server:log', 'Kod serwera dla graczy MiB Client: MiBClient#' + code);
+    clearInterval(srvCodeTick);
+    srvCodeTick = setInterval(() => { Promise.resolve(prof.serverCodePing()).catch(() => {}); }, 120000);
+    if (srvCodeTick.unref) srvCodeTick.unref();
+  } catch (e) { srvCodeAddr = null; } // bez profilu MiB albo bez sieci: sam adres
+}
 const srvRun = gameServer.createRunner({ onLog: l => send('server:log', l), onState: st => send('server:state', st), onEvent: (ev, st) => srvEvent(ev, st) });
 async function srvUpnp() {
   const st = srvRun.status();
@@ -880,11 +895,13 @@ async function srvUpnp() {
   srvMap = r;
   if (r.lease) { srvRenew = setInterval(() => upnp.renewPort(srvMap, (...a) => fetch(...a)).catch(() => {}), r.lease * 800); if (srvRenew.unref) srvRenew.unref(); }
   srvRun.update({ netState: 'ok', netWhy: null, publicAddr: r.ip + (st.port === 25565 ? '' : ':' + st.port) });
+  srvCode(r.ip + (st.port === 25565 ? '' : ':' + st.port));
   send('server:log', 'Port otwarty: znajomi wchodzą na ' + r.ip + (st.port === 25565 ? '' : ':' + st.port));
 }
 function srvCleanup() {
   if (srvLanStop) { srvLanStop(); srvLanStop = null; }
   clearTimeout(srvE4mcWait); clearInterval(srvRenew); srvE4mcWait = srvRenew = null; srvUpnpTried = false;
+  if (srvCodeTick || srvCodeAddr) { clearInterval(srvCodeTick); srvCodeTick = srvCodeAddr = null; Promise.resolve(prof.serverCodeClose()).catch(() => {}); }
   if (srvMap) { const m = srvMap; srvMap = null; return upnp.closePort(m, (...a) => fetch(...a)).catch(() => {}); }
   return Promise.resolve();
 }
@@ -893,7 +910,7 @@ function srvEvent(ev, st) {
     if (!srvLanStop) srvLanStop = gameServer.lanAnnouncer({ motd: 'Serwer MiB ' + st.version, port: st.port });
     if (st.net === 'upnp') srvUpnp();
     else if (st.net === 'e4mc' && !st.publicAddr) srvE4mcWait = setTimeout(() => { if (srvRun.running && !srvRun.status().publicAddr) { send('server:log', 'e4mc nie odpowiada — próbuję przez router.'); srvRun.update({ e4mcFail: true }); srvUpnp(); } }, 45000);
-  } else if (ev.type === 'domain') { clearTimeout(srvE4mcWait); send('server:log', 'Adres dla znajomych: ' + ev.domain); }
+  } else if (ev.type === 'domain') { clearTimeout(srvE4mcWait); send('server:log', 'Adres dla znajomych: ' + ev.domain); srvCode(ev.domain); }
   else if (ev.type === 'e4mc_error' && !st.publicAddr && !srvUpnpTried) { clearTimeout(srvE4mcWait); srvRun.update({ e4mcFail: true }); srvUpnp(); }
   else if (ev.type === 'exit') srvCleanup();
 }

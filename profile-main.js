@@ -496,6 +496,11 @@ function createProfile({ supa, store, safeStorage, randomBytes, now = Date.now, 
     // wizytówka (od 1.1.0): opis i ulubiony serwer na karcie u znajomych
     // ankiety (od 1.1.0): trwające z moim głosem (wyniki po głosie) i głosowanie
     polls: () => authed(t => supa.rpc('polls', {}, t)),
+    // kod serwera dla znajomych (od 1.2.2): MiBClient#1234 — gospodarz otwiera, odświeża i zamyka, znajomy dołącza po kodzie
+    serverCodeOpen: ({ address, version } = {}) => authed(t => supa.rpc('server_code_open', { p_address: String(address || ''), p_version: String(version || '') }, t)),
+    serverCodePing: () => authed(t => supa.rpc('server_code_ping', {}, t)),
+    serverCodeClose: () => authed(t => supa.rpc('server_code_close', {}, t)),
+    serverJoin: ({ code } = {}) => authed(t => supa.rpc('server_code_join', { p_code: Number(code) | 0 }, t)),
     pollVote: ({ id, option } = {}) => authed(t => supa.rpc('poll_vote', { p_poll: id, p_option: option }, t)),
     cardSave: ({ bio, server } = {}) => authed(t => supa.rpc('set_profile_card', { p_bio: String(bio || '').slice(0, 200), p_server: String(server || '').slice(0, 80) }, t)),
     // ===== Wiadomości do znajomych =====
@@ -609,7 +614,7 @@ const CHANNELS = { state: 'prof:state', signup: 'prof:signup', login: 'prof:logi
   chat: 'prof:chat', chatSend: 'prof:chatSend', chatRead: 'prof:chatRead', chatUnread: 'prof:chatUnread',
   ideaUpdates: 'prof:ideaUpdates', ideasSeen: 'prof:ideasSeen', gifts: 'prof:gifts', claimGift: 'prof:claimGift',
   block: 'prof:block', unblock: 'prof:unblock', blocked: 'prof:blocked', report: 'prof:report', warnings: 'prof:warnings', warningsSeen: 'prof:warningsSeen',
-  card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
+  card: 'prof:card', cardSave: 'prof:cardSave', polls: 'prof:polls', pollVote: 'prof:pollVote', serverJoin: 'prof:serverJoin', ideasPublic: 'prof:ideasPublic', ideaVote: 'prof:ideaVote', wallet: 'prof:wallet', shopOpen: 'prof:shopOpen',
   shop: 'prof:shop', buy: 'prof:buy', buyOffer: 'prof:buyOffer', coinLog: 'prof:coinLog', daily: 'prof:daily',
   themes: 'prof:themes', themeGifts: 'prof:themeGifts', claimThemeGift: 'prof:claimThemeGift', advent: 'prof:advent', claimAdvent: 'prof:claimAdvent',
   pet: 'prof:pet', setPet: 'prof:setPet', catalog: 'prof:catalog', online: 'prof:online', setColor: 'prof:setColor', wish: 'prof:wish', friendWishlist: 'prof:friendWishlist', cosColors: 'prof:cosColors', appeal: 'prof:appeal', myAppeal: 'prof:myAppeal', staffMessages: 'prof:staffMessages', staffRead: 'prof:staffRead', react: 'prof:react', typing: 'prof:typing', isTyping: 'prof:isTyping', sessionHello: 'prof:sessionHello', sessions: 'prof:sessions', endSession: 'prof:endSession', endOthers: 'prof:endOthers',

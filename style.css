@@ -1522,3 +1522,9 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .srv-pub{font:600 13px ui-monospace,Consolas,monospace;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r-sm);padding:3px 8px;user-select:all;overflow-wrap:anywhere}
 .srv-bad{color:var(--am-hi);overflow-wrap:anywhere}
 .srv-hint{margin-top:-6px;font-size:12px}
+/* kod serwera MiBClient#… (od 1.2.2) i okno „Dołącz do serwera” */
+.srv-code{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;margin-top:4px}
+.srv-code small{flex-basis:100%}
+.srv-pub.mib{color:var(--am-hi);border-color:color-mix(in srgb,var(--am) 55%,var(--edge))}
+.srv.join input{font:600 16px ui-monospace,Consolas,monospace;letter-spacing:.04em}
+#join-msg{color:var(--am-hi);min-height:1em}

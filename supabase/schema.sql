@@ -4405,6 +4405,93 @@ revoke all on function private.emote_ok(uuid, text) from public, anon, authentic
 revoke all on function public.mib_emote(uuid, text, text, integer), public.mib_emotes(uuid, text, uuid[], text[]) from public;
 grant execute on function public.mib_emote(uuid, text, text, integer), public.mib_emotes(uuid, text, uuid[], text[]) to anon, authenticated;
 
+-- ===== Kod serwera dla znajomych (od 1.2.2): serwer przez internet dostaje kod „MiBClient#1234” (losowe 4 cyfry, nowe przy
+-- każdym starcie, ten sam adres = ten sam kod), który znajomi z MiB Client wpisują w „Dołącz do serwera” — launcher sam
+-- znajduje adres i uruchamia grę. Launcher gospodarza odświeża kod co 2 minuty, po 5 minutach bez sygnału kod wygasa.
+-- Sprawdzanie kodów najwyżej 15 na godzinę na konto, więc zgadywanie po kolei nic nie da; zablokowany przez gospodarza nie
+-- dostanie adresu. Adres tylko w postaci, jaką daje launcher: domena e4mc albo IPv4[:port] z routera. =====
+create table if not exists private.server_codes (
+  code integer primary key check (code between 1000 and 9999),
+  owner uuid not null unique references public.profiles (id) on delete cascade,
+  address text not null check (char_length(address) between 7 and 80),
+  version text not null check (version ~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$'),
+  seen_at timestamptz not null default now()
+);
+create table if not exists private.server_code_lookups (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  at timestamptz not null default now()
+);
+create index if not exists server_code_lookups_user on private.server_code_lookups (user_id, at);
+create or replace function public.server_code_open(p_address text, p_version text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid(); a text := lower(btrim(coalesce(p_address, ''))); v integer; tries integer := 0; h inet; pt integer;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not exists (select 1 from public.profiles where id = v_me) then raise exception 'no_profile'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if a ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]{1,5})?$' then
+    -- adres z routera: tylko publiczny (nie sieć domowa, nie CGNAT) i port 1–65535
+    begin h := split_part(a, ':', 1)::inet; exception when others then raise exception 'server_address_invalid'; end;
+    pt := coalesce(nullif(split_part(a, ':', 2), '')::integer, 25565);
+    if pt not between 1 and 65535 or h << any (array['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16', '224.0.0.0/3']::inet[]) then
+      raise exception 'server_address_invalid';
+    end if;
+  elsif a !~ '^[a-z0-9-]+(\.[a-z0-9-]+)*\.e4mc\.link$' then raise exception 'server_address_invalid';
+  end if;
+  if coalesce(p_version, '') !~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' then raise exception 'version_invalid'; end if;
+  delete from private.server_codes where seen_at < now() - interval '5 minutes';
+  select code into v from private.server_codes where owner = v_me and address = a;
+  if v is not null then
+    update private.server_codes set version = p_version, seen_at = now() where code = v;
+    return v;
+  end if;
+  delete from private.server_codes where owner = v_me;
+  loop
+    v := 1000 + floor(random() * 9000)::integer;
+    begin
+      insert into private.server_codes (code, owner, address, version) values (v, v_me, a, p_version);
+      return v;
+    exception when unique_violation then
+      tries := tries + 1;
+      if tries > 40 then raise exception 'server_codes_full'; end if;
+    end;
+  end loop;
+end $$;
+create or replace function public.server_code_ping() returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  update private.server_codes set seen_at = now() where owner = v_me and not private.is_banned(v_me);
+  return found;
+end $$;
+create or replace function public.server_code_close() returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid();
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  delete from private.server_codes where owner = v_me;
+end $$;
+create or replace function public.server_code_join(p_code integer) returns json
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := auth.uid(); r record;
+begin
+  if v_me is null then raise exception 'not_logged_in'; end if;
+  if not exists (select 1 from public.profiles where id = v_me) then raise exception 'no_profile'; end if;
+  if private.is_banned(v_me) then raise exception 'banned'; end if;
+  if (select count(*) from private.server_code_lookups where user_id = v_me and at > now() - interval '1 hour') >= 15 then raise exception 'rate_limited'; end if;
+  insert into private.server_code_lookups (user_id) values (v_me);
+  delete from private.server_code_lookups where at < now() - interval '1 day';
+  select c.address, c.version, c.owner, p.nick into r from private.server_codes c join public.profiles p on p.id = c.owner
+    where c.code = p_code and c.seen_at > now() - interval '5 minutes';
+  if not found or private.is_banned(r.owner) or exists (select 1 from private.blocks b where b.user_id = r.owner and b.blocked_id = v_me) then
+    raise exception 'server_code_missing';
+  end if;
+  return json_build_object('address', r.address, 'version', r.version, 'host', r.nick, 'mine', r.owner = v_me);
+end $$;
+revoke all on function public.server_code_open(text, text), public.server_code_ping(), public.server_code_close(), public.server_code_join(integer) from public, anon;
+grant execute on function public.server_code_open(text, text), public.server_code_ping(), public.server_code_close(), public.server_code_join(integer) to authenticated;
+
 -- funkcje pomocnicze bez wcześniejszego odebrania praw (i tak niedostępne — schemat private jest zamknięty; test bezpieczeństwa
 -- w test/sql/schema.test.sql pilnuje, żeby żadna funkcja z private nie była dostępna dla anon/authenticated)
 revoke all on function private.ver_num(text), private.sync_admins(), private.admins_from_mc() from public, anon, authenticated;
