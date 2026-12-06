@@ -1359,6 +1359,8 @@ body:has(#ted.on) #toasts{bottom:96px}
 .cln-sum{font-size:13px;color:var(--t2);text-align:left}
 /* Launcher śpi w czasie gry (od 1.2.0): bez animacji i cząsteczek, postacie 3D zatrzymane */
 html.gaming *,html.gaming *::before,html.gaming *::after{animation-play-state:paused!important}
+/* okna i efekty wejścia zawsze do końca (zatrzymane na początku byłyby przezroczyste) */
+html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #unlock *,html.gaming .toast,html.gaming .adv-win *{animation-play-state:running!important}
 /* ===== MiB Hub i mody (od 1.2.0): filtry, ulubione, szczegóły moda z galerią, cofanie, kopie, przenoszenie ===== */
 .hfil{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0 4px}
 .hfil select{padding:7px 10px;font-size:13px;max-width:220px}

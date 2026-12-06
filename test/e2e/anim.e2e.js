@@ -72,10 +72,19 @@ const ok = m => console.log('PASS', m);
     await w.waitForTimeout(150);
     assert.equal(await w.textContent('#ver'), 'Pobieranie 47% · 3,2 MB/s', 'prędkość pobierania (1.2.0)');
     await w.screenshot({ path: path.join(OUT, 'play-progress.png') });
-    // launcher śpi w czasie gry (1.2.0): klasa gaming po starcie gry, zdjęta po zamknięciu
+    // launcher śpi w czasie gry (1.2.0): klasa gaming po starcie gry, gdy okno launchera nie jest aktywne (od 1.2.2 — gracz
+    // patrzący na launcher w czasie gry widzi okna, np. kalendarz adwentowy), zdjęta po zamknięciu
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('started'));
+    await w.evaluate(() => dispatchEvent(new Event('blur')));
     await w.waitForTimeout(150);
     assert.ok(await w.evaluate(() => document.documentElement.classList.contains('gaming') && mib3d.sleep));
+    await w.evaluate(() => dispatchEvent(new Event('focus')));
+    assert.ok(await w.evaluate(() => !document.documentElement.classList.contains('gaming')), 'okno launchera aktywne — nie śpi');
+    await w.evaluate(() => dispatchEvent(new Event('blur')));
+    await w.evaluate(() => { mibConfirm('Test okna w czasie gry', { single: true }); });
+    await w.waitForTimeout(400);
+    assert.ok(await w.evaluate(() => getComputedStyle(document.querySelector('#cfm .m')).opacity === '1'), 'okno widoczne mimo uśpienia');
+    await w.click('#cfm-ok');
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('closed', 0));
     await w.waitForTimeout(150);
     assert.ok(await w.evaluate(() => !document.documentElement.classList.contains('gaming') && !mib3d.sleep));

@@ -956,7 +956,12 @@ async function cleanOpen(){if(PREVIEW)return;const box=document.createElement('d
  toast(tr('Zwolniono')+' '+gbTxt(r.freed));warnDisk()}
 $('s-clean').onclick=cleanOpen;window.mibClean=cleanOpen;
 // launcher śpi w czasie gry: bez animacji, cząsteczek i postaci 3D (wraca po zamknięciu gry)
-function gaming(on){document.documentElement.classList.toggle('gaming',on);mib3d.setSleep(on);if(!on)dispatchEvent(new Event('mib-style'))}
+// Launcher śpi w czasie gry (1.2.0) tylko, gdy jego okno nie jest aktywne (od 1.2.2): zatrzymane animacje zostawiały okna
+// i efekty wejścia (kalendarz adwentowy, prezenty, powiadomienia) przezroczyste — było tylko przyciemnienie ekranu
+let gameOn=false,winFocus=document.hasFocus();
+function sleepSync(){const s=gameOn&&!winFocus,el=document.documentElement;if(el.classList.contains('gaming')===s)return;el.classList.toggle('gaming',s);mib3d.setSleep(s);if(!s)dispatchEvent(new Event('mib-style'))}
+function gaming(on){gameOn=on;sleepSync()}
+addEventListener('focus',()=>{winFocus=true;sleepSync()});addEventListener('blur',()=>{winFocus=false;sleepSync()});
 mib.on('started',()=>gaming(true));mib.on('closed',()=>{gaming(false);setTimeout(()=>shotLoad(true),1500);warnDisk()});
 // dźwięki interfejsu (Ustawienia → Ogólne, domyślnie wyłączone): krótkie tony z WebAudio, bez plików
 window.mibSfx=(()=>{let ctx=null;const on=()=>localStorage.getItem('mibsfx')==='1'&&!document.documentElement.classList.contains('gaming');
