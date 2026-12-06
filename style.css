@@ -1528,3 +1528,10 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .srv-pub.mib{color:var(--am-hi);border-color:color-mix(in srgb,var(--am) 55%,var(--edge))}
 .srv.join input{font:600 16px ui-monospace,Consolas,monospace;letter-spacing:.04em}
 #join-msg{color:var(--am-hi);min-height:1em}
+/* nagroda świąteczna w kalendarzu adwentowym (od 1.2.2 zamiast osobnej karty) */
+.adv-gift{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border-radius:10px;
+  background:linear-gradient(90deg,rgba(220,38,38,.28),rgba(250,204,21,.12));border:1px solid rgba(250,204,21,.45);box-shadow:0 0 18px -6px rgba(250,204,21,.6)}
+.adv-gift-ico{font-size:26px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+.adv-gift-t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:180px}.adv-gift-t small:first-child{color:#fde68a;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.adv-gift-t b{font-size:14px;color:var(--hi)}
+.adv-gift-note{font-size:12px;color:#fde68a}

@@ -731,15 +731,19 @@ function png(w, h, px) {
     await w.click('#cos-tabs [data-t="mine"]');
     await w.click('.nav[data-p="home"]');
     await w.evaluate(() => mibProfileUI.holidays());
-    await w.waitForSelector('#hol-home .card[data-theme="boze"]');
-    assert.match(await w.textContent('#hol-home .card[data-theme="boze"]'), /Nagroda świąteczna.*Boże Narodzenie.*50 MiB Coins \+ Czapka z pomponem.*Odbierz do 6\.01\.2027/s);
-    assert.match(await w.textContent('#hol-adv'), /Kalendarz adwentowy.*5 okienek do otwarcia/s);
+    // w adwencie jedna karta (od 1.2.2): kalendarz z informacją o nagrodzie, nagroda świąteczna w oknie kalendarza
+    await w.waitForSelector('#hol-adv');
+    assert.equal(await w.$$eval('#hol-home .card', l => l.length), 1, 'jedna karta zamiast dwóch');
+    assert.match(await w.textContent('#hol-adv'), /Kalendarz adwentowy.*5 okienek do otwarcia.*nagroda świąteczna/s);
     await shot('swieta-home.png');
-    await w.click('#hol-home .card[data-theme="boze"] button');
-    await until(() => tester.coins === 50 && fake.st.owned.some(o => o.user === tester.id && o.cosmetic === 'adwent_hat_pompon'));
-    await w.waitForFunction(() => !document.querySelector('#hol-home .card[data-theme="boze"]'));
-    await w.waitForFunction(() => !document.getElementById('unlock'), null, { timeout: 5000 });
     await w.click('#hol-adv-go');
+    await w.waitForSelector('#adv .adv-gift[data-theme="boze"]');
+    assert.match(await w.textContent('#adv .adv-gift'), /Nagroda świąteczna.*Boże Narodzenie.*50 MiB Coins \+ Czapka z pomponem.*Odbierz do 6\.01\.2027/s);
+    await w.click('#adv .adv-gift button');
+    await until(() => tester.coins === 50 && fake.st.owned.some(o => o.user === tester.id && o.cosmetic === 'adwent_hat_pompon'));
+    await w.waitForFunction(() => !document.querySelector('#adv .adv-gift'));
+    await w.waitForFunction(() => !document.getElementById('unlock'), null, { timeout: 5000 });
+    await w.waitForFunction(() => !/nagroda świąteczna/.test(document.getElementById('hol-adv').textContent), null, { timeout: 5000 });
     await w.waitForSelector('#adv .adv-win.ready');
     assert.equal((await w.$$('#adv .adv-win.ready')).length, 5, 'okienka 1–5 do otwarcia');
     assert.equal(await w.isDisabled('#adv .adv-win[data-day="6"]'), true, 'jutrzejsze okienko zamknięte');

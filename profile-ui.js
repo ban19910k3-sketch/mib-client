@@ -2222,30 +2222,38 @@
     if (!force && Date.now() - holAt < 600e3) return;
     holAt = Date.now();
     const [gifts, adv] = await Promise.all([mib.call('prof:themeGifts'), mib.call('prof:advent')]);
-    const cards = [];
-    for (const g of Array.isArray(gifts) ? gifts : []) {
-      const what = [g.coins > 0 ? fmtCoins(g.coins) + ' MiB Coins' : null, g.cosmetic_name].filter(Boolean).join(' + ');
-      const btn = h('button', { class: 'b', type: 'button', on: { click: async () => {
-        btn.disabled = true;
-        const r = await mib.call('prof:claimThemeGift', { id: g.id });
-        if (r.error) { btn.disabled = false; toast(msg(r.error, r.detail), 1); holidayCheck(true); return; }
-        if (window.mibSfx) mibSfx.reward();
-        if (r.cosmetic && window.mibUnlock) mibUnlock({ name: r.cosmetic.name, type: r.cosmetic.type, imageUrl: r.cosmetic.texture, label: T('Nagroda świąteczna') });
-        if (r.amount > 0) toast(T('Nagroda świąteczna') + ': +' + fmtCoins(r.amount) + ' MiB Coins');
-        refreshWallet(); holidayCheck(true);
-        if ($('p-cos').classList.contains('on')) renderCos();
-      } } }, T('Odbierz'));
-      cards.push(h('div', { class: 'card reward hol', 'data-theme': g.id }, h('small', { class: 'gift-kicker' }, T('Nagroda świąteczna')),
-        h('b', {}, T(g.name)), h('p', {}, what), g.until ? h('small', { class: 'mut' }, T('Odbierz do') + ' ' + fmtDate(g.until + 'T12:00:00')) : null, btn));
-    }
+    const list = Array.isArray(gifts) ? gifts : [], cards = [];
+    // w czasie adwentu jedna karta (od 1.2.2): kalendarz, a nagroda świąteczna czeka w nim na górze
     if (adv && adv.open && Array.isArray(adv.days)) {
-      const ready = adv.days.filter(d => d.day <= adv.today && !d.opened).length;
+      const ready = adv.days.filter(d => d.day <= adv.today && !d.opened).length, opened = adv.days.filter(d => d.opened).length;
       cards.push(h('div', { class: 'card reward hol', id: 'hol-adv' }, h('small', { class: 'gift-kicker' }, T('Kalendarz adwentowy')),
         h('b', {}, ready ? (ready === 1 ? T('1 okienko do otwarcia') : T(few(ready) ? '{n} okienka do otwarcia' : '{n} okienek do otwarcia').replace('{n}', ready)) : T('Wszystko otwarte. Wróć jutro!')),
-        h('span', { class: 'adv-mini', title: T('Otwarte okienka') }, h('i', { style: '--p:' + (adv.days.filter(d => d.opened).length / 24 * 100) + '%' }), h('small', {}, adv.days.filter(d => d.opened).length + '/24')),
-        h('button', { class: ready ? 'b' : 'b ghost', type: 'button', id: 'hol-adv-go', on: { click: () => adventOpen(adv) } }, T('Otwórz kalendarz'))));
+        list.length ? h('p', { class: 'adv-gift-note' }, '🎁 ' + T('W kalendarzu czeka też nagroda świąteczna.')) : null,
+        h('span', { class: 'adv-mini', title: T('Otwarte okienka') }, h('i', { style: '--p:' + (opened / 24 * 100) + '%' }), h('small', {}, opened + '/24')),
+        h('button', { class: ready || list.length ? 'b' : 'b ghost', type: 'button', id: 'hol-adv-go', on: { click: () => adventOpen(adv, list) } }, T('Otwórz kalendarz'))));
+      box.replaceChildren(...cards);
+      return;
     }
+    for (const g of list) cards.push(giftCard(g));
     box.replaceChildren(...cards);
+  }
+  // nagroda świąteczna: odbiór (karta na stronie głównej poza adwentem, w adwencie — pasek w oknie kalendarza)
+  const giftWhat = g => [g.coins > 0 ? fmtCoins(g.coins) + ' MiB Coins' : null, g.cosmetic_name].filter(Boolean).join(' + ');
+  async function claimGift(g, btn) {
+    btn.disabled = true;
+    const r = await mib.call('prof:claimThemeGift', { id: g.id });
+    if (r.error) { btn.disabled = false; toast(msg(r.error, r.detail), 1); holidayCheck(true); return false; }
+    if (window.mibSfx) mibSfx.reward();
+    if (r.cosmetic && window.mibUnlock) mibUnlock({ name: r.cosmetic.name, type: r.cosmetic.type, imageUrl: r.cosmetic.texture, label: T('Nagroda świąteczna') });
+    if (r.amount > 0) toast(T('Nagroda świąteczna') + ': +' + fmtCoins(r.amount) + ' MiB Coins');
+    refreshWallet(); holidayCheck(true);
+    if ($('p-cos').classList.contains('on')) renderCos();
+    return true;
+  }
+  function giftCard(g) {
+    const btn = h('button', { class: 'b', type: 'button', on: { click: () => claimGift(g, btn) } }, T('Odbierz'));
+    return h('div', { class: 'card reward hol', 'data-theme': g.id }, h('small', { class: 'gift-kicker' }, T('Nagroda świąteczna')),
+      h('b', {}, T(g.name)), h('p', {}, giftWhat(g)), g.until ? h('small', { class: 'mut' }, T('Odbierz do') + ' ' + fmtDate(g.until + 'T12:00:00')) : null, btn);
   }
   // polska liczba mnoga: 2–4, 22–24… okienka, reszta okienek
   const few = n => n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
@@ -2256,8 +2264,14 @@
   const ADV_WRAP = ['red', 'green', 'blue', 'gold'];
   const advWrap = n => (n === 24 ? 'gold' : ADV_WRAP[(n * 5 + Math.floor(n / 4)) % 4]);
   const advLock = () => { const s = h('span', { class: 'adv-lock', 'aria-hidden': 'true' }); s.innerHTML = '<svg viewBox="0 0 10 12" width="10" height="12"><path fill="currentColor" d="M3 0h4v1h1v4h1v7H1V5h1V1h1zm0 2v3h4V2zm1 5v3h2V7z"/></svg>'; return s; };
-  function adventOpen(adv) {
+  function adventOpen(adv, gifts = []) {
     const old = $('adv'); if (old) old.remove();
+    // nagroda świąteczna (od 1.2.2 w kalendarzu zamiast osobnej karty): pasek z prezentem i „Odbierz”
+    const giftRow = g => { const btn = h('button', { class: 'b', type: 'button', on: { click: async () => { if (await claimGift(g, btn)) row.remove(); } } }, T('Odbierz'));
+      const row = h('div', { class: 'adv-gift', 'data-theme': g.id }, h('span', { class: 'adv-gift-ico', 'aria-hidden': 'true' }, '🎁'),
+        h('span', { class: 'adv-gift-t' }, h('small', {}, T('Nagroda świąteczna') + ' · ' + T(g.name)), h('b', {}, giftWhat(g)),
+          g.until ? h('small', { class: 'mut' }, T('Odbierz do') + ' ' + fmtDate(g.until + 'T12:00:00')) : null), btn);
+      return row; };
     const byDay = Object.fromEntries(adv.days.map(d => [d.day, d]));
     const reward = d => d.cosmetic ? h('span', { class: 'adv-prize' }, h('i', { 'aria-hidden': 'true' }, itemImage({ ...d.cosmetic, imageUrl: d.cosmetic.texture }, 3)), h('small', {}, d.cosmetic.name))
       : h('span', { class: 'adv-prize' }, coinIcon(), h('b', {}, '+' + fmtCoins(d.coins || 0)));
@@ -2303,6 +2317,7 @@
     const close = () => { ov.remove(); document.removeEventListener('keydown', esc); };
     const ov = h('div', { class: 'ov on', id: 'adv' }, h('div', { class: 'm adv-m', role: 'dialog', 'aria-label': T('Kalendarz adwentowy') },
       h('div', { class: 'adv-head' }, h('div', {}, h('h3', {}, T('Kalendarz adwentowy')), h('p', { class: 'adv-sub' }, sub)), prog),
+      ...(Array.isArray(gifts) ? gifts : []).map(giftRow),
       h('div', { class: 'adv-cal' }, ...ADV_ORDER.map(win)),
       h('div', { class: 'adv-foot' }, h('small', { class: 'mut' }, h('span', { class: 'adv-key' }, '★'), ' ' + T('w tym okienku kosmetyk') + ' · ' + T('Zaległe okienka otworzysz do 26 grudnia.')),
         h('button', { class: 'b ghost', type: 'button', on: { click: close } }, T('Zamknij')))));
@@ -2350,7 +2365,7 @@
   mib.on('holiday:open', async kind => {
     go('home');
     await holidayCheck(true);
-    if (kind === 'advent' && $('hol-adv-go')) $('hol-adv-go').click();
+    if ((kind === 'advent' || kind === 'gift') && $('hol-adv-go')) $('hol-adv-go').click(); // w adwencie nagroda jest w kalendarzu
   });
 
   // ===== Stan =====
