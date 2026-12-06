@@ -1,7 +1,8 @@
-<!-- 1.2.1 -->
+<!-- 1.2.2 -->
 ## Dodane
-- Serwer dla znajomych działa teraz także przez internet: włącz „Znajomi z innych domów”, a po uruchomieniu serwera launcher pokaże adres do skopiowania i wysłania znajomym. Od wersji 1.17 nie trzeba nic ustawiać w routerze, a na starszych wersjach launcher sam spróbuje otworzyć port.
-- W domu serwer sam pojawia się w Minecrafcie w „Grach w sieci lokalnej”, więc nie trzeba wpisywać adresu.
+- Kod serwera MiB, np. MiBClient#1234: pojawia się obok adresu serwera przez internet. Znajomi wpisują go zamiast długiego adresu.
+- Na stronie głównej jest nowy przycisk „Dołącz do serwera”. Wpisz w nim kod MiB albo zwykły adres, a launcher uruchomi grę na tym serwerze.
 
 ## Zmienione
-- Nowy wygląd kalendarza adwentowego: okienka jak zapakowane prezenty, świecące okienka do otwarcia z plakietką „Dziś”, animacja otwierania, girlanda, śnieg, licznik otwartych okienek i liczba dni do Wigilii.
+- W czasie adwentu na stronie głównej jest jedna karta z przyciskiem „Otwórz kalendarz”. Nagrodę świąteczną odbierasz teraz w oknie kalendarza.
+- Naprawione: gdy gra była włączona, niektóre okna, np. kalendarz adwentowy, nie pojawiały się i ekran tylko się przyciemniał.
