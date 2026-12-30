@@ -912,7 +912,8 @@
       const uv = g.attributes.uv;
       const face = (f, x0, y0, x1, y1) => { for (let k = 0; k < 4; k++) uv.setXY(f * 4 + k, (k % 2 ? x1 : x0) / 64, 1 - (k < 2 ? y0 : y1) / 32); };
       for (let f = 0; f < 4; f++) face(f, 63, 31, 64, 32);
-      face(4, 16, 0, 32, 20); face(5, 16, 0, 0, 20);
+      // tył skrzydła w teksturze to lustro przodu: zawias przy plecach ma u = 32, a czubek u = 16
+      face(4, 32, 0, 16, 20); face(5, 16, 0, 0, 20);
       uv.needsUpdate = true;
       const m = new Mesh(g, new Mat({ map: st.wingTex, alphaTest: 0.5 }));
       m.scale.set(sign * 0.8, 0.8, 1); m.position.set(sign * 0.8, 5.2, -2.2);

@@ -690,6 +690,8 @@ function png(w, h, px) {
     const seededP = id => new RegExp("\\('" + id + "', '[^']*', '\\w+', \\w+, '(data:image/png;base64,[^']+)'\\)").exec(fs.readFileSync(path.join(__dirname, '../../supabase/schema.sql'), 'utf8'))[1];
     for (const [id, name, type, price] of [['adwent_mask_broda', 'Broda Mikołaja', 'mask', null], ['zima_hat_renifer', 'Rogi renifera', 'hat', 600], ['zima_hat_elf', 'Czapka elfa', 'hat', 500], ['adwent_hat_pompon', 'Czapka z pomponem', 'hat', null], ['zima_hat_balwan', 'Bałwan', 'hat', 700]])
       fake.cosmetics[id] = { id, name, type, price, image_url: null, texture: seededP(id) };
+    // wysoka czapka (dwie kostki, bez modelu): od 1.3.0 wszystkie czapki z schema.sql mają model 3D, więc tekstura z test/fixtures
+    fake.cosmetics.zima_hat_balwan.texture = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '../fixtures/czapka-wysoka.png')).toString('base64');
     fake.st.owned.push({ user: tester.id, cosmetic: 'adwent_mask_broda', at: new Date().toISOString() }, { user: tester.id, cosmetic: 'zima_hat_renifer', at: new Date().toISOString() },
       { user: tester.id, cosmetic: 'zima_hat_balwan', at: new Date().toISOString() });
     await w.click('.nav[data-p="home"]');
