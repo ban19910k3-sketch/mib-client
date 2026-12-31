@@ -177,7 +177,8 @@ public final class Holidays {
 		}
 		if (!valid(id)) return;
 		particles(id, c, w, h, timeMs, title ? 1f : 0.5f);
-		edges(id, c, w, h, timeMs);
+		if (title && Scenes.title) top(id, c, w, h, timeMs);
+		else edges(id, c, w, h, timeMs);
 	}
 
 	/** Menu pod prawym Shiftem (po przyciemnieniu gry, przed panelem). */
@@ -198,7 +199,8 @@ public final class Holidays {
 			return;
 		}
 		if (!valid(id)) return;
-		edges(id, Halloween.faded(c, alpha), w, h, 0);
+		if (Scenes.loading) top(id, Halloween.faded(c, alpha), w, h, 0);
+		else edges(id, Halloween.faded(c, alpha), w, h, 0);
 	}
 
 	/** Mały obrazek za napisem „MiB Client” w menu (jak dynia w Halloween); (x, y) to lewy górny róg. */
@@ -211,6 +213,15 @@ public final class Holidays {
 				: "wielkanoc".equals(id) ? EGG : "primaaprilis".equals(id) ? SMILE : "urodzinymc".equals(id) ? GRASS : "dziendziecka".equals(id) ? MINI_BALLOON
 				: "wakacje".equals(id) ? MINI_SUN : "urodzinymib".equals(id) ? MINI_CAKE : null;
 		if (s != null) draw(c, s, 0, x, y + Math.max(0, 6 - s.h()), 1, 1f);
+	}
+
+	/** Sam pas u góry — gdy pod ozdobami jest scena święta (Scenes), a na niej choinka, prezenty czy tort. */
+	static void top(String id, Canvas c, int w, int h, long timeMs) {
+		int kt = Math.max(1, Math.max(2, size(w, h) / 16) * 2 / 3);
+		if ("niepodleglosc".equals(id)) row(c, BUNTING_PL, w, kt);
+		else if ("boze".equals(id)) row(c, LIGHTS, (int) ((timeMs / 600) % 2), w, kt);
+		else if ("walentynki".equals(id)) row(c, HEARTS_ROW, w, kt);
+		else if ("urodzinymib".equals(id)) row(c, BUNTING, w, kt);
 	}
 
 	/** Ozdoby przy brzegach: pas u góry (girlanda, lampki…) i obrazki w lewym dolnym rogu. */

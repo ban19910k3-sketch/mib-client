@@ -6,7 +6,7 @@ name: Mod MiB
 
 on:
   push:
-    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/assets.sh', '.github/workflows/apt.sh', '.github/workflows/mirror.gradle']
+    paths: ['mod/**', 'motywy/gra/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/assets.sh', '.github/workflows/apt.sh', '.github/workflows/mirror.gradle']
   workflow_dispatch:
     inputs:
       versions:

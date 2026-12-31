@@ -37,7 +37,7 @@ public final class Halloween {
 		int s = size(w, h), k = Math.max(2, s / 16);
 		if (title) {
 			int band = h / 9;
-			for (int i = 0; i < band; i += 2) c.fill(0, h - band + i, w, h - band + i + 2, ((i * 0x50 / band) << 24) | 0xC2410C);
+			if (!Scenes.title) for (int i = 0; i < band; i += 2) c.fill(0, h - band + i, w, h - band + i + 2, ((i * 0x50 / band) << 24) | 0xC2410C);
 			for (int i = 0; i < 4; i++) {
 				double t = timeMs / 1000.0, v = 16 + 5 * i;
 				int span = w + 40, bx = (int) ((t * v + i * 131) % span) - 20;
@@ -47,6 +47,7 @@ public final class Halloween {
 			}
 		}
 		corners(c, w, s, timeMs);
+		if (title && Scenes.title) return; // dynie i nagrobki są już na scenie
 		pumpkin(c, 6, h - 6 * k - 4, k);
 		sprite(c, GRAVE, 6 + 8 * k, h - 11 * k - 4, k);
 		pumpkin(c, 6 + 19 * k, h - 4 * k - 4, Math.max(1, k * 2 / 3));
@@ -93,6 +94,7 @@ public final class Halloween {
 		int s = size(w, h), k = Math.max(2, s / 16);
 		web(f, 0, 0, s, false);
 		web(f, w, 0, s, true);
+		if (Scenes.loading) return;
 		pumpkin(f, 6, h - 6 * k - 4, k);
 		pumpkin(f, w - 6 - 7 * k, h - 6 * k - 4, k);
 	}

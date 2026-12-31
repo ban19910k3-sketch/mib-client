@@ -70,6 +70,27 @@ class HolidaysTest {
 		assertEquals(0xFFEF4444, Theme.palette("boze")[5]);
 	}
 
+	/** Scena motywu (od 1.3.0): id tylko z małych liter, kadr o proporcjach okna mieści się w obrazie, prawa strona zostaje. */
+	@Test
+	void scenes() {
+		assertEquals("neon", Scenes.id("neon"));
+		assertEquals("", Scenes.id(null));
+		assertEquals("", Scenes.id("../x"));
+		assertEquals("[0, 0, 1600, 900]", java.util.Arrays.toString(Scenes.crop(1600, 900, 1920, 1080)));
+		assertEquals("[380, 0, 1200, 900]", java.util.Arrays.toString(Scenes.crop(1600, 900, 800, 600)));
+		assertEquals("[0, 171, 1600, 672]", java.util.Arrays.toString(Scenes.crop(1600, 900, 2560, 1075)));
+		assertEquals("[0, 0, 1600, 900]", java.util.Arrays.toString(Scenes.crop(1600, 900, 0, 0)));
+	}
+
+	/** Na scenie zostaje pas u góry, a obrazki z dołu (są już na scenie) znikają. */
+	@Test
+	void scenesReplaceBottomDecorations() {
+		RecordingCanvas full = new RecordingCanvas(), bare = new RecordingCanvas();
+		Holidays.edges("boze", full, 640, 360, 0);
+		Holidays.top("boze", bare, 640, 360, 0);
+		assertTrue(bare.fills.size() > 0 && bare.fills.size() < full.fills.size());
+	}
+
 	/** Dekoracje każdego święta: rysują się dla prawdziwych czasów (także dużych) i różnych rozmiarów ekranu. */
 	@Test
 	void drawsEveryHoliday() {

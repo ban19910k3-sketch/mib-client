@@ -188,6 +188,7 @@ final class Smoke189 {
 				if (pl.mibclient.mod.core.Theme.HALLOWEEN) miss.addAll(Arrays.asList("halloween_title", "halloween_pause"));
 				else if (!id.isEmpty()) miss.addAll(Arrays.asList("holiday_title", "holiday_pause"));
 				if ("primaaprilis".equals(id)) miss.add("logo_upside_down");
+				if (!pl.mibclient.mod.core.Scenes.ID.isEmpty()) miss.add("scene_title");
 				if (pl.mibclient.mod.core.Theme.HALLOWEEN || "boze".equals(id)) miss.add("holiday_buttons");
 				miss.removeIf(Mib189.hooks::contains);
 				System.out.println("[MIB-SMOKE] theme " + (id.isEmpty() ? "none " : id + " ") + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));

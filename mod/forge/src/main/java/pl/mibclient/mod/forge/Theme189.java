@@ -17,6 +17,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
 import pl.mibclient.mod.core.Halloween;
 import pl.mibclient.mod.core.Holidays;
+import pl.mibclient.mod.core.Scenes;
 import pl.mibclient.mod.core.Theme;
 
 /**
@@ -68,7 +69,8 @@ final class Theme189 {
 		GuiScreen s = e.gui;
 		ForgeCanvas c = new ForgeCanvas(Minecraft.getMinecraft());
 		if (s instanceof GuiMainMenu) {
-			if (Theme.HALLOWEEN) {
+			Scenes.title = scene(s, c, e.mouseX, e.mouseY, e.renderPartialTicks);
+			if (Theme.HALLOWEEN && !Scenes.title) {
 				Mib189.hooks.add("halloween_dusk");
 				Halloween.dusk(c, s.width, s.height);
 			}
@@ -81,6 +83,60 @@ final class Theme189 {
 			Mib189.hooks.add("title-logo");
 		}
 		if (BUTTON_SHEET != null) themedButtons(s, e.mouseX, e.mouseY);
+	}
+
+	private static ResourceLocation scene;
+	private static int sceneW, sceneH, seenW, seenH;
+	private static long changedAt;
+	private static boolean sceneFailed;
+
+	/**
+	 * Scena motywu (od 1.3.0, Scenes) na ekranie tytułowym. Forge daje zdarzenie dopiero po narysowaniu całego ekranu, więc
+	 * przyciski i napis o prawach autorskich rysują się na niej jeszcze raz.
+	 */
+	private static boolean scene(GuiScreen s, ForgeCanvas c, int mouseX, int mouseY, float partialTicks) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (Scenes.ID.isEmpty() || sceneFailed) return false;
+		int w = mc.displayWidth, h = mc.displayHeight;
+		if (w != seenW || h != seenH) {
+			seenW = w;
+			seenH = h;
+			changedAt = System.currentTimeMillis();
+		}
+		if (w > 0 && h > 0 && (scene == null || (w != sceneW || h != sceneH) && System.currentTimeMillis() - changedAt > 300)) {
+			ResourceLocation next = load(Scenes.file(Mib189.mibDir, false), w, h);
+			if (next == null) {
+				sceneFailed = true;
+				return false;
+			}
+			if (scene != null) Mib189.release(new ResourceLocation[] {scene});
+			scene = next;
+			sceneW = w;
+			sceneH = h;
+		}
+		if (scene == null) return false;
+		ForgeCanvas.blit(scene, 0, 0, 0, 0, s.width, s.height, 1, 1, 1, 1, 0xFFFFFFFF);
+		Scenes.shade(c, s.width, s.height);
+		String rights = "Copyright Mojang AB. Do not distribute!";
+		mc.fontRendererObj.drawStringWithShadow(rights, s.width - mc.fontRendererObj.getStringWidth(rights) - 2, s.height - 10, 0xFFFFFFFF);
+		for (GuiButton b : buttons(s)) b.drawButton(mc, mouseX, mouseY);
+		Mib189.hooks.add("scene_title");
+		return true;
+	}
+
+	private static ResourceLocation load(java.io.File file, int w, int h) {
+		if (!file.isFile()) return null;
+		try {
+			java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(file), out = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+			int[] r = Scenes.crop(img.getWidth(), img.getHeight(), w, h);
+			java.awt.Graphics2D g = out.createGraphics();
+			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			g.drawImage(img, 0, 0, w, h, r[0], r[1], r[0] + r[2], r[1] + r[3], null);
+			g.dispose();
+			return Mib189.register("scene", out);
+		} catch (Exception e) {
+			return null;
+		}
 	}
 
 	/** Górna krawędź dużych przycisków (bez małych ikon w rogach). */

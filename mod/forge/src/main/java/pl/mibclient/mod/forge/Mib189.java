@@ -129,6 +129,7 @@ public final class Mib189 implements MenuActions {
 		Minecraft mc = Minecraft.getMinecraft();
 		String dir = System.getProperty("mib.dir");
 		File base = dir != null ? new File(dir) : new File(mc.mcDataDir, "mib");
+		mibDir = base;
 		config = Config.load(new File(base, Config.FILE_NAME));
 		Lang.choose(config.language());
 		modules = new ModuleManager(config, ModuleCatalog.ALL);
@@ -433,6 +434,9 @@ public final class Mib189 implements MenuActions {
 			return null;
 		}
 	}
+
+	/** Folder mib (ustawienia moda i pliki od launchera). */
+	static File mibDir;
 
 	static ResourceLocation register(String path, BufferedImage img) {
 		ResourceLocation id = new ResourceLocation("mibclient", "dyn/" + path.replaceAll("[^a-z0-9_/.-]", "_") + "_" + (++texCounter));

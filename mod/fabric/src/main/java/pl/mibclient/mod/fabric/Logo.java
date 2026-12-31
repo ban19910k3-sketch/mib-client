@@ -18,6 +18,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.resources.MibId;
 import pl.mibclient.mod.core.Halloween;
 import pl.mibclient.mod.core.Holidays;
+import pl.mibclient.mod.core.Scenes;
 import pl.mibclient.mod.core.Theme;
 
 /**
@@ -145,8 +146,60 @@ public final class Logo {
 		FabricCanvas.blit(g, TEXTURE, box[0], box[1], 0, 0, box[2], box[3], box[2], box[3], argb(alpha, 0xFFFFFF));
 	}
 
-	/** Motyw Halloween: zmrok i księżyc na panoramie menu (zaraz po niej, pod przyciskami). */
+	// ===== Scena motywu (od 1.3.0, Scenes): obraz od launchera dopasowany do rozmiaru okna =====
+
+	private static final Scene TITLE_SCENE = new Scene(false), LOADING_SCENE = new Scene(true);
+
+	private static final class Scene {
+		private final boolean load;
+		private MibId tex, old;
+		private int w, h, count, seenW, seenH;
+		private long changedAt;
+		private boolean failed;
+
+		Scene(boolean load) {
+			this.load = load;
+		}
+
+		/** Tekstura w rozmiarze okna (przy zmianie rozmiaru nowa, gdy okno przestanie się zmieniać) albo null. */
+		MibId get() {
+			if (Scenes.ID.isEmpty() || failed) return tex;
+			int ww = Minecraft.getInstance().getWindow().getWidth(), wh = Minecraft.getInstance().getWindow().getHeight();
+			if (ww <= 0 || wh <= 0 || tex != null && ww == w && wh == h) return tex;
+			long now = System.currentTimeMillis();
+			if (ww != seenW || wh != seenH) {
+				seenW = ww;
+				seenH = wh;
+				changedAt = now;
+			}
+			if (tex != null && now - changedAt < 300) return tex;
+			MibId next = MibClient.registerScene("scene_" + (load ? "load" : "title") + "_" + (count++ % 3), Scenes.file(MibClient.mibDir, load), ww, wh);
+			if (next == null) {
+				failed = true;
+				return tex;
+			}
+			// poprzednia może być jeszcze w rysowanej klatce — zwalniana dopiero przy następnej zmianie
+			MibClient.releaseTexture(old);
+			old = tex;
+			tex = next;
+			w = ww;
+			h = wh;
+			return tex;
+		}
+	}
+
+	/** Tło ekranu tytułowego (zaraz po panoramie gry, pod przyciskami): scena motywu, a bez niej w Halloween zmrok i księżyc. */
 	public static void dusk(MibGraphics g) {
+		MibId scene = TITLE_SCENE.get();
+		Scenes.title = scene != null;
+		if (scene != null) {
+			int w = g.guiWidth(), h = g.guiHeight();
+			FabricCanvas.blit(g, scene, 0, 0, 0, 0, w, h, w, h, 0xFFFFFFFF);
+			Scenes.shade(new FabricCanvas(g, Minecraft.getInstance().font), w, h);
+			MibClient.hooks.add("scene_title");
+			if (Theme.HALLOWEEN) MibClient.hooks.add("halloween_dusk");
+			return;
+		}
 		if (!Theme.HALLOWEEN) return;
 		MibClient.hooks.add("halloween_dusk");
 		Halloween.dusk(new FabricCanvas(g, Minecraft.getInstance().font), g.guiWidth(), g.guiHeight());
@@ -165,7 +218,7 @@ public final class Logo {
 	// ===== Ekran ładowania (start gry i wczytywanie paczek zasobów) =====
 
 	/** Tło ekranu ładowania zamiast czerwieni Mojang Studios. */
-	public static final int LOADING_BACKGROUND = Theme.ID.isEmpty() ? 0x0B0412 : Theme.VOID & 0xFFFFFF;
+	public static final int LOADING_BACKGROUND = Theme.ID.isEmpty() && Scenes.ID.isEmpty() ? 0x0B0412 : Theme.VOID & 0xFFFFFF;
 	private static final float LOADING_RATIO = 1126f / 175f;
 	private static MibId loadingTexture;
 	private static boolean loadingFailed;
@@ -176,6 +229,18 @@ public final class Logo {
 	 */
 	public static void drawLoading(MibGraphics g, float alpha) {
 		MibClient.hooks.add("loading");
+		MibId scene = LOADING_SCENE.get();
+		Scenes.loading = scene != null;
+		if (scene != null) {
+			int gw = g.guiWidth(), gh = g.guiHeight();
+			//#if MC >= 1.21.2
+			FabricCanvas.blit(g, scene, 0, 0, 0, 0, gw, gh, gw, gh, argb(alpha, 0xFFFFFF));
+			//#else
+			if (alpha >= 0) FabricCanvas.blit(g, scene, 0, 0, 0, 0, gw, gh, gw, gh, argb(alpha, 0xFFFFFF));
+			else g.blit(scene, 0, 0, 0, 0, gw, gh, gw, gh);
+			//#endif
+			MibClient.hooks.add("scene_loading");
+		}
 		if (loadingTexture == null && !loadingFailed) {
 			try (java.io.InputStream in = Logo.class.getResourceAsStream(Theme.HALLOWEEN ? "/assets/mibclient/textures/gui/loading_halloween.png" : "/assets/mibclient/textures/gui/loading.png")) {
 				loadingTexture = in == null ? null : MibClient.registerTexture("loading", in.readAllBytes());

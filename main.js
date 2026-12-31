@@ -393,8 +393,13 @@ ipcMain.handle('settings:get', () => ({ ...defaults(), ...rd('settings.json', {}
 let theme = '';
 ipcMain.handle('theme:set', (_, id) => { theme = THEME_IDS.includes(id) ? id : ''; });
 // Motyw launchera (od 0.36.0, Ustawienia → Wygląd) dla menu w grze: -Dmib.colors z 13 kolorami (styleGame w lib/profile.js), tylko poza świętami
-let styleColors = '';
-ipcMain.handle('style:set', (_, c) => { styleColors = /^[0-9a-f]{6}(,[0-9a-f]{6}){12}$/.test(String(c || '')) ? c : ''; });
+// i id gotowego motywu — jego scena jest też tłem ekranu tytułowego i ładowania gry (od 1.3.0, lib/scenes.js)
+let styleColors = '', styleScene = '';
+ipcMain.handle('style:set', (_, o) => {
+  const { colors: c, id } = o || {};
+  styleColors = /^[0-9a-f]{6}(,[0-9a-f]{6}){12}$/.test(String(c || '')) ? c : '';
+  styleScene = styleColors && /^[a-z]{2,24}$/.test(String(id || '')) ? id : '';
+});
 ipcMain.handle('settings:set', (_, s) => {
   const was = ({ ...defaults(), ...rd('settings.json', {}) }).invisible === true;
   wr('settings.json', s); setPresence(gameInfo);
@@ -651,7 +656,10 @@ async function doLaunch(version, server, once = {}) {
       const m = await mibmod.prepareMibMod({ gv: version, inst: instGet(version), settings: s, modsDir: modsDir(version), resDir, mibDir: dirMib, ensureDep, setInst: o => instSet(version, o), log: t => send('log', t) });
       const peek = once.theme === 'none' || THEME_IDS.includes(once.theme), th = peek ? (once.theme === 'none' ? '' : once.theme) : theme;
       if (peek) send('log', 'Podgląd motywu w grze: ' + (th || 'bez święta') + ' (tylko to uruchomienie).');
-      if (m.active) { opts.customArgs.push(...m.jvmArgs, '-Dmib.theme=' + (th || 'none'), ...(!th && !peek && styleColors ? ['-Dmib.colors=' + styleColors] : [])); mibDir = dirMib; }
+      if (m.active) { opts.customArgs.push(...m.jvmArgs, '-Dmib.theme=' + (th || 'none'), ...(!th && !peek && styleColors ? ['-Dmib.colors=' + styleColors] : [])); mibDir = dirMib;
+        try { opts.customArgs.push(...require('./lib/scenes').sceneArgs({ id: th || (peek ? '' : styleScene), dir: __dirname, mibDir: dirMib, nativeImage })); }
+        catch (e) { send('log', 'Scena motywu w grze pominięta: ' + e.message); }
+      }
     } catch (e) { send('log', 'Mod MiB pominięty: ' + e.message); }
     // wspólne ustawienia gry (od 1.2.0, lib/options.js): czułość, FOV, klawisze, głośność i język z ostatnio granej wersji
     // (pierwsze uruchomienie bez options.txt: gra zapisze swoje domyślne — tych nie przenosimy do wspólnych)

@@ -569,7 +569,7 @@ function styleNow(){try{return MibProfile.styleOf(JSON.parse(localStorage.getIte
 function ownColors(){let o=null;try{o=MibProfile.styleOf({...JSON.parse(localStorage.getItem('mibstyleown')),p:'custom'})}catch{}return o||{p:'custom',...MIB_COLORS}}
 function setStyle(v,push=true){const s=v&&v.p!=='mib'?MibProfile.styleOf(v):null;
  if(s)localStorage.setItem('mibstyle',JSON.stringify(s));else localStorage.removeItem('mibstyle');if(s&&s.p==='custom')localStorage.setItem('mibstyleown',JSON.stringify(s));
- applyLook();styleUI();window.dispatchEvent(new Event('mib-style'));mib.call('style:set',MibProfile.styleGame(s)).catch(()=>{});if(push)mibSync.push()}
+ applyLook();styleUI();window.dispatchEvent(new Event('mib-style'));mib.call('style:set',{colors:MibProfile.styleGame(s),id:s&&s.p}).catch(()=>{});if(push)mibSync.push()}
 // kafelek motywu (Ustawienia i edytor): podgląd kolorów i nazwa
 function styleTile(k,id,own,click){const c=k==='mib'?MIB_COLORS:k==='custom'?own:MibProfile.STYLES[k],b=document.createElement('button');
  b.type='button';b.className='sty'+(k===id?' on':'');b.dataset.s=k;b.setAttribute('role','radio');b.setAttribute('aria-checked',String(k===id));
@@ -578,7 +578,7 @@ function styleTile(k,id,own,click){const c=k==='mib'?MIB_COLORS:k==='custom'?own
 function styleUI(){const cur=styleNow(),id=cur?cur.p:'mib',box=$('s-style');box.textContent='';
  for(const k of MibProfile.STYLE_IDS)box.append(styleTile(k,id,ownColors(),()=>tedOpen(k)));
  $('s-cur').textContent=tr(STYLE_NAMES[id])}
-styleUI();mib.call('style:set',MibProfile.styleGame(styleNow())).catch(()=>{});
+styleUI();mib.call('style:set',{colors:MibProfile.styleGame(styleNow()),id:(styleNow()||{}).p}).catch(()=>{});
 if(window.MibThemes){MibThemes.onChange(()=>{holNote();$('s-themes').checked=MibThemes.enabled});holNote()}
 // ===== Szczegóły wyglądu (od 0.47.0, do każdego motywu): zaokrąglenie rogów, czcionka, ilość cząsteczek, przyciemnienie
 // i rozmycie własnego obrazu tła; w localStorage miblook, zapisane na profilu (look w SYNCED_KEYS) =====

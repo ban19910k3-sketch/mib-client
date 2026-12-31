@@ -151,6 +151,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		instance = this;
 		String dir = System.getProperty("mib.dir");
 		File base = dir != null ? new File(dir) : FabricLoader.getInstance().getGameDir().resolve("mib").toFile();
+		mibDir = base;
 		config = Config.load(new File(base, Config.FILE_NAME));
 		Lang.choose(config.language());
 		modules = new ModuleManager(config, ModuleCatalog.ALL);
@@ -792,6 +793,22 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	 */
 	private static final java.util.Map<MibId, DynamicTexture> TEXTURES = new java.util.concurrent.ConcurrentHashMap<>();
 
+	/** Folder mib (ustawienia moda i pliki od launchera). */
+	static File mibDir;
+
+	/** Scena motywu z pliku od launchera, przycięta i przeskalowana do okna w×h pikseli (bez rozmycia i bez schodków); null = brak. */
+	static MibId registerScene(String path, File file, int w, int h) {
+		if (!file.isFile()) return null;
+		try (java.io.InputStream in = new java.io.BufferedInputStream(new java.io.FileInputStream(file)); NativeImage img = NativeImage.read(in)) {
+			int[] c = pl.mibclient.mod.core.Scenes.crop(img.getWidth(), img.getHeight(), w, h);
+			NativeImage out = new NativeImage(w, h, false);
+			img.resizeSubRectTo(c[0], c[1], c[2], c[3], out);
+			return register(path, out);
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
 	private static MibId register(String path, NativeImage img) {
 		MibId id = MibId.fromNamespaceAndPath("mibclient", path);
 		//#if MC >= 1.21.5
@@ -1417,6 +1434,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					if (pl.mibclient.mod.core.Theme.HALLOWEEN) miss.addAll(java.util.Arrays.asList("halloween_loading", "halloween_title", "halloween_pause", "halloween_dusk"));
 					else if (!id.isEmpty()) miss.addAll(java.util.Arrays.asList("holiday_loading", "holiday_title", "holiday_pause"));
 					if ("primaaprilis".equals(id)) miss.add("logo_upside_down");
+					if (!pl.mibclient.mod.core.Scenes.ID.isEmpty()) miss.addAll(java.util.Arrays.asList("scene_title", "scene_loading"));
 					miss.removeIf(hooks::contains);
 					boolean pack = pl.mibclient.mod.core.Theme.HALLOWEEN || "boze".equals(id);
 					//#if MC >= 1.20.2

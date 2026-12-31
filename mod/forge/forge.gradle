@@ -80,7 +80,11 @@ tasks.matching { it.name == 'runClient' }.configureEach {
 	if (project.hasProperty('smoke')) {
 		jvmArgs '-Dmib.smoketest=true', '-Dmib.smokeworld=true', "-Dmib.smokecos=${rootProject.file('../fabric/smoke').absolutePath}"
 	}
-	if (project.hasProperty('mibTheme')) jvmArgs "-Dmib.theme=${project.property('mibTheme')}"
+	if (project.hasProperty('mibTheme')) {
+		String th = project.property('mibTheme'), sc = th == 'none' ? 'neon' : th
+		jvmArgs "-Dmib.theme=${th}", "-Dmib.scene=${sc}", "-Dmib.scenedir=${project.file('build/mib-scene').absolutePath}"
+		doFirst { MibPp.scene(rootProject.file("../../motywy/gra/${sc}.jpg"), project.file('build/mib-scene')) }
+	}
 }
 
 // Podgląd klas: ścieżka klas do kompilacji

@@ -1839,7 +1839,7 @@ function png(w, h, px) {
     ok('(be) „Optymalizuj”: pamięć, JVM, mody na FPS i priorytet dobrane do komputera i zapisane');
 
     // Motyw launchera (0.36.0): gotowe palety, Własny, kod, zapis na profilu, kolory dla gry; święta wygrywają
-    await app.evaluate(({ ipcMain }) => { global.styleSet = []; ipcMain.removeHandler('style:set'); ipcMain.handle('style:set', (_, c) => { global.styleSet.push(c); }); });
+    await app.evaluate(({ ipcMain }) => { global.styleSet = []; ipcMain.removeHandler('style:set'); ipcMain.handle('style:set', (_, o) => { global.styleSet.push(o.colors); }); });
     await w.click('.stab[data-st="look"]');
     await w.waitForSelector('#s-style .sty[data-s="mib"].on');
     assert.deepEqual(await w.$$eval('#s-style .sty', l => l.map(b => b.dataset.s)), ['mib', 'ocean', 'las', 'lawa', 'snieg', 'neon', 'zachod', 'mieta', 'wisnia', 'zloto', 'grafit', 'lawenda', 'custom']);

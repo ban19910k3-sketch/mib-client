@@ -224,6 +224,18 @@ class MibPp {
 		return out.toString()
 	}
 
+	/** Test gry: scena motywu z motywy/gra jak od launchera (sceneFiles w lib/scenes.js) — scene.png i przyciemniona scene-load.png. */
+	static void scene(File jpg, File mibDir) {
+		def img = javax.imageio.ImageIO.read(jpg)
+		mibDir.mkdirs()
+		javax.imageio.ImageIO.write(img, 'png', new File(mibDir, 'scene.png'))
+		def d = new java.awt.image.BufferedImage((int) (img.width / 2), (int) (img.height / 2), java.awt.image.BufferedImage.TYPE_INT_RGB)
+		def g = d.createGraphics()
+		g.drawImage(img, 0, 0, d.width, d.height, null)
+		g.dispose()
+		javax.imageio.ImageIO.write(new java.awt.image.RescaleOp(0.3f, 0f, null).filter(d, null), 'png', new File(mibDir, 'scene-load.png'))
+	}
+
 	/** Przetwarza cały katalog: pliki .java i .json przez preprocesor, reszta kopiowana bez zmian. */
 	static void tree(File src, File out, String mc, String loader = 'fabric') {
 		out.deleteDir()
