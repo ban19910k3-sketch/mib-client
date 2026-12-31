@@ -19,14 +19,15 @@ test('emotePose: te same liczby co Emotes.java (Stage7Test)', () => {
   near(P.emotePose('think', 4)[RIGHT_ARM], -2.8); // pomysł: ręka w górę
   near(P.emotePose('robot', 0.4)[RIGHT_ARM], -1.57); near(P.emotePose('robot', 0.85)[HEAD + 1], -0.6);
   near(P.emotePose('laugh', 1.1)[HEAD], -0.43704 + 0.06 * Math.sin(1.1 * Math.PI * 9));
-  for (const id of P.EMOTES_SHOP) {
+  near(P.emotePose('take_l', 0.36)[RIGHT_LEG + 2], 0.75); near(P.emotePose('floss', 0.36)[RIGHT_ARM + 2], -0.55);
+  for (const id of [...P.EMOTES_FREE, ...P.EMOTES_SHOP]) {
     assert.ok(P.emotePose(id, -1)[RIGHT_ARM] === P.emotePose(id, 0)[RIGHT_ARM], id + ': czas przed startem');
     // bez skoków: między klatkami gry (60 na sekundę) żadna część nie przeskakuje, także przy powtórzeniu ruchu
-    if (id !== 'robot') for (let t = 0; t < 15; t += 1 / 60) for (let i = 0; i < 12; i++)
-      assert.ok(Math.abs(P.emotePose(id, t + 1 / 60)[i] - P.emotePose(id, t)[i]) < 0.45, `${id} ${t.toFixed(2)} ${i}`);
+    if (id !== 'robot') for (let t = 0; t < 15; t += 1 / 60) for (let i = 0; i < 18; i++)
+      assert.ok(!(Math.abs(P.emotePose(id, t + 1 / 60)[i] - P.emotePose(id, t)[i]) >= 0.45), `${id} ${t.toFixed(2)} ${i}`);
   }
   // darmowe jak w Stage5LogicTest: machanie ręką w górze, nogi bez zmian
-  assert.ok(P.emotePose('wave', 0)[RIGHT_ARM] < -2);
+  assert.ok(P.emotePose('wave', 0.5)[RIGHT_ARM] < -2);
   assert.ok(Number.isNaN(P.emotePose('wave', 0)[RIGHT_LEG]));
   assert.equal(P.emoteOf({ id: 'emote_heart' }), 'heart');
   assert.equal(P.emoteOf({ id: 'emote_nope' }), null);

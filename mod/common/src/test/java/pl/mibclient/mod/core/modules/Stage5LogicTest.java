@@ -105,11 +105,11 @@ class Stage5LogicTest {
 			assertFalse(Float.isNaN(a[Emotes.RIGHT_ARM]), id + ": każda emotka rusza prawą ręką");
 			for (float v : a) assertTrue(Float.isNaN(v) || Math.abs(v) <= Math.PI, id + ": kąt w zakresie");
 		}
-		assertTrue(Emotes.pose("wave", 0)[Emotes.RIGHT_ARM] < -2, "ręka w górze");
+		assertTrue(Emotes.pose("wave", 0.5)[Emotes.RIGHT_ARM] < -2, "ręka w górze");
 		assertTrue(Float.isNaN(Emotes.pose("wave", 0)[Emotes.RIGHT_LEG]), "machanie nie rusza nóg (chodzenie zostaje)");
-		float[] kick = Emotes.pose("take_l", 0.15), kick2 = Emotes.pose("take_l", 0.47);
+		float[] kick = Emotes.pose("take_l", 0.36), kick2 = Emotes.pose("take_l", 0.68);
 		assertTrue(kick[Emotes.RIGHT_LEG + 2] > 0.3 && kick2[Emotes.LEFT_LEG + 2] < -0.3, "Take the L: kopnięcia na zmianę");
-		float[] f1 = Emotes.pose("floss", 0.18), f2 = Emotes.pose("floss", 0.54);
+		float[] f1 = Emotes.pose("floss", 0.18), f2 = Emotes.pose("floss", 0.36);
 		assertTrue(f1[Emotes.RIGHT_ARM + 2] > 0 && f2[Emotes.RIGHT_ARM + 2] < 0, "Floss: ręce z boku na bok");
 		assertEquals(Math.signum(f1[Emotes.RIGHT_ARM + 2]), Math.signum(f1[Emotes.LEFT_ARM + 2]), "Floss: obie ręce w tę samą stronę");
 		assertTrue(Emotes.pose("dab", 1)[Emotes.HEAD] > 0.3, "Dab: głowa w dół");

@@ -580,32 +580,12 @@
     return skinViewer;
   }
   // Emotki w podglądzie 3D (od 1.1.0): postać w Kosmetykach stoi, chodzi, biega, macha, tańczy, robi dab albo się cieszy —
-  // animacje skinview3d (ruszają tylko kończyny, więc czapki, plecaki i pety zostają na miejscu)
+  // chód i bieg ze skinview3d, reszta (od 1.3.0) tym samym ruchem co w grze
   const EMOTES = [['stand', 'Stój'], ['walk', 'Chodź'], ['run', 'Biegnij'], ['wave', 'Machaj'], ['dance', 'Taniec'], ['dab', 'Dab'], ['cheer', 'Radość']];
   function emoteAnim(id) {
     const S = window.skinview3d, F = fn => new S.FunctionAnimation(fn);
     if (id === 'walk') return new S.WalkingAnimation();
     if (id === 'run') return new S.RunningAnimation();
-    if (id === 'wave') return F((p, t) => { p.skin.rightArm.rotation.x = Math.PI; p.skin.rightArm.rotation.z = -0.25 - 0.45 * Math.sin(t * 7); p.skin.head.rotation.z = 0.06 * Math.sin(t * 3.5); });
-    if (id === 'dance') return F((p, t) => {
-      const k = Math.sin(t * 7), c = Math.cos(t * 7);
-      p.skin.leftArm.rotation.z = 0.35 + 0.45 * k; p.skin.rightArm.rotation.z = -0.35 + 0.45 * k;
-      p.skin.leftArm.rotation.x = 0.55 * c; p.skin.rightArm.rotation.x = -0.55 * c;
-      p.skin.body.rotation.y = 0.18 * k; p.skin.head.rotation.y = -0.2 * k;
-      p.skin.leftLeg.rotation.x = 0.12 * c; p.skin.rightLeg.rotation.x = -0.12 * c;
-    });
-    if (id === 'dab') return F((p, t) => {
-      const u = t % 2.6, a = u < 0.25 ? u / 0.25 : u < 2 ? 1 : u < 2.35 ? 1 - (u - 2) / 0.35 : 0;
-      p.skin.head.rotation.x = 0.55 * a; p.skin.head.rotation.y = 0.55 * a;
-      p.skin.rightArm.rotation.z = -2.3 * a; p.skin.rightArm.rotation.x = -0.25 * a;
-      p.skin.leftArm.rotation.x = -1.55 * a; p.skin.leftArm.rotation.z = -1.05 * a; p.skin.leftArm.rotation.y = 0.35 * a;
-    });
-    if (id === 'cheer') return F((p, t) => {
-      const k = Math.abs(Math.sin(t * 5));
-      p.position.y = 1.6 * k;
-      p.skin.leftArm.rotation.z = 2.55 + 0.25 * Math.sin(t * 10); p.skin.rightArm.rotation.z = -2.55 - 0.25 * Math.sin(t * 10);
-      p.skin.leftLeg.rotation.x = -0.25 * k; p.skin.rightLeg.rotation.x = 0.25 * k;
-    });
     // emotki z gry (od 1.2.0, także ze sklepu): ta sama poza co w modzie (MibProfile.emotePose), w osiach skinview3d
     // x bez zmian, y i z odwrócone; emotka trwa 5 s jak w grze, potem zaczyna się od nowa
     if (MibProfile.emotePose(id, 0)) return F((p, t) => applyPose(p, MibProfile.emotePose(id, t % 5)));
@@ -623,7 +603,7 @@
     }
   }
   // Miniatura emotki (od 1.2.0): postać z przodu w pozie z emotePose (w chwili, w której ruch najlepiej widać), kolorem napisu
-  const EMOTE_SHOT = { heart: 2.6, shrug: 0.4, robot: 2.1, wave: 0.12, cheer: 0.12, floss: 0.18, take_l: 0.15 };
+  const EMOTE_SHOT = { heart: 2.6, shrug: 0.4, robot: 2.1 };
   function emoteThumb(id, k) {
     const pose = MibProfile.emotePose(id, EMOTE_SHOT[id] || 0.6) || new Array(18).fill(NaN), v = i => (Number.isNaN(pose[i]) ? 0 : pose[i]);
     // kierunek części (w dół) po obrotach X, Y, Z z modelu gry — widok z przodu: x w prawo, y w dół
