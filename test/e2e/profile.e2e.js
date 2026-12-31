@@ -123,7 +123,7 @@ function png(w, h, px) {
       const vs = await w.$$eval('#sel option', os => os.map(o => [o.value, o.textContent]));
       const mibV = require('../../lib/mibmod').MIB_VERSIONS;
       // wersja bez moda z rodziny, w której żadna wersja go nie ma (np. 1.9) — rodzina mieszana nie ma dopisku w nagłówku
-      const fam = v => v.split('.').slice(0, 2).join('.');
+      const fam = v => v.split('.').slice(0, v.startsWith('1.') ? 2 : 1).join('.'); // jak vpFam: 1.21, ale 26
       const no = vs.find(([v]) => !vs.some(([x]) => fam(x) === fam(v) && mibV.includes(x))), yes = vs.find(([v]) => mibV.includes(v));
       assert.ok(no && yes, 'na liście są wersje z modem MiB i bez niego: ' + JSON.stringify(vs.slice(0, 6)));
       assert.equal(no[1], no[0] + ' · bez moda MiB');

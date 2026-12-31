@@ -814,8 +814,8 @@ window.mibVersionPicker=vpOpen;
 const vqRec=()=>{try{const a=JSON.parse(localStorage.getItem('mibvrec')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch{return[]}};
 window.mibPlayed=v=>{try{localStorage.setItem('mibvrec',JSON.stringify([v,...vqRec().filter(x=>x!==v)].slice(0,6)))}catch{}vqRender()};
 function vqRender(){const all=[...$('sel').options].map(o=>o.value).sort((a,b)=>vpCmp(b,a)),cur=$('sel').value;if(!all.length)return;
- const rec=vqRec(),fav=vpFavs(),l=[...new Set([...rec,...fav,all[0],'1.8.9','1.21.11','1.20.1',cur])].filter(v=>all.includes(v)).slice(0,3);if(!l.includes(cur))l[l.length-1]=cur;
- const note=v=>v===rec[0]?'Ostatnio grana':fav.includes(v)?'Ulubiona':v===all[0]?'Najnowsza':v==='1.8.9'?'Klasyk PvP':MIBV&&!MIBV.has(v)?'bez moda MiB':'Z modem MiB';
+ const rec=vqRec(),fav=vpFavs(),l=[...new Set([...rec,...fav,all.find(v=>!MIBV||MIBV.has(v))||all[0],'1.8.9','1.21.11','1.20.1',cur])].filter(v=>all.includes(v)).slice(0,3);if(!l.includes(cur))l[l.length-1]=cur;
+ const note=v=>MIBV&&!MIBV.has(v)?'bez moda MiB':v===rec[0]?'Ostatnio grana':fav.includes(v)?'Ulubiona':v===all[0]?'Najnowsza':v==='1.8.9'?'Klasyk PvP':'Z modem MiB';
  $('vq').innerHTML=l.map(v=>`<button type="button" class="card vq-v${v===cur?' on':''}" data-v="${esc(v)}" aria-pressed="${v===cur}"><b>${esc(v)}</b><small>${esc(tr(note(v)))}</small></button>`).join('')+`<button type="button" class="card vq-v" id="vq-more" aria-haspopup="dialog"><b>${esc(tr('Inna wersja…'))}</b><small>${esc(all[all.length-1])} – ${esc(all[0])}</small></button>`}
 window.mibVq=vqRender;$('vq').onclick=e=>{const b=e.target.closest('.vq-v');if(!b)return;b.id==='vq-more'?vpOpen():vpPick(b.dataset.v)};
 $('sel').addEventListener('change',vqRender);new MutationObserver(vqRender).observe($('sel'),{childList:true});setTimeout(vqRender,0);
