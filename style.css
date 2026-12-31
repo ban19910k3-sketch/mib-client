@@ -1612,6 +1612,7 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 :root[data-style=grafit]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/grafit.jpg")}
 :root[data-style=lawenda]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/lawenda.jpg")}
 .t-halloween #hero img,.themed #hero img,:root[data-style]:not([data-style=custom]):not(.t-halloween):not(.themed) #hero img{filter:none;object-position:78% 82%}
+.t-halloween #hero img,.themed #hero img{object-position:76% 64%}
 .t-halloween .g-art img,.themed .g-art img,:root[data-style]:not([data-style=custom]) .g-art img{filter:blur(2px)}
 .t-halloween #hero::after,.themed #hero::after,:root[data-style]:not([data-style=custom]) #hero::after{background:linear-gradient(90deg,rgba(8,5,12,.8),rgba(8,5,12,.5) 30%,transparent 56%)}
 :is(.t-halloween,.themed,:root[data-style]:not([data-style=custom])) .hero-t :is(b,small){text-shadow:0 1px 10px rgba(0,0,0,.55)}
