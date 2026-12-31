@@ -393,12 +393,10 @@ ipcMain.handle('settings:get', () => ({ ...defaults(), ...rd('settings.json', {}
 let theme = '';
 ipcMain.handle('theme:set', (_, id) => { theme = THEME_IDS.includes(id) ? id : ''; });
 // Motyw launchera (od 0.36.0, Ustawienia → Wygląd) dla menu w grze: -Dmib.colors z 13 kolorami (styleGame w lib/profile.js), tylko poza świętami
-// i id gotowego motywu — jego scena jest też tłem ekranu tytułowego i ładowania gry (od 1.3.0, lib/scenes.js)
-let styleColors = '', styleScene = '';
+let styleColors = '';
 ipcMain.handle('style:set', (_, o) => {
-  const { colors: c, id } = o || {};
+  const { colors: c } = o || {};
   styleColors = /^[0-9a-f]{6}(,[0-9a-f]{6}){12}$/.test(String(c || '')) ? c : '';
-  styleScene = styleColors && /^[a-z]{2,24}$/.test(String(id || '')) ? id : '';
 });
 ipcMain.handle('settings:set', (_, s) => {
   const was = ({ ...defaults(), ...rd('settings.json', {}) }).invisible === true;
@@ -657,7 +655,7 @@ async function doLaunch(version, server, once = {}) {
       const peek = once.theme === 'none' || THEME_IDS.includes(once.theme), th = peek ? (once.theme === 'none' ? '' : once.theme) : theme;
       if (peek) send('log', 'Podgląd motywu w grze: ' + (th || 'bez święta') + ' (tylko to uruchomienie).');
       if (m.active) { opts.customArgs.push(...m.jvmArgs, '-Dmib.theme=' + (th || 'none'), ...(!th && !peek && styleColors ? ['-Dmib.colors=' + styleColors] : [])); mibDir = dirMib;
-        try { opts.customArgs.push(...require('./lib/scenes').sceneArgs({ id: th || (peek ? '' : styleScene), dir: __dirname, mibDir: dirMib, nativeImage })); }
+        try { opts.customArgs.push(...require('./lib/scenes').sceneArgs({ id: th, dir: __dirname, mibDir: dirMib, nativeImage })); }
         catch (e) { send('log', 'Scena motywu w grze pominięta: ' + e.message); }
       }
     } catch (e) { send('log', 'Mod MiB pominięty: ' + e.message); }

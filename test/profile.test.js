@@ -331,8 +331,9 @@ test('instalator zawiera wszystkie pliki ładowane przez launcher', () => {
     for (const m of fs.readFileSync(path.join(root, js), 'utf8').matchAll(/require\('\.\/([^']+)'\)/g)) need.add(m[1].endsWith('.js') ? m[1] : m[1] + '.js');
   }
   for (const m of fs.readFileSync(path.join(root, 'style.css'), 'utf8').matchAll(/url\("(motywy\/[^"]+)"\)/g)) { need.add(m[1]); assert.ok(fs.existsSync(path.join(root, m[1])), 'jest obraz ' + m[1]); }
-  // sceny do gry (od 1.3.0, lib/scenes.js): każde święto i każdy gotowy motyw
-  for (const id of [...P.THEME_IDS, ...Object.keys(P.STYLES).filter(i => i !== 'mib' && i !== 'custom')]) { const f = 'motywy/gra/' + id + '.jpg'; need.add(f); assert.ok(fs.existsSync(path.join(root, f)), 'jest scena do gry ' + id); }
+  // sceny do gry (od 1.3.0, lib/scenes.js): tylko święta — motywy kolorów nie mają własnych teł (decyzja właściciela)
+  for (const id of P.THEME_IDS) { const f = 'motywy/gra/' + id + '.jpg'; need.add(f); assert.ok(fs.existsSync(path.join(root, f)), 'jest scena do gry ' + id); }
+  assert.deepEqual(fs.readdirSync(path.join(root, 'motywy', 'gra')).map(f => f.replace('.jpg', '')).sort(), [...P.THEME_IDS].sort());
   const missing = [...need].filter(f => fs.existsSync(path.join(root, f)) && !packed(f));
   assert.deepEqual(missing, [], 'pliki spoza instalatora');
   assert.ok(need.has('themes.js') && packed('themes.js'));

@@ -3,7 +3,7 @@ package pl.mibclient.mod.core;
 import java.io.File;
 
 /**
- * Scena motywu w grze (od 1.3.0): obraz na cały ekran pod menu tytułowym i (przyciemniony) na ekranie ładowania. Obraz
+ * Scena święta w grze (od 1.3.0, tylko w czasie święta): obraz na cały ekran pod menu tytułowym i (przyciemniony) na ekranie ładowania. Obraz
  * przygotowuje launcher przed startem gry (scene.png i scene-load.png w folderze mib, id w -Dmib.scene), więc w pliku moda
  * go nie ma; bez obrazu wszystko wygląda jak dotąd (panorama gry i ozdoby święta).
  */
@@ -11,7 +11,7 @@ public final class Scenes {
 	private Scenes() {
 	}
 
-	/** Id sceny od launchera (święto albo motyw kolorów) albo "". */
+	/** Id sceny od launchera (święto) albo "". */
 	public static final String ID = id(System.getProperty("mib.scene"));
 	/** Czy scena jest już na ekranie tytułowym: ozdoby, które na niej są (choinka, dynie…), wtedy się nie rysują. */
 	public static volatile boolean title;

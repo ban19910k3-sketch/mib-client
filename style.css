@@ -1588,7 +1588,7 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 #modtabs h2{padding-bottom:9px}#modtabs .ptabs{border:0;margin:0}
 #mdrop{padding:7px 12px}#p-mods.drop #mdrop{padding:26px 12px}
 
-/* ===== Sceny motywów (od 1.3.0): każdy motyw i święto ma własny obraz w banerze i pod oknem logowania (motywy/<id>.jpg, Blender + GIMP) ===== */
+/* ===== Sceny świąt (od 1.3.0): każde święto ma własny obraz w banerze i pod oknem logowania (motywy/<id>.jpg, Blender + GIMP); poza świętami zawsze banner.jpg ===== */
 .t-halloween #hero img,.t-halloween .g-art img{content:url("motywy/halloween.jpg")}
 .t-niepodleglosc #hero img,.t-niepodleglosc .g-art img{content:url("motywy/niepodleglosc.jpg")}
 .t-boze #hero img,.t-boze .g-art img{content:url("motywy/boze.jpg")}
@@ -1600,22 +1600,9 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .t-dziendziecka #hero img,.t-dziendziecka .g-art img{content:url("motywy/dziendziecka.jpg")}
 .t-wakacje #hero img,.t-wakacje .g-art img{content:url("motywy/wakacje.jpg")}
 .t-urodzinymib #hero img,.t-urodzinymib .g-art img{content:url("motywy/urodzinymib.jpg")}
-:root[data-style=ocean]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/ocean.jpg")}
-:root[data-style=las]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/las.jpg")}
-:root[data-style=lawa]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/lawa.jpg")}
-:root[data-style=snieg]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/snieg.jpg")}
-:root[data-style=neon]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/neon.jpg")}
-:root[data-style=zachod]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/zachod.jpg")}
-:root[data-style=mieta]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/mieta.jpg")}
-:root[data-style=wisnia]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/wisnia.jpg")}
-:root[data-style=zloto]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/zloto.jpg")}
-:root[data-style=grafit]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/grafit.jpg")}
-:root[data-style=lawenda]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/lawenda.jpg")}
-.t-halloween #hero img,.themed #hero img,:root[data-style]:not([data-style=custom]):not(.t-halloween):not(.themed) #hero img{filter:none;object-position:78% 82%}
-.t-halloween #hero img,.themed #hero img{object-position:76% 64%}
-.t-halloween .g-art img,.themed .g-art img,:root[data-style]:not([data-style=custom]) .g-art img{filter:blur(2px)}
-.t-halloween #hero::after,.themed #hero::after,:root[data-style]:not([data-style=custom]) #hero::after{background:linear-gradient(90deg,rgba(8,5,12,.8),rgba(8,5,12,.5) 30%,transparent 56%)}
-:is(.t-halloween,.themed,:root[data-style]:not([data-style=custom])) .hero-t :is(b,small){text-shadow:0 1px 10px rgba(0,0,0,.55)}
-.sprev.sc-img{height:58px;background-size:cover;background-position:80% 70%}
-.sprev.sc-img>i:nth-child(1),.sprev.sc-img>i:nth-child(3){display:none}.sprev.sc-img>i:nth-child(2){left:7px;right:auto;top:auto;bottom:7px;width:20px;height:7px;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.t-halloween #hero img,.themed #hero img{filter:none;object-position:76% 64%}
+.t-halloween .g-art img,.themed .g-art img{filter:blur(2px)}
+.t-halloween #hero::after,.themed #hero::after{background:linear-gradient(90deg,rgba(8,5,12,.8),rgba(8,5,12,.5) 30%,transparent 56%)}
+:is(.t-halloween,.themed) .hero-t :is(b,small){text-shadow:0 1px 10px rgba(0,0,0,.55)}
+
 :root[data-style]:not([data-style=custom])[data-mode=light]:not(.t-halloween):not(.themed) .hero-t .mlogo{stroke:#fff}

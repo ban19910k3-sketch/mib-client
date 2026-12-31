@@ -131,10 +131,12 @@ tasks.matching { it.name == 'runClientGameTest' || it.name == 'runClient' }.conf
 if (project.hasProperty('mibTheme')) {
 	tasks.matching { it.name == 'runClientGameTest' || it.name == 'runClient' }.configureEach {
 		String th = project.property('mibTheme')
-		// scena motywu (od 1.3.0) jak od launchera; bez święta — motyw kolorów Neon
-		String sc = th == 'none' ? 'neon' : th
-		jvmArgs "-Dmib.theme=${th}", "-Dmib.scene=${sc}", "-Dmib.scenedir=${project.file('build/mib-scene').absolutePath}"
-		doFirst { MibPp.scene(rootProject.file("../motywy/gra/${sc}.jpg"), project.file('build/mib-scene')) }
+		// scena motywu (od 1.3.0) jak od launchera; bez święta (none) nie ma sceny
+		jvmArgs "-Dmib.theme=${th}"
+		if (th != 'none') {
+			jvmArgs "-Dmib.scene=${th}", "-Dmib.scenedir=${project.file('build/mib-scene').absolutePath}"
+			doFirst { MibPp.scene(rootProject.file("../motywy/gra/${th}.jpg"), project.file('build/mib-scene')) }
+		}
 	}
 }
 
