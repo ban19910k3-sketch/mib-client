@@ -814,7 +814,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		WIDE.remove(id);
 		MODELS.remove(id);
 		DynamicTexture t = TEXTURES.remove(id);
-		if (t != null) t.close();
+		if (t != null) {
+			// bez release: ono pyta zamkniętą teksturę o numer, a ta dostaje wtedy nowy — i błąd wraca
+			t.close();
+			return;
+		}
 		Minecraft.getInstance().getTextureManager().release(id);
 	}
 

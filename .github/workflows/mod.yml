@@ -6,7 +6,7 @@ name: Mod MiB
 
 on:
   push:
-    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/apt.sh', '.github/workflows/mirror.gradle']
+    paths: ['mod/**', 'lib/mibmod.js', 'lib/java.js', 'test/e2e/mods.e2e.js', 'test/e2e/forge.e2e.js', '.github/workflows/mod.yml', '.github/workflows/annotate.sh', '.github/workflows/retry.sh', '.github/workflows/assets.sh', '.github/workflows/apt.sh', '.github/workflows/mirror.gradle']
   workflow_dispatch:
     inputs:
       versions:
@@ -75,7 +75,7 @@ jobs:
       - name: Pobierz zasoby gry
         shell: bash
         working-directory: mod/${{ matrix.dir }}
-        run: bash ../../.github/workflows/retry.sh ../gradlew downloadAssets --stacktrace
+        run: bash ../../.github/workflows/retry.sh bash ../../.github/workflows/assets.sh ../gradlew downloadAssets --stacktrace
       - name: Test uruchomienia
         shell: bash
         working-directory: mod/${{ matrix.dir }}
@@ -148,13 +148,10 @@ jobs:
         working-directory: mod
         run: |
           bash ../.github/workflows/retry.sh bash -c 'set -o pipefail; ./gradlew -Pmc=${{ matrix.mc }} :mc-${{ matrix.mc }}:build --stacktrace $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
-      # do 1.19.4 spis zasobów ma minecraft.icns pod dwiema nazwami: Loom pobiera go dwa razy naraz do tego samego pliku .part
-      # i czasem sam sobie przeszkadza — ponowienie bez resztek .part
       - name: Pobierz zasoby gry
         shell: bash
         working-directory: mod
-        run: |
-          bash ../.github/workflows/retry.sh bash -c 'find ~/.gradle/caches/fabric-loom/assets -name "*.part" -delete 2>/dev/null; ./gradlew -Pmc=${{ matrix.mc }} :mc-${{ matrix.mc }}:downloadAssets --stacktrace'
+        run: bash ../.github/workflows/retry.sh bash ../.github/workflows/assets.sh ./gradlew -Pmc=${{ matrix.mc }} :mc-${{ matrix.mc }}:downloadAssets --stacktrace
       - name: Test w kliencie gry
         shell: bash
         working-directory: mod
@@ -224,6 +221,9 @@ jobs:
           name: zrzuty-${{ matrix.mc }}
           path: art
       - name: Gra z popularnymi modami
+        env:
+          # Node daje każdemu adresowi serwera 0,25 s na połączenie; na obciążonej maszynie to za mało (AggregateError w MCLC)
+          NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
         run: |
           JAR=$(find art -name "mib-mod-fabric-${{ matrix.mc }}.jar" 2>/dev/null | head -1)
           xvfb-run -a -s "-screen 0 1280x720x24" node test/e2e/mods.e2e.js "${{ matrix.mc }}" "$JAR"
