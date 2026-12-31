@@ -1,8 +1,9 @@
-<!-- 1.2.2 -->
-## Dodane
-- Kod serwera MiB, np. MiBClient#1234: pojawia się obok adresu serwera przez internet. Znajomi wpisują go zamiast długiego adresu.
-- Na stronie głównej jest nowy przycisk „Dołącz do serwera”. Wpisz w nim kod MiB albo zwykły adres, a launcher uruchomi grę na tym serwerze.
-
+<!-- 1.3.0 -->
 ## Zmienione
-- W czasie adwentu na stronie głównej jest jedna karta z przyciskiem „Otwórz kalendarz”. Nagrodę świąteczną odbierasz teraz w oknie kalendarza.
-- Naprawione: gdy gra była włączona, niektóre okna, np. kalendarz adwentowy, nie pojawiały się i ekran tylko się przyciemniał.
+- Nowy wygląd 154 kosmetyków: czapek, masek, skrzydeł, aur, petów, ogonów i plecaków. Rzeczy, które już masz, same dostają nowy wygląd. Peleryny zostają bez zmian.
+- Wszystkie czapki i maski ze sklepu są teraz prawdziwymi modelami 3D.
+- Wszystkie 16 emotek ma nowe, płynniejsze ruchy. Klaskanie naprawdę klaszcze, w tańcu rusza się całe ciało, a przy machaniu ręka nie wchodzi już w głowę.
+- Podgląd emotek w launcherze pokazuje dokładnie ten sam ruch co w grze.
+- Naprawione: na 1.8.9 i 1.12.2 nie było widać aur.
+- Naprawione: po ponownym założeniu skrzydła, czapka albo pet mogły zrobić się czarne (na części wersji od 1.16.5 do 1.21.4).
+- Naprawione: w podglądzie 3D w launcherze skrzydła wróżki były od przodu odwrócone.
