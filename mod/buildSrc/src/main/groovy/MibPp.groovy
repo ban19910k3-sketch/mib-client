@@ -161,7 +161,7 @@ class MibPp {
 		r << [/\be\.block\b(?!\s*\()/, 'e.getState()']
 		r << [/\be\.buttonstate\b(?!\s*\()/, 'e.isButtonstate()']
 		r << [/\be\.showAdvancedItemTooltips\b/, 'e.getFlags().isAdvanced()']
-		r << [/\be\.(type|resolution|gui|entityPlayer|entity|x|y|z|target|partialTicks|button|toolTip|left|right|farPlaneDistance|dwheel|subID|player|manager|itemStack|buttonList|mouseX|mouseY|message|displayname|newfov|renderer)\b(?!\s*\()/, 'GET']
+		r << [/\be\.(type|resolution|gui|entityPlayer|entity|x|y|z|target|partialTicks|renderPartialTicks|button|toolTip|left|right|farPlaneDistance|dwheel|subID|player|manager|itemStack|buttonList|mouseX|mouseY|message|displayname|newfov|renderer)\b(?!\s*\()/, 'GET']
 		return r
 	}
 
