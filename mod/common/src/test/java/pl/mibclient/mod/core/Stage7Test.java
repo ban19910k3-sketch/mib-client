@@ -28,15 +28,18 @@ class Stage7Test {
 				"kupione w kolejności sklepu, nieznane pominięte");
 		// te same liczby w test/profile.test.js (emotePose w launcherze — podgląd w sklepie)
 		float[] s = Emotes.pose("salute", 1.0);
-		assertEquals(-0.35f, s[Emotes.RIGHT_ARM], 1e-6);
-		assertEquals(-2.25f, s[Emotes.RIGHT_ARM + 2], 1e-6);
-		assertEquals(-0.12f, s[Emotes.HEAD], 1e-6);
+		assertEquals(-2.39f, s[Emotes.RIGHT_ARM], 1e-4);
+		assertEquals(-0.19f, s[Emotes.RIGHT_ARM + 1], 1e-4);
+		assertEquals(-0.1f, s[Emotes.HEAD], 1e-4);
 		assertTrue(Float.isNaN(s[Emotes.RIGHT_LEG]), "salut nie rusza nóg");
-		float[] r1 = Emotes.pose("robot", 0.1), r2 = Emotes.pose("robot", 0.4);
-		assertEquals((float) (-Math.PI / 2), r1[Emotes.RIGHT_ARM], 1e-6);
-		assertEquals(0f, r2[Emotes.RIGHT_ARM], 1e-6);
-		assertEquals(-0.4f, r2[Emotes.HEAD + 1], 1e-6);
-		assertEquals(-0.75f + 0.07f * (float) Math.sin(1.0 * Math.PI * 2 * 4), Emotes.pose("laugh", 1.0)[Emotes.RIGHT_ARM], 1e-5);
+		assertEquals(0.785f, Emotes.pose("heart", 2.5)[Emotes.RIGHT_ARM + 1], 1e-4);
+		assertEquals(0.17711f, Emotes.pose("shrug", 0.5)[Emotes.HEAD + 1], 1e-4);
+		assertEquals(-2.8f, Emotes.pose("think", 4)[Emotes.RIGHT_ARM], 1e-4);
+		assertEquals(-1.57f, Emotes.pose("robot", 0.4)[Emotes.RIGHT_ARM], 1e-4);
+		assertEquals(-0.6f, Emotes.pose("robot", 0.85)[Emotes.HEAD + 1], 1e-4);
+		assertEquals(-0.43704f + 0.06f * (float) Math.sin(1.1 * Math.PI * 9), Emotes.pose("laugh", 1.1)[Emotes.HEAD], 1e-4);
+		// zegar innego gracza trochę do przodu: czas przed startem nie wysypuje gry
+		for (String id : Emotes.SHOP) assertEquals(Emotes.pose(id, 0)[Emotes.RIGHT_ARM], Emotes.pose(id, -1)[Emotes.RIGHT_ARM], id);
 	}
 
 	@Test

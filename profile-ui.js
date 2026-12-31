@@ -623,7 +623,7 @@
     }
   }
   // Miniatura emotki (od 1.2.0): postać z przodu w pozie z emotePose (w chwili, w której ruch najlepiej widać), kolorem napisu
-  const EMOTE_SHOT = { shrug: 0.55, robot: 0.95, wave: 0.12, cheer: 0.12, floss: 0.18, take_l: 0.15 };
+  const EMOTE_SHOT = { heart: 2.6, shrug: 0.4, robot: 2.1, wave: 0.12, cheer: 0.12, floss: 0.18, take_l: 0.15 };
   function emoteThumb(id, k) {
     const pose = MibProfile.emotePose(id, EMOTE_SHOT[id] || 0.6) || new Array(18).fill(NaN), v = i => (Number.isNaN(pose[i]) ? 0 : pose[i]);
     // kierunek części (w dół) po obrotach X, Y, Z z modelu gry — widok z przodu: x w prawo, y w dół

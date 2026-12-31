@@ -63,8 +63,130 @@ public final class Emotes {
 		return p;
 	}
 
+	// ===== emotki ze sklepu (ruchy od 1.3.0; te same liczby w EMOTE_KEYS i EMOTE_ROBOT w lib/profile.js launchera) =====
+	// Klatki: czas, głowa XYZ, tułów XYZ, prawa ręka XYZ, lewa ręka XYZ; nogi zostają z gry.
+	/** Wyprostowanie, dłoń szybko do skroni, trzymanie, energiczne opuszczenie. */
+	private static final double[][] SALUTE = {
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			{0.15, 0.06, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0.05},
+			{0.34, -0.16, 0, 0, -0.04, 0, 0, -2.47, -0.15, 0, 0, 0, -0.03},
+			{0.46, -0.1, 0, 0, -0.03, 0, 0, -2.39, -0.19, 0, 0, 0, 0},
+			{1.75, -0.1, 0, 0, -0.03, 0, 0, -2.39, -0.19, 0, 0, 0, 0},
+			{1.95, 0.1, 0, 0, 0.03, 0, 0, -0.5, 0.1, 0, 0, 0, 0},
+			{2.1, 0.02, 0, 0, 0, 0, 0, 0.12, 0.1, 0, 0, 0, 0},
+			{2.25, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0},
+			{2.6, 0, 0, 0, 0, 0, 0, 0, 0.1, 0, 0, 0, 0.05},
+	};
+	/** Dłonie na piersi, dwa podwójne uderzenia serca, potem szeroko otwarte ręce. */
+	private static final double[][] HEART = {
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			{0.3, 0.22, 0, 0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{0.42, 0.12, 0, 0.1, -0.05, 0, 0, -1.42, -0.31, 0, -1.19, 0.31, 0},
+			{0.56, 0.22, 0, 0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{0.68, 0.14, 0, 0.1, -0.05, 0, 0, -1.42, -0.31, 0, -1.19, 0.31, 0},
+			{0.86, 0.22, 0, 0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{1.3, 0.22, 0, -0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{1.42, 0.12, 0, -0.1, -0.05, 0, 0, -1.42, -0.31, 0, -1.19, 0.31, 0},
+			{1.56, 0.22, 0, -0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{1.68, 0.14, 0, -0.1, -0.05, 0, 0, -1.42, -0.31, 0, -1.19, 0.31, 0},
+			{1.86, 0.22, 0, 0, 0.05, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+			{2.2, -0.15, 0, 0, -0.08, 0, 0, -1.98, 0.71, 0, -1.98, -0.71, 0},
+			{2.8, -0.18, 0, 0.08, -0.08, 0, 0, -2.07, 0.86, 0, -2.07, -0.86, 0},
+			{3.3, 0.22, 0, 0.1, 0.02, 0, 0, -1.35, -0.83, 0, -1.1, 0.83, 0},
+	};
+	/** „nie wiem”: głowa raz na jedną, raz na drugą stronę i kręcenie głową. */
+	private static final double[][] SHRUG = {
+			{0, 0, 0, 0, 0, 0, 0, 0, 0.9, 0, 0, -0.9, 0},
+			{0.18, 0.05, 0, 0.28, -0.04, 0, 0, -1.47, 0.86, 0, -1.47, -0.86, 0},
+			{0.32, 0.05, 0, 0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{0.6, 0.05, 0.25, 0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{0.85, 0.05, -0.25, 0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{1.1, 0.05, 0, 0.2, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{1.4, 0, 0, 0, 0, 0, 0, 0, 0.9, 0, 0, -0.9, 0},
+			{1.6, 0, 0, 0, 0, 0, 0, 0, 0.9, 0, 0, -0.9, 0},
+			{1.78, 0.05, 0, -0.28, -0.04, 0, 0, -1.47, 0.86, 0, -1.47, -0.86, 0},
+			{1.92, 0.05, 0, -0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{2.2, 0.05, -0.25, -0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{2.45, 0.05, 0.25, -0.24, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{2.7, 0.05, 0, -0.2, -0.03, 0, 0, -1.31, 0.86, 0, -1.31, -0.86, 0},
+			{3, 0, 0, 0, 0, 0, 0, 0, 0.9, 0, 0, -0.9, 0},
+			{3.2, 0, 0, 0, 0, 0, 0, 0, 0.9, 0, 0, -0.9, 0},
+	};
+	/** Dłoń pod brodą, postukiwanie, rozglądanie się i pomysł — ręka w górę. */
+	private static final double[][] THINK = {
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			{0.35, 0.12, 0.1, 0.14, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{0.8, 0.12, 0.1, 0.14, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{0.92, 0.14, 0.1, 0.14, 0, 0, 0, -1.55, -0.7, 0, -1.13, 1.01, 0},
+			{1.04, 0.12, 0.1, 0.14, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{1.16, 0.14, 0.1, 0.14, 0, 0, 0, -1.55, -0.7, 0, -1.13, 1.01, 0},
+			{1.28, 0.12, 0.1, 0.14, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{1.8, -0.22, -0.4, 0.1, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{2.4, -0.22, -0.4, 0.1, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{2.9, -0.2, 0.4, -0.08, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{3.3, -0.2, 0.4, -0.08, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+			{3.45, 0.15, 0, 0, 0.03, 0, 0, -1.12, -0.24, 0, -1.13, 1.01, 0},
+			{3.62, -0.2, 0, 0, -0.05, 0, 0, -2.95, -0.1, 0, -0.1, 0, -0.1},
+			{3.74, -0.14, 0, 0, -0.04, 0, 0, -2.8, -0.1, 0, -0.1, 0, -0.1},
+			{4.45, -0.14, 0, 0.05, -0.04, 0, 0, -2.8, -0.1, 0, -0.1, 0, -0.1},
+			{4.68, 0.05, 0, 0.05, 0, 0, 0, -1.03, -0.24, 0, -0.5, 0.4, 0},
+			{5, 0.12, 0.1, 0.14, 0, 0, 0, -1.66, -0.7, 0, -1.13, 1.01, 0},
+	};
+	/** Ręce na brzuchu i głowa w tył, potem zgięcie do przodu i klepanie się po udzie. */
+	private static final double[][] LAUGH = {
+			{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+			{0.25, -0.4, 0, 0.05, -0.08, 0, 0, -0.93, -0.73, 0, -0.93, 0.73, 0},
+			{0.9, -0.45, 0, -0.08, -0.1, 0, 0, -0.93, -0.73, 0, -0.93, 0.73, 0},
+			{1.5, -0.4, 0, 0.08, -0.08, 0, 0, -0.93, -0.73, 0, -0.93, 0.73, 0},
+			{1.8, 0.45, 0, 0.06, 0.18, 0, 0, -1.5, 0, 0, -0.93, 0.73, 0},
+			{1.95, 0.45, 0, 0.06, 0.18, 0, 0, -0.45, 0, 0, -0.93, 0.73, 0},
+			{2.15, 0.38, 0, -0.06, 0.18, 0, 0, -1.4, 0, 0, -0.93, 0.73, 0},
+			{2.3, 0.45, 0, 0.06, 0.18, 0, 0, -0.45, 0, 0, -0.93, 0.73, 0},
+			{2.5, 0.38, 0, 0.06, 0.18, 0, 0, -1.4, 0, 0, -0.93, 0.73, 0},
+			{2.65, 0.45, 0, 0.06, 0.18, 0, 0, -0.45, 0, 0, -0.93, 0.73, 0},
+			{3, 0.3, 0, 0, 0.1, 0, 0, -0.93, -0.73, 0, -0.93, 0.73, 0},
+			{3.4, -0.4, 0, 0.05, -0.08, 0, 0, -0.93, -0.73, 0, -0.93, 0.73, 0},
+	};
+	/** Robot: 8 póz (głowa, tułów, prawa i lewa ręka) co 0,45 s. */
+	private static final double[][] ROBOT = {
+			{0, 0.6, 0, 0, 0.15, 0, -1.57, 0, 0, 0, 0, 0},
+			{0, -0.6, 0, 0, -0.15, 0, 0, 0, 0, -1.57, 0, 0},
+			{0, 0, 0, 0, 0, 0, -1.57, 0, 0, -1.57, 0, 0},
+			{0, 0, 0.3, 0, 0, 0, -1.57, 1.57, 0, -1.57, -1.57, 0},
+			{0, 0.6, 0, 0, 0.15, 0, -3.14, 0, 0, 0, 0, 0},
+			{0, -0.6, 0, 0, -0.15, 0, 0, 0, 0, -3.14, 0, 0},
+			{0, 0, -0.3, 0, 0, 0, -1.57, 1.57, 0, -1.57, -1.57, 0},
+			{0.35, 0, 0, 0, 0, 0, -0.4, 0, 0, -0.4, 0, 0},
+	};
+
+	/** Poza między klatkami; po ostatniej ruch wraca do chwili loop. */
+	private static float[] keys(double[][] k, double loop, double t) {
+		double end = k[k.length - 1][0];
+		if (t >= end) t = loop + (t - loop) % (end - loop);
+		int i = 0;
+		while (i < k.length - 2 && t >= k[i + 1][0]) i++;
+		double u = Math.min(1, Math.max(0, (t - k[i][0]) / (k[i + 1][0] - k[i][0]))), e = u * u * (3 - 2 * u);
+		float[] p = keep();
+		for (int j = 0; j < 12; j++) p[j] = (float) (k[i][j + 1] + (k[i + 1][j + 1] - k[i][j + 1]) * e);
+		return p;
+	}
+
+	/** Szybki skok do następnej pozy robota i małe drgnięcie po nim. */
+	private static float[] robot(double t) {
+		int n = (int) Math.floor(t / 0.45);
+		double u = t / 0.45 - n, q = Math.min(1, u / 0.28);
+		double e = u < 0.28 ? q * q * (3 - 2 * q) : 1 + 0.06 * Math.sin((u - 0.28) * 30) * Math.max(0, 1 - (u - 0.28) / 0.35);
+		float[] p = keep();
+		for (int j = 0; j < 12; j++) {
+			double a = n == 0 ? 0 : ROBOT[(n + 7) % 8][j];
+			p[j] = (float) (a + (ROBOT[n % 8][j] - a) * e);
+		}
+		return p;
+	}
+
 	/** Ułożenie ciała dla emotki id w chwili t albo null, gdy nie ma takiej emotki. */
 	public static float[] pose(String id, double t) {
+		t = Math.max(0, t); // zegar innego gracza może być chwilę do przodu
 		double s = Math.sin(t * Math.PI * 4);
 		// wejście w pozę w ułamku sekundy (tam, gdzie poza się nie powtarza)
 		double in = Math.min(1, t / 0.2);
@@ -118,49 +240,20 @@ public final class Emotes {
 			set(p, HEAD, 0.45 * in, 0.18 * Math.sin(t * Math.PI * 1.6), 0);
 			return p;
 		}
-		// ===== emotki ze sklepu (od 1.2.0; te same liczby w emotePose w lib/profile.js launchera — podgląd w sklepie) =====
-		if ("salute".equals(id)) {
-			// dłoń przy czole z boku, głowa lekko w górę
-			float[] p = keep();
-			set(p, RIGHT_ARM, -0.35 * in, -0.3 * in, -2.25 * in);
-			set(p, LEFT_ARM, 0, 0, 0);
-			set(p, HEAD, -0.12 * in, 0, 0);
-			return p;
-		}
-		if ("heart".equals(id)) {
-			// ręce nad głową złożone w serce, które bije
-			double b = 0.06 * Math.max(0, Math.sin(t * Math.PI * 2 * 1.2));
-			float[] p = arms(-2.75 * in, -0.42 * in - b, -2.75 * in, 0.42 * in + b);
-			set(p, HEAD, -0.15 * in, 0, 0);
-			return p;
-		}
-		if ("shrug".equals(id)) {
-			// ręce lekko przed siebie i w bok, głowa przechylona — co sekundę od nowa
-			double k = Math.abs(Math.sin(t * Math.PI * 0.9));
-			float[] p = arms(-0.55 * k, 0.55 * k, -0.55 * k, -0.55 * k);
-			set(p, HEAD, 0, 0, 0.22 * k);
-			return p;
-		}
-		if ("think".equals(id)) {
-			// prawa dłoń przy brodzie, lewa ręka pod łokciem, głowa przechylona i kiwa się powoli
-			float[] p = arms(-1.95 * in, -0.75 * in, -0.75 * in, 0.55 * in);
-			set(p, HEAD, 0.12 * in, 0.18 * in, 0.12 * in + 0.05 * Math.sin(t * Math.PI));
-			return p;
-		}
-		if ("robot".equals(id)) {
-			// ruchy skokowe co 0,3 s: ręce na zmianę zgięte do przodu i w górę, głowa w lewo i w prawo
-			int step = (int) Math.floor(t / 0.3) % 4;
-			double[] r = {-Math.PI / 2, 0, -Math.PI / 2, -Math.PI}, l = {0, -Math.PI / 2, -Math.PI, -Math.PI / 2};
-			float[] p = arms(r[step], 0, l[step], 0);
-			set(p, HEAD, 0, step % 2 == 0 ? 0.4 : -0.4, 0);
-			return p;
-		}
+		// ===== emotki ze sklepu =====
+		if ("salute".equals(id)) return keys(SALUTE, 0.15, t);
+		if ("heart".equals(id)) return keys(HEART, 0.3, t);
+		if ("shrug".equals(id)) return keys(SHRUG, 0, t);
+		if ("think".equals(id)) return keys(THINK, 0.35, t);
+		if ("robot".equals(id)) return robot(t);
 		if ("laugh".equals(id)) {
-			// ręce na brzuchu, głowa odchylona do tyłu i trzęsie się ze śmiechu
-			double sh = 0.07 * Math.sin(t * Math.PI * 2 * 4);
-			float[] p = arms(-0.75 * in + sh, -0.45 * in, -0.75 * in - sh, 0.45 * in);
-			set(p, HEAD, -0.35 * in + sh, 0, 0);
-			set(p, BODY, -0.05 * in, 0, 0);
+			// całe ciało trzęsie się ze śmiechu
+			float[] p = keys(LAUGH, 0.25, t);
+			double sh = 0.06 * Math.min(1, t / 0.25) * Math.sin(t * Math.PI * 9);
+			p[HEAD] += sh;
+			p[BODY] += sh / 3;
+			p[RIGHT_ARM] += sh;
+			p[LEFT_ARM] += sh;
 			return p;
 		}
 		if ("zombie".equals(id)) {
