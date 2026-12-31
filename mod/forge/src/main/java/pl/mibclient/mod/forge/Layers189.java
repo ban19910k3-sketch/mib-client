@@ -364,6 +364,8 @@ final class Layers189 {
 			GlStateManager.pushMatrix();
 			GlStateManager.translate(e.x, e.y, e.z);
 			GlStateManager.disableLighting();
+			// po narysowaniu postaci gra znów ukrywa tylne ściany, a obrazek obrócony do kamery jest właśnie tyłem
+			GlStateManager.disableCull();
 			GlStateManager.enableBlend();
 			GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 			GlStateManager.depthMask(false);
@@ -376,7 +378,7 @@ final class Layers189 {
 				GlStateManager.pushMatrix();
 				GlStateManager.translate(p[o] / 16f, p[o + 1] / 16f, p[o + 2] / 16f);
 				GlStateManager.rotate(-rm.playerViewY, 0f, 1f, 0f);
-				GlStateManager.rotate(rm.playerViewX, 1f, 0f, 0f);
+				GlStateManager.rotate(Label189.pitch(Minecraft.getMinecraft()), 1f, 0f, 0f);
 				GlStateManager.color(1f, 1f, 1f, p[o + 5]);
 				wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
 				wr.pos(-half, -half, 0).tex(u1, v1).endVertex();
@@ -389,6 +391,7 @@ final class Layers189 {
 			GlStateManager.color(1f, 1f, 1f, 1f);
 			GlStateManager.depthMask(true);
 			GlStateManager.disableBlend();
+			GlStateManager.enableCull();
 			GlStateManager.enableLighting();
 			GlStateManager.popMatrix();
 		}

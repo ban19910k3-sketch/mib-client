@@ -1017,6 +1017,9 @@ insert into auth.users (id, email, encrypted_password, raw_user_meta_data) value
   ('99999999-9999-9999-9999-999999999999', 'shop2@test.pl', 'x', '{"nick":"Kumpel"}');
 -- kolekcja Halloween jest na sprzedaż tylko w czasie święta (od 0.25.0): tu bez kolekcji, żeby test nie zależał od daty
 update public.themes set items = '{}' where id = 'halloween';
+-- i bez okazji dnia: 31.12.2026 Dynia była o 25% tańsza i test padał (okazje sprawdza część 1.2.0 niżej)
+alter function private.deal_ids(date) rename to deal_ids_prawdziwe;
+create function private.deal_ids(p_day date) returns text[] language sql stable as $$ select '{}'::text[] $$;
 insert into public.cosmetics (id, name, type) values ('shop_test_hat', 'Testowa czapka', 'hat');
 set role authenticated;
 set request.jwt.claim.sub = '88888888-8888-8888-8888-888888888888';
@@ -1132,6 +1135,8 @@ begin
 end $$;
 -- 1.2.0: rzadkość, kolory, okazje dnia, lista życzeń, prezent z datą dostarczenia
 reset role;
+drop function private.deal_ids(date);
+alter function private.deal_ids_prawdziwe(date) rename to deal_ids;
 select set_config('test.c8', coins::text, false) from public.profiles where id = '88888888-8888-8888-8888-888888888888';
 insert into public.cosmetics (id, name, type, price, texture) values
   ('t12_cape_a', 'A', 'cape', 400, 'data:image/png;base64,AAAA'), ('t12_cape_b', 'B', 'cape', 400, 'data:image/png;base64,AAAA'),
@@ -1153,7 +1158,7 @@ do $$
 declare s json := public.shop(); d text; p integer; c0 integer; r json;
 begin
   assert (select count(*) from json_array_elements(s -> 'items') x where (x ->> 'deal')::boolean) = 4, 'cztery okazje dnia';
-  select x ->> 'id', (x ->> 'price')::int into d, p from json_array_elements(s -> 'items') x where (x ->> 'deal')::boolean and not (x ->> 'owned')::boolean limit 1;
+  select x ->> 'id', (x ->> 'price')::int into d, p from json_array_elements(s -> 'items') x where (x ->> 'deal')::boolean and not (x ->> 'owned')::boolean and x ->> 'id' <> 't12_cape_b' limit 1;
   assert p = (select round(price * 0.75) from public.cosmetics where id = d), 'okazja 25% taniej';
   assert (select x ->> 'rarity' from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_a') = 'epic', 'rzadkość w sklepie';
   assert (select (x ->> 'colors')::int from json_array_elements(s -> 'items') x where x ->> 'id' = 't12_cape_a') = 2, 'liczba kolorów w sklepie';

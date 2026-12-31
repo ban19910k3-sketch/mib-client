@@ -33,7 +33,7 @@ final class Label189 {
 	//#endif
 
 	/** Pochylenie napisu do kamery; od 1.12 w widoku z przodu (F5 dwa razy) odwrócone jak w grze. */
-	private static float pitch(Minecraft c) {
+	static float pitch(Minecraft c) {
 		float x = c.getRenderManager().playerViewX;
 		//#if MC >= 1.12
 		if (c.gameSettings.thirdPersonView == 2) x = -x;
