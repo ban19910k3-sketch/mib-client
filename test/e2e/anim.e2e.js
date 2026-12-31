@@ -133,10 +133,10 @@ const ok = m => console.log('PASS', m);
       await w.click('#mbak'); await w.click('#cfm .mbk-list .b'); // „Zrób kopię teraz”
       await w.waitForSelector('.toast:has-text("Zapisano kopię modów")');
       await w.click('#mlist .mrow .b.u');
-      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow span:first-child')].map(x => x.textContent).join() === 'zoomify-2.13.jar');
+      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow[data-f]')].map(x => x.dataset.f).join() === 'zoomify-2.13.jar');
       await w.click('#mbak'); await w.waitForSelector('#cfm .mbk-list [data-id]');
       await w.click('#cfm .mbk-list [data-id]'); await w.click('#cfm .mbk-list [data-id]'); // dwa kliknięcia: „Na pewno? Przywróć”
-      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow span:first-child')].map(x => x.textContent).join() === 'zoomify-2.14.jar');
+      await w.waitForFunction(() => [...document.querySelectorAll('#mlist .mrow[data-f]')].map(x => x.dataset.f).join() === 'zoomify-2.14.jar');
       await w.evaluate(() => { setNolog(true); logged = false; });
       await w.click('.nav[data-p="home"]');
       ok('3c mody: cofnięcie aktualizacji i kopia folderu mods');

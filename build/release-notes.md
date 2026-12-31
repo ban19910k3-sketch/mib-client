@@ -1,5 +1,8 @@
 <!-- 1.3.0 -->
 ## Zmienione
+- Każdy motyw i każde święto ma własny obraz na stronie głównej, np. podwodne ruiny, neonowe miasto albo chatkę w śniegu, zamiast tego samego obrazka w innym kolorze.
+- Nowa zakładka Mody: większe szukanie, przycisk „Więcej FPS”, filtry schowane pod jednym przyciskiem i od razu widać, które mody już masz.
+- W Zainstalowanych widać nazwy modów zamiast nazw plików. Mody włączasz przełącznikiem, a pliki dodasz też przyciskiem.
 - Nowy wygląd 154 kosmetyków: czapek, masek, skrzydeł, aur, petów, ogonów i plecaków. Rzeczy, które już masz, same dostają nowy wygląd. Peleryny zostają bez zmian.
 - Wszystkie czapki i maski ze sklepu są teraz prawdziwymi modelami 3D.
 - Wszystkie 16 emotek ma nowe, płynniejsze ruchy. Klaskanie naprawdę klaszcze, w tańcu rusza się całe ciało, a przy machaniu ręka nie wchodzi już w głowę.
@@ -8,3 +11,5 @@
 - Naprawione: po ponownym założeniu skrzydła, czapka albo pet mogły zrobić się czarne (na części wersji od 1.16.5 do 1.21.4).
 - Naprawione: w podglądzie 3D w launcherze skrzydła wróżki były od przodu odwrócone.
 - Naprawione w modzie: Color saturation i Motion blur nie działały na 1.21.9, 1.21.10 i 1.21.11, a włączone razem na innych wersjach psuły kolory.
+## Usunięte
+- Zmienianie ikony i koloru wersji gry.

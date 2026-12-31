@@ -1489,8 +1489,6 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .mdl-rate .stars button:focus-visible{outline:2px solid var(--am);outline-offset:1px}
 .mrow .bad{flex:none;font-size:11px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#ef4444 16%,transparent);color:#f87171;cursor:help}
 /* Panel admina (od 1.2.0 kilkanaście zakładek): zakładki w kilku rzędach zamiast przesuwania całej strony w bok */
-#admin-box>.seg{flex-wrap:wrap}
-#admin-box>.seg button{white-space:nowrap}
 .emo-thumb{max-height:100%;max-width:100%}
 /* Serwer dla znajomych (od 1.2.0) */
 #cfm .m:has(.srv){width:min(660px,92vw)}
@@ -1503,20 +1501,7 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .srv-addr{font-size:13px;line-height:1.5}
 .srv-con{background:var(--void);border:1px solid var(--edge);border-radius:var(--r-sm);padding:8px;height:160px;overflow:auto;font:11px/1.45 ui-monospace,Consolas,monospace;color:var(--t2);white-space:pre-wrap;user-select:text;margin:0}
 .srv-row input{flex:1;min-width:160px}
-/* Ikona i kolor wersji (od 1.2.0, pomysł „Ikona instancji”) */
-.vico{display:grid;place-items:center;width:50px;height:50px;flex:none}
-#center.vc{box-shadow:inset 4px 0 0 var(--vc)}
-.vp-v[style*="--vc"]{box-shadow:inset 3px 0 0 var(--vc)}
-.vp-row .vico-s{flex:none}
 .vinfo .vrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.vinfo .vlook{padding:7px 10px;font-size:13px}
-.vinfo .vlook svg{width:24px;height:24px}
-.vlook-box{display:flex;flex-direction:column;gap:8px;text-align:left}
-.vl-icons,.vl-colors{display:flex;flex-wrap:wrap;gap:6px}
-.vl-i{width:40px;height:40px;display:grid;place-items:center;border-radius:var(--r-sm);border:1px solid var(--edge);background:var(--slab2);color:var(--t);cursor:pointer;padding:0}
-.vl-i.on,.vl-c.on{outline:2px solid var(--am);outline-offset:1px}
-.vl-c{width:28px;height:28px;border-radius:50%;border:1px solid var(--edge2);background:var(--slab2);cursor:pointer;padding:0}
-.vl-none{color:var(--t2);font-size:16px}
 /* Serwer dla znajomych przez internet (od 1.2.1): adres do skopiowania, powód błędu */
 .srv-addr>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 .srv-pub{font:600 13px ui-monospace,Consolas,monospace;background:var(--slab2);border:1px solid var(--edge);border-radius:var(--r-sm);padding:3px 8px;user-select:all;overflow-wrap:anywhere}
@@ -1535,3 +1520,101 @@ html.gaming .ov.on .m,html.gaming #upd.on .m,html.gaming #unlock,html.gaming #un
 .adv-gift-t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:180px}.adv-gift-t small:first-child{color:#fde68a;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
 .adv-gift-t b{font-size:14px;color:var(--hi)}
 .adv-gift-note{font-size:12px;color:#fde68a}
+
+/* ===== Zakładka Mody (od 1.3.0): duże szukanie, szybki wybór, filtry schowane pod przyciskiem, lista z nazwami i przełącznikami ===== */
+.mbar{display:flex;gap:10px;align-items:stretch;flex:none}
+.msearch{position:relative;flex:1;min-width:0}
+.msearch svg{position:absolute;left:13px;top:50%;translate:0 -50%;width:24px;height:24px;color:var(--m);pointer-events:none}
+.msearch input{width:100%;height:46px;padding:0 14px 0 46px;font-size:15px}
+.mbar>.b{flex:none;white-space:nowrap}
+#h-ver b{color:var(--am-hi)}
+.hquick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px;flex:none}
+.hmore{margin-left:auto}.hmore[aria-expanded=true]{color:var(--t);border-color:var(--am)}
+.hmore em{font-style:normal;margin-left:7px;padding:0 7px;border-radius:999px;background:var(--am);color:#fff;font-size:11px}
+#hfil{align-items:end;gap:12px 14px;padding:14px;margin:8px 0 6px;background:var(--slab);border:1px solid var(--edge);border-radius:var(--r-sm)}
+#hfil>label:not(.hsw){display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--m)}
+#hfil .hsw{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--t);cursor:pointer;padding:6px 0}
+#h-reset{margin-left:auto}
+#hres{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:10px;align-content:start;padding-top:8px}
+#hres .hc{margin:0;gap:13px;padding:13px 14px;cursor:pointer;align-items:flex-start}
+#hres .hc img{border-radius:10px}
+.hc .hc-t{flex:1;min-width:0;padding:0}
+.hc-t>b{display:block;font-size:15px;padding-right:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hc .hc-d{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;min-height:2.8em}
+.hc-m{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:6px;padding-right:112px;font-size:12px}.hc-m .mut{margin:0}
+#hres .hgo{position:absolute;right:12px;bottom:11px}
+#hres .hgo.have{background:color-mix(in srgb,#22c55e 15%,transparent);border-color:transparent;color:#4ade80}
+#hres .hfav{opacity:.55}#hres .hc:hover .hfav,#hres .hfav.on{opacity:1}
+.mbar2{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 8px;flex:none}
+#mhead{display:flex;align-items:baseline;gap:10px;font-size:15px}
+#mu{flex:none;max-height:38%;overflow:auto}
+#mu:has(.mu-h){padding:12px;margin-bottom:10px;border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--am) 45%,transparent);background:var(--tint)}
+.mu-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#mu .card.mu{margin:4px 0 0;padding:7px 10px}
+#mlist{display:flex;flex-direction:column;gap:7px}
+#mlist .mrow{align-self:stretch;max-width:none;align-items:center;gap:13px;margin:0;padding:10px 12px;flex:none}
+.mrow .mi{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--tint);color:var(--am-hi);font-style:normal;font-weight:700;font-size:16px}
+.mrow.mib .mi{background:var(--am);color:#fff}
+#mlist .mt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mt b,.mt small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mt b{font-size:14px}.mt small{font-size:12px;color:var(--m)}
+.mrow.off .mi,.mrow.off .mt{opacity:.5}
+.ms{display:flex;align-items:center;gap:9px;cursor:pointer;flex:none}.ms small{font-size:12px;color:var(--m);min-width:66px;text-align:right}
+.md{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:9px;background:none;color:var(--m);cursor:pointer;flex:none}
+.md svg{width:24px;height:24px}.md:hover{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+#mdrop{flex:none;margin:10px 0 0}
+/* ===== Panel admina (od 1.3.0): menu w grupach po lewej, nagłówek z opisem zakładki, „Start” ===== */
+#p-admin #admin-box{max-width:none}
+.apanel{display:grid;grid-template-columns:190px minmax(0,1fr);gap:26px;align-items:start}
+.anav{position:sticky;top:0;display:flex;flex-direction:column;gap:7px;padding:11px 10px;background:var(--slab);border:1px solid var(--edge);border-radius:var(--r)}
+.anav-t{padding:0 10px;font-size:15px}
+.anav-g{display:flex;flex-direction:column;gap:2px}.anav-g>small{padding:0 10px 1px;font-size:11.5px;color:var(--m)}
+.anav button{display:flex;align-items:center;gap:10px;width:100%;padding:3px 10px;border:0;border-radius:9px;background:none;color:var(--m);font:inherit;font-size:13.5px;font-weight:600;text-align:left;cursor:pointer}
+.anav svg{width:24px;height:24px;flex:none}
+.anav button:hover{background:var(--slab2);color:var(--t)}.anav button.on{background:var(--tint);color:var(--am-hi)}
+.anav em{margin-left:auto;font-style:normal;color:var(--am-hi);font-variant-numeric:tabular-nums}
+.amain{min-width:0}.ahead{padding-bottom:12px;border-bottom:1px solid var(--edge);margin-bottom:6px}.ahead p{margin-top:5px;font-size:13.5px}
+.atodos{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;padding-top:4px}
+.atodo{display:flex;flex-direction:column;gap:4px;padding:15px 16px;text-align:left;font:inherit;color:var(--m);background:var(--slab);border:1px solid var(--edge);border-radius:var(--r-sm);cursor:pointer}
+.atodo b{font-size:28px;line-height:1.05;font-variant-numeric:tabular-nums}.atodo span{font-size:13.5px;font-weight:600;color:var(--t)}.atodo small{font-size:12px}
+.atodo.on{background:var(--tint);border-color:color-mix(in srgb,var(--am) 50%,transparent)}.atodo.on b,.atodo.on small{color:var(--am-hi)}
+.atodo:hover,.aq:hover{border-color:var(--am)}
+.aquick{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:9px;padding-top:4px}
+.aq{display:flex;align-items:center;gap:13px;padding:12px 14px;text-align:left;font:inherit;color:var(--t);background:var(--slab);border:1px solid var(--edge);border-radius:var(--r-sm);cursor:pointer}
+.aq svg{width:24px;height:24px;flex:none;color:var(--am-hi)}.aq span{display:flex;flex-direction:column;gap:2px}.aq b{font-size:14px}.aq small{font-size:12px;color:var(--m)}
+@media (max-width:1000px){.apanel{grid-template-columns:160px minmax(0,1fr);gap:16px}}
+#admin-tab>p.lead,#admin-tab>p.mut{color:var(--m);font-size:13px}
+.hc-m .hrate,.hc-m .hrate b{display:inline;white-space:nowrap;font-size:12px}
+#main:has(#p-hub.on,#p-mods.on) #modtabs{display:flex;align-items:end;gap:26px;border-bottom:1px solid var(--edge)}
+#modtabs h2{padding-bottom:9px}#modtabs .ptabs{border:0;margin:0}
+#mdrop{padding:7px 12px}#p-mods.drop #mdrop{padding:26px 12px}
+
+/* ===== Sceny motywów (od 1.3.0): każdy motyw i święto ma własny obraz w banerze i pod oknem logowania (motywy/<id>.jpg, Blender + GIMP) ===== */
+.t-halloween #hero img,.t-halloween .g-art img{content:url("motywy/halloween.jpg")}
+.t-niepodleglosc #hero img,.t-niepodleglosc .g-art img{content:url("motywy/niepodleglosc.jpg")}
+.t-boze #hero img,.t-boze .g-art img{content:url("motywy/boze.jpg")}
+.t-sylwester #hero img,.t-sylwester .g-art img{content:url("motywy/sylwester.jpg")}
+.t-walentynki #hero img,.t-walentynki .g-art img{content:url("motywy/walentynki.jpg")}
+.t-wielkanoc #hero img,.t-wielkanoc .g-art img{content:url("motywy/wielkanoc.jpg")}
+.t-primaaprilis #hero img,.t-primaaprilis .g-art img{content:url("motywy/primaaprilis.jpg")}
+.t-urodzinymc #hero img,.t-urodzinymc .g-art img{content:url("motywy/urodzinymc.jpg")}
+.t-dziendziecka #hero img,.t-dziendziecka .g-art img{content:url("motywy/dziendziecka.jpg")}
+.t-wakacje #hero img,.t-wakacje .g-art img{content:url("motywy/wakacje.jpg")}
+.t-urodzinymib #hero img,.t-urodzinymib .g-art img{content:url("motywy/urodzinymib.jpg")}
+:root[data-style=ocean]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/ocean.jpg")}
+:root[data-style=las]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/las.jpg")}
+:root[data-style=lawa]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/lawa.jpg")}
+:root[data-style=snieg]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/snieg.jpg")}
+:root[data-style=neon]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/neon.jpg")}
+:root[data-style=zachod]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/zachod.jpg")}
+:root[data-style=mieta]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/mieta.jpg")}
+:root[data-style=wisnia]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/wisnia.jpg")}
+:root[data-style=zloto]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/zloto.jpg")}
+:root[data-style=grafit]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/grafit.jpg")}
+:root[data-style=lawenda]:not(.t-halloween):not(.themed) :is(#hero,.g-art) img{content:url("motywy/lawenda.jpg")}
+.t-halloween #hero img,.themed #hero img,:root[data-style]:not([data-style=custom]):not(.t-halloween):not(.themed) #hero img{filter:none;object-position:78% 82%}
+.t-halloween .g-art img,.themed .g-art img,:root[data-style]:not([data-style=custom]) .g-art img{filter:blur(2px)}
+.t-halloween #hero::after,.themed #hero::after,:root[data-style]:not([data-style=custom]) #hero::after{background:linear-gradient(90deg,rgba(8,5,12,.8),rgba(8,5,12,.5) 30%,transparent 56%)}
+:is(.t-halloween,.themed,:root[data-style]:not([data-style=custom])) .hero-t :is(b,small){text-shadow:0 1px 10px rgba(0,0,0,.55)}
+.sprev.sc-img{height:58px;background-size:cover;background-position:80% 70%}
+.sprev.sc-img>i:nth-child(1),.sprev.sc-img>i:nth-child(3){display:none}.sprev.sc-img>i:nth-child(2){left:7px;right:auto;top:auto;bottom:7px;width:20px;height:7px;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+:root[data-style]:not([data-style=custom])[data-mode=light]:not(.t-halloween):not(.themed) .hero-t .mlogo{stroke:#fff}

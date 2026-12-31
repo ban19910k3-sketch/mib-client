@@ -69,66 +69,29 @@
   const MB = { P: '#a855f7', p: '#7e22ce', Y: '#facc15', S: '#f472b6', C: '#22d3ee', s: '#a8a29e', O: '#f97316', u: '#fde047', v: '#e9d5ff', K: '#fbcfe8', k: '#f472b6', B: '#6b21a8', L: '#fef3c7', b: '#3b0764', W: '#ffffff' };
   const NP_ICO = ['..www..', '.wWWWw.', 'wWRRRWw', 'wWRrRWw', 'wWRRRWw', '.wWWWw.', '..R.R..'];
   const NP_GARLAND = ['ssssssssssssssssssss', '.WWWWWWw..RRRRRRr...', '..WWWWw....RRRRr....', '...WWw......RRr.....', '....w........r......'];
-  const NP_FLAG = [['G..............', 'pWWWWWWWW......', 'pWWWWWWWWWWw...', 'pWWWWWWWWWWWWw.', 'pWWWWWWWWWWWWWw', 'pRRRRRRRRRRRRRr', 'pRRRRRRRRRRRRr.', 'pRRRRRRRRRRr...', 'pRRRRRRRr......', 'p..............', 'p..............', 'p..............', 'p..............', 'p..............', 'P..............', 'PP.............'], ['G..............', 'pWWWWWWw.......', 'pWWWWWWWWWWw...', 'pWWWWWWWWWWWWWw', 'pWWWWWWWWWWWWWw', 'pRRRRRRRRRRRRRr', 'pRRRRRRRRRRRRRr', 'pRRRRRRRRRRr...', 'pRRRRRRr.......', 'p..............', 'p..............', 'p..............', 'p..............', 'p..............', 'P..............', 'PP.............']];
   const BZ_ICO = ['...S...', '..SYS..', '...T...', '..TRT..', '.TTTYT.', 'TBTTTRT', '...n...'];
   const BZ_LIGHTS = [['kk......................kk', '..kkk..................kkk', '.....kkk............kkk...', '..k.....kkkk....kkkk...k..', '.RRR.......kkkkkk.....GGG.', '.RRR...k............k.GGG.', '..R...YYY....k.....BBB.G..', '......YYY...BBB....BBB....', '.......Y....BBB.....B.....', '.............B............'], ['kk......................kk', '..kkk..................kkk', '.....kkk............kkk...', '..k.....kkkk....kkkk...k..', '.rrr.......kkkkkk.....ggg.', '.rrr...k............k.ggg.', '..r...YYY....k.....bbb.g..', '......YYY...bbb....bbb....', '.......Y....bbb.....b.....', '.............b............']];
-  const BZ_TREE = [['......S......', '.....SYS.....', '......T......', '.....TTt.....', '....TRTTt....', '...TTTTYTt...', '....TTTTt....', '...TYTTTTt...', '..TTTTTTRTt..', '.TTBTTTTTTTt.', '...TTTTTTt...', '..TTTRTTTTt..', '.TTTTTTTYTTt.', 'TTYTTTTTTTBTt', 'DDDDDDDDDDDDD', '.....nnn.....', '.....nnn.....'], ['......Y......', '.....YSY.....', '......T......', '.....TTt.....', '....TYTTt....', '...TTTTRTt...', '....TTTTt....', '...TBTTTTt...', '..TTTTTTYTt..', '.TTRTTTTTTTt.', '...TTTTTTt...', '..TTTYTTTTt..', '.TTTTTTTBTTt.', 'TTRTTTTTTTYTt', 'DDDDDDDDDDDDD', '.....nnn.....', '.....nnn.....']];
-  const BZ_GIFTS = ['...Y.Y.........', '....Y....g.g...', '.RRRYRRR..g....', '.RRRYRRR.BBYBB.', '.YYYYYYY.BBYBB.', '.RRRYRRR.YYYYY.', '.RRRYRRR.BBYBB.', '.RRRYRRR.BBYBB.'];
-  const BZ_SNOW = ['....WW..........WWW.........', '..WWWWWW.....WWWWWWWW....WW.', 'WWWWWWWWWWWWWWWWWWWWWWWWWWWW', 'WWiWWWWWWWiWWWWWWWWWiWWWWWWW', 'iiWiiiWiiiiiWiiiWiiiiiiWiiii', 'IiiIiiiiIiiiiIiiiiIiiiIiiiIi'];
   const SY_ICO = ['...Y...', '.Y.W.Y.', '..WYW..', 'YWYWYWY', '..WYW..', '.Y.W.Y.', '...Y...'];
   const SY_GARLAND = [['ssssssssssssssssssssssss', '.Y......S.....P.....C...', 'YYY....SSS...PPP...CCC..', '.Y......S.....P.....C...', '....Y.........S.....P...', '...YYY.......SSS........', '....Y.........S.........'], ['ssssssssssssssssssssssss', '.W......Y.....S.....P...', 'WWW....YYY...SSS...PPP..', '.W......Y.....S.....P...', '....C.........Y.....S...', '...CCC.......YYY........', '....C.........Y.........']];
-  const SY_BOTTLE = ['...LL...', '...yy...', '...gg...', '...gg...', '..gGgg..', '.gGgggg.', '.gYYYYg.', '.gYKKYg.', '.gYYYYg.', '.gGgggg.', '.gGgggg.', '.gGgggg.', '.gggggg.'];
-  const SY_CLOCK = ['..yYYYy..', '.yWWkWWy.', 'yWWWkWWWy', 'YWWWkWWWY', 'YWWWkkkWY', 'YWWWWWWWY', 'yWWWWWWWy', '.yWWWWWy.', '..yYYYy..'];
-  const SY_GLASS = ['S...S', 'SLLLS', 'SLWLS', '.SLS.', '..S..', '..S..', '.SSS.'];
   const WA_ICO = ['.RR.RR.', 'REERRRR', 'RERRRRr', 'RRRRRRr', '.RRRRr.', '..RRr..', '...r...'];
   const WA_GARLAND = ['ssssssssssssssssssssss', '..s.........s.........', '.RR.RR....PP.PP.......', 'RERRRRR..PLPPPPP......', 'RRRRRRr..PPPPPPp......', '.RRRRr....PPPPp.......', '..RRr......PPp........', '...r........p.........'];
-  const WA_HEART = [['..RRRR...RRRR..', '.RREERR.RRRRRR.', 'RREERRRRRRRRRRr', 'RERRRRRRRRRRRRr', 'RRRRRRRRRRRRRRr', 'RRRRRRRRRRRRRRr', '.RRRRRRRRRRRRr.', '..RRRRRRRRRRr..', '...RRRRRRRRr...', '....RRRRRRr....', '.....RRRRr.....', '......RRr......', '.......r.......'], ['...............', '..RRRR...RRRR..', '.RREERRRRRRRRR.', '.REERRRRRRRRRr.', '.RERRRRRRRRRRr.', '.RRRRRRRRRRRRr.', '..RRRRRRRRRRr..', '...RRRRRRRRr...', '....RRRRRRr....', '.....RRRRr.....', '......RRr......', '.......r.......', '...............']];
-  const WA_SMALL = ['.PP.PP.', 'PLPPPPP', 'PPPPPPp', '.PPPPp.', '..PPp..', '...p...'];
   const WI_ICO = ['..MMM..', '.MWMWM.', 'MMMMMMM', 'YYYYYYY', 'QQWQQWQ', '.QQQQQ.', '..QQQ..'];
   const WI_GARLAND = ['ssssssssssssssssssssssssssss', '.MMMMM..YYYYY..QQQQQ..GGGGG.', '..MMM....YYY....QQQ....GGG..', '...M......Y......Q......G...'];
-  const WI_GRASS = ['.A..A...A....A..A...A..A....', 'AAA.AA.AAA..AAA.AA.AAAAAA.A.', 'AaAAAAAAaAAAAaAAAAAAaAAAAAAA', 'aAaAaaAaAaAaaAaAaaAaAaAaaAaA', 'daddaddaddaddaddaddaddaddadd'];
-  const WI_BUNNY = ['..ww.ww...', '..wS.wS...', '..wS.wS...', '..ww.ww...', '.wwwwww...', '.wkwwkw...', '.wwSSww...', '..wwww....', '.wwwwwww..', 'wwwwwwwww.', 'wwwwwwwwwW', 'wwwwwwwww.', '.ww..ww...'];
-  const WI_BASKET = ['...xxxxxx...', '..x......x..', '.x..M.Y.Q.x.', '.xMMMYYYQQx.', '.MWMMYRYQWQ.', 'XxXxXxXxXxXx', 'xXxXxXxXxXxX', '.XxXxXxXxXx.', '..xXxXxXxX..'];
   const PA_ICO = ['Y.....P', 'YY...PP', '.YYCPP.', '.YCCCP.', '.CCCCC.', 'WkWkWkW', '.......'];
   const PA_GARLAND = ['...C......P......Y......L...', '..CCC....PPP....YYY....LLL..', '.CCCCC..PPPPP..YYYYY..LLLLL.', 'ssssssssssssssssssssssssssss'];
-  const PA_JESTER = [['B.........B', 'YY.......PP', '.YY.....PP.', '.YYY...PPP.', '..YYYCPPP..', '..YYCCCPP..', '...CCCCC...', '..WkWkWkW..', '..kWkWkWk..'], ['.B.......B.', 'YY.......PP', '.YY.....PP.', '.YYY...PPP.', '..YYYCPPP..', '..YYCCCPP..', '...CCCCC...', '..WkWkWkW..', '..kWkWkWk..']];
-  const PA_Q = ['.WWWW.', 'WW..WW', '....WW', '...WW.', '..WW..', '..WW..', '......', '..WW..'];
   const MC_ICO = ['AAAAAAA', 'AaAAaAA', 'DaDDDaD', 'DDdDDDD', 'DDDDdDD', 'DdDDDDD', 'DDDDDdD'];
   const MC_GARLAND = ['ssssssssssssssssssssss', '.AAAAA..DDDDD..YYYYY..', '..AAA....DDD....YYY...', '...A......D......Y....'];
-  const MC_BLOCKS = ['AAAAAAAAAAAAAAAAAAAAAAAA', 'AaAAaAAaAAAaAAaAAaAAaAAa', 'DDaDDDDDaDDDDDaDDDDaDDDD', 'DdDDDdDDDDdDDDdDDDDdDDDd', 'DDDdDDDDdDDDdDDDDdDDDdDD'];
-  const MC_TORCH = [['........F........', '.......fFf.......', '.......FFF.......', '........w........', '........w........', '........W........', 'AAAAAAAAAAAAAAAAA', 'AaAAaAAAaAAaAAaAA', 'DDaDDDDDDDaDDDDDD', 'DdDDDdDDDDDDdDDDD', 'DDDDDDDdDDDDDDDdD', 'DdDDDDDDDDdDDDDDD', 'DDDdDDDDdDDDDDDDD'], ['.......F.........', '.......FfF.......', '.......FFF.......', '........w........', '........w........', '........W........', 'AAAAAAAAAAAAAAAAA', 'AaAAaAAAaAAaAAaAA', 'DDaDDDDDDDaDDDDDD', 'DdDDDdDDDDDDdDDDD', 'DDDDDDDdDDDDDDDdD', 'DdDDDDDDDDdDDDDDD', 'DDDdDDDDdDDDDDDDD']];
   const DZ_ICO = ['.RRR.', 'RWRRR', 'RRRRR', 'RRRRR', '.RRR.', '..s..', '..s..'];
   const DZ_GARLAND = ['kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk', '.RRRRR.OOOOO.YYYYY.GGGGG.QQQQQ.VVVVV', '..RRR...OOO...YYY...GGG...QQQ...VVV.', '...R.....O.....Y.....G.....Q.....V..'];
-  const DZ_BALLOONS = ['..RR.....QQ...', '.RRRR...QQQQ..', '.RWRR.YYQWQQ..', '.RRRRYYYYQQQ..', '..RRYWYYYQQ...', '...R.YYYY.Q...', '...s..YY..s...', '....s..Y.s....', '.....s.s.s....', '......sss.....', '.......s......', '.......s......', '.......s......'];
   const WK_ICO = ['Y..Y..Y', '..uuu..', '.uUuuu.', 'YuuuuuY', '.uuuuU.', '..uuu..', 'Y..Y..Y'];
   const WK_GARLAND = ['ssssssssssssssssssssss', '.OOOOO..TTTTT..uuuuu..', '..OOO....TTT....uuu...', '...O......T......u....'];
-  const WK_SEA = ['...WW.........WW.........WW...', '.WQQQW.....WQQQQW.....WQQQQW..', 'QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ', 'qQQqQQQQqQQQqQQQQqQQQqQQQQqQQQ', 'qqqqqqqqqqqqqqqqqqqqqqqqqqqqqq', 'XXxXXXXXxXXXXXXXxXXXXXxXXXXXXX'];
-  const WK_PALM = ['..gg...gg....', '.gGGg.gGGg...', 'gG..gggG..g..', '.....GG.Gg...', '...gGbbGG.g..', '..g..bb..g...', '.....b.......', '.....bb......', '......b......', '......bb.....', '......bb.....', '.....BbB.....'];
-  const WK_SUN = [['..Y...Y...Y..', '.............', 'Y...uuuuu...Y', '...uuuuuuu...', '..uuUuuuuuu..', '..uuuuuuuuu..', 'Y.uuuuuuuuu.Y', '..uuuuuuuuU..', '..uuuuuuuuu..', '...uuuuuuU...', 'Y...uuuuu...Y', '.............', '..Y...Y...Y..'], ['.............', '.Y....Y....Y.', '....uuuuu....', 'Y..uuuuuuu..Y', '..uuUuuuuuu..', '..uuuuuuuuu..', '..uuuuuuuuu..', '..uuuuuuuuU..', '..uuuuuuuuu..', 'Y..uuuuuuU..Y', '....uuuuu....', '.Y....Y....Y.', '.............']];
   const MB_ICO = ['...O...', '...v...', '.KKKKK.', '.KkKkK.', '.BBBBB.', '.LLLLL.', '.BBBBB.'];
   const MB_GARLAND = ['ssssssssssssssssssssssss', '.PPPPP.YYYYY.SSSSS.CCCCC', '..PPP...YYY...SSS...CCC.', '...P.....Y.....S.....C..'];
-  const MB_CAKE = [['...O.....u.....O...', '...u.....O.....u...', '...v.....v.....v...', '...v.....v.....v...', '.KKKKKKKKKKKKKKKKK.', 'KKkKKKkKKKKkKKKkKKK', 'KkkKkkkkKKkkkKkkKkK', 'BBBBBBBBBBBBBBBBBBB', 'BBBBBBBBBBBBBBBBBBB', 'LLLLLLLLLLLLLLLLLLL', 'BBBBBBBBBBBBBBBBBBB', 'BBBBBBBBBBBBBBBBBBB', '.bbbbbbbbbbbbbbbbb.'], ['...u.....O.....u...', '...O.....u.....O...', '...v.....v.....v...', '...v.....v.....v...', '.KKKKKKKKKKKKKKKKK.', 'KKkKKKkKKKKkKKKkKKK', 'KkkKkkkkKKkkkKkkKkK', 'BBBBBBBBBBBBBBBBBBB', 'BBBBBBBBBBBBBBBBBBB', 'LLLLLLLLLLLLLLLLLLL', 'BBBBBBBBBBBBBBBBBBB', 'BBBBBBBBBBBBBBBBBBB', '.bbbbbbbbbbbbbbbbb.']];
   // ===== Dodatkowe ozdoby (od 0.47.1): więcej rzeczy kojarzących się z danym świętem =====
-  const NP_COCKADE = ['...wWWWw...', '..WRRRRRW..', '.WRrWWWrRW.', 'wRrWWWWWrRw', 'WRWWRRRWWRW', 'WRWWRrRWWRW', 'wRrWWRWWrRw', '.WRrWWWrRW.', '..WRRRRRW..', '...WR.RW...', '..WRr.rRW..', '..Rr...rR..', '.Rr.....rR.'];
-  const BZ_SNOWMAN = ['...KKKKK...', '...KKKKK...', '..KKKKKKK..', '...WWWWW...', '..WWKWKWW..', '..WWWOOWW..', '...WWWWW...', '..RRRRRRR..', '.WWWWRWWWW.', 'WWWWWKWWWWi', 'WWWWWWWWWWi', 'WWWWWKWWWWi', '.WWWWWWWWi.', '..iiiiiii..'];
   const SY_DIGITS = { 0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['###', '..#', '###', '#..', '###'], 3: ['###', '..#', '.##', '..#', '###'], 4: ['#.#', '#.#', '###', '..#', '..#'],
     5: ['###', '#..', '###', '..#', '###'], 6: ['###', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 8: ['###', '#.#', '###', '#.#', '###'], 9: ['###', '#.#', '###', '..#', '###'] };
   // rok, który się zaczyna (od lipca następny — także przy Sylwestrze włączonym wcześniej z panelu), pikselowymi cyframi
   const syYear = () => { const d = new Date(), y = String(d.getFullYear() + (d.getMonth() >= 6 ? 1 : 0)); return [0, 1, 2, 3, 4].map(r => [...y].map(c => SY_DIGITS[c][r].replace(/#/g, r ? 'Y' : 'L')).join('.')); };
-  const SY_FIREWORK = [['....C....', '.C..C..C.', '..C.C.C..', '...CWC...', 'CCCWWWCCC', '...CWC...', '..C.C.C..', '.C..C..C.', '....C....'], ['C...C...C', '.........', '..C.C.C..', '...C.C...', 'C.C.W.C.C', '...C.C...', '..C.C.C..', '.........', 'C...C...C']];
-  const WA_LETTER = ['sssssssssssss', 'sLWLLLLLLLWLs', 'sLLWLLLLLWLLs', 'sLLLWLLLWLLLs', 'sLLLLWRWLLLLs', 'sLLLLRRRLLLLs', 'sLLLLLRLLLLLs', 'sLLLLLLLLLLLs', 'sssssssssssss'];
-  const WI_EGG = ['..MMM..', '.MMMMM.', '.YYYYY.', 'MWMWMWM', 'MMMMMMM', 'QQQQQQQ', '.QWQWQ.', '.QQQQQ.', '..QQQ..'];
-  const WI_EGGS = WI_EGG.map((r, i) => r + '.' + r.replace(/M/g, 'q').replace(/Q/g, 'G').replace(/Y/g, 'R').replace(/q/g, 'V') + '.' + r.replace(/M/g, 'Y').replace(/Q/g, 'M').replace(/Y/g, 'Q'));
-  const WI_CHICK = ['...YYY..', '..YYkYY.', '..YYYYOO', '.YYYYYY.', 'YyYYYYYY', 'YYyYYYYY', '.YYYYYY.', '..O..O..'];
-  const MC_CAKE = ['.WWWWWWWWWW.', 'WWRWWWWWRWWW', 'WWWWWRWWWWWW', 'CCCCCCCCCCCC', 'bbbbbbbbbbbb', 'bBbbbbBbbbbb', 'CCCCCCCCCCCC', 'bbbBbbbbbBbb', 'BBBBBBBBBBBB'];
-  const MC_GEM = ['..QQQ..', '.QWQQQ.', 'QWQQQQq', 'QQQQQqq', '.QQQqq.', '..Qqq..', '...q...'];
-  const MCK = { W: '#ffffff', R: '#ef4444', C: '#fde68a', b: '#a16207', B: '#713f12', Q: '#67e8f9', q: '#0891b2' };
-  const DZ_RAINBOW = ['......................', '.......RRRRRRRR.......', '.....RRROOOOOORRR.....', '....RROOYYYYYYOORR....', '...ROOYYYGGGGYYYOOR...', '..RROYYGGQQQQGGYYORR..', '..ROYYGQQQVVQQQGYYOR..', '.ROOYGQQVVVVVVQQGYOOR.', '.ROYGGQV......VQGGYOR.', '.ROYGQVV......VVQGYOR.', 'RROYGQV........VQGYORR'];
-  const DZ_KITE = [['....Q....', '...QQR...', '..QQQRR..', '.QQQQRRR.', 'YYYYsGGGG', '.YYYsGGG.', '..YYsGG..', '...YsG...', '....s....', '.....s...', '....RsR..', '......s..', '.....YsY.', '.......s.'], ['....Q....', '...QQR...', '..QQQRR..', '.QQQQRRR.', 'YYYYsGGGG', '.YYYsGGG.', '..YYsGG..', '...YsG...', '....s....', '...s.....', '..RsR....', '..s......', '.YsY.....', '.s.......']];
-  const WK_UMBRELLA = ['......O......', '....OWOWO....', '..OWOWOWOWO..', '.OWOWOWOWOWO.', 'OWOWOWOWOWOWO', 'b.....B.....b', '......B......', '......B......', '......B......', '......B......', '......B......', '.....XBX.....'];
-  const WK_ICECREAM = ['..PPP..', '.PPWPP.', '.PPPPP.', 'TTTTTTT', '.TTWTT.', 'XxXxXxX', '.xXxXx.', '.XxXxX.', '..xXx..', '..XxX..', '...x...'];
-  const MB_GIFTS = BZ_GIFTS.map(r => r.replace(/R/g, 'P').replace(/B/g, 'C').replace(/g/g, 'S'));
-  const MB_BALLOONS = DZ_BALLOONS.map(r => r.replace(/R/g, 'P').replace(/Q/g, 'S'));
   // życzenia pod „Witaj, Gracz.” na stronie głównej (tłumaczenia w EN w ui.js)
   const GREET = { halloween: 'Cukierek albo psikus!', niepodleglosc: 'Wszystkiego dobrego w Święto Niepodległości!', boze: 'Wesołych Świąt i samych wygranych walk!',
     sylwester: 'Szczęśliwego Nowego Roku!', walentynki: 'Wszystkiego miłego w Walentynki!', wielkanoc: 'Wesołych Świąt Wielkanocnych!',
@@ -137,27 +100,17 @@
     urodzinymib: 'MiB Client ma urodziny — dzięki, że grasz z nami!' };
   const STRIP = 'left:0;right:0;bottom:0';
   const DECOR = {
-    niepodleglosc: { name: 'Święto Niepodległości', ico: [NP_ICO, NP], top: ['bunting', NP_GARLAND, NP, 3],
-      hero: [['flag', NP_FLAG, NP, 4, 'right:26px;bottom:0'], ['cockade', NP_COCKADE, NP, 3, 'right:104px;bottom:14px']] },
-    boze: { name: 'Boże Narodzenie', ico: [BZ_ICO, BZ], top: ['lights', BZ_LIGHTS, BZ, 2],
-      hero: [['snow', BZ_SNOW, BZ, 3, STRIP], ['tree', BZ_TREE, BZ, 4, 'right:78px;bottom:9px'], ['gifts', BZ_GIFTS, BZ, 3, 'right:20px;bottom:9px'], ['snowman', BZ_SNOWMAN, BZ, 3, 'right:146px;bottom:9px']] },
+    niepodleglosc: { name: 'Święto Niepodległości', ico: [NP_ICO, NP], top: ['bunting', NP_GARLAND, NP, 3] },
+    boze: { name: 'Boże Narodzenie', ico: [BZ_ICO, BZ], top: ['lights', BZ_LIGHTS, BZ, 2] },
     sylwester: { name: 'Sylwester', ico: [SY_ICO, SY], top: ['stars', SY_GARLAND, SY, 2],
-      hero: () => [['bottle', SY_BOTTLE, SY, 4, 'right:104px;bottom:10px'], ['glass', SY_GLASS, SY, 4, 'right:74px;bottom:10px'], ['clock', SY_CLOCK, SY, 4, 'right:20px;bottom:10px'],
-        ['year', syYear(), SY, 5, 'right:150px;top:16px'], ['firework', SY_FIREWORK, SY, 4, 'right:40px;top:12px'], ['firework fw2', SY_FIREWORK, { ...SY, C: '#f472b6' }, 3, 'right:96px;top:46px']] },
-    walentynki: { name: 'Walentynki', ico: [WA_ICO, WA], top: ['hearts', WA_GARLAND, WA, 2],
-      hero: [['heart', WA_HEART, WA, 4, 'right:24px;bottom:14px'], ['heart2', WA_SMALL, WA, 3, 'right:96px;bottom:70px'], ['letter', WA_LETTER, WA, 4, 'right:96px;bottom:12px']] },
-    wielkanoc: { name: 'Wielkanoc', ico: [WI_ICO, WI], top: ['bunting', WI_GARLAND, WI, 3],
-      hero: [['grass', WI_GRASS, WI, 3, STRIP], ['basket', WI_BASKET, WI, 4, 'right:68px;bottom:8px'], ['bunny', WI_BUNNY, WI, 4, 'right:18px;bottom:8px'], ['chick', WI_CHICK, WI, 3, 'right:126px;bottom:9px'], ['eggs', WI_EGGS, WI, 3, 'right:160px;bottom:9px']] },
-    primaaprilis: { name: 'Prima Aprilis', ico: [PA_ICO, PA], top: ['bunting', PA_GARLAND, PA, 3],
-      hero: [['jester', PA_JESTER, PA, 5, 'right:24px;bottom:14px'], ['q', PA_Q, PA, 3, 'right:96px;bottom:60px']] },
-    urodzinymc: { name: 'Urodziny Minecrafta', ico: [MC_ICO, MC], top: ['bunting', MC_GARLAND, MC, 3],
-      hero: [['blocks', MC_BLOCKS, MC, 3, STRIP], ['torch', MC_TORCH, MC, 4, 'right:20px;bottom:15px'], ['cake', MC_CAKE, MCK, 4, 'right:96px;bottom:15px'], ['gem', MC_GEM, MCK, 4, 'right:160px;bottom:15px']] },
-    dziendziecka: { name: 'Dzień Dziecka', ico: [DZ_ICO, DZ], top: ['bunting', DZ_GARLAND, DZ, 3],
-      hero: [['rainbow', DZ_RAINBOW, { ...DZ, R: '#ef4444', O: '#f97316', Y: '#facc15', G: '#22c55e', Q: '#38bdf8', V: '#a855f7' }, 5, 'right:110px;bottom:0'], ['balloons', DZ_BALLOONS, DZ, 5, 'right:20px;bottom:6px'], ['kite', DZ_KITE, { ...DZ, s: '#e5e7eb' }, 4, 'right:96px;top:10px']] },
-    wakacje: { name: 'Wakacje', ico: [WK_ICO, WK], top: ['bunting', WK_GARLAND, WK, 3],
-      hero: [['sea', WK_SEA, WK, 3, STRIP], ['sun', WK_SUN, WK, 3, 'right:22px;top:14px'], ['palm', WK_PALM, WK, 4, 'right:26px;bottom:12px'], ['umbrella', WK_UMBRELLA, WK, 4, 'right:96px;bottom:12px'], ['icecream', WK_ICECREAM, WK, 3, 'right:162px;bottom:14px']] },
-    urodzinymib: { name: 'Urodziny MiB Client', ico: [MB_ICO, MB], top: ['bunting', MB_GARLAND, MB, 3],
-      hero: [['cake', MB_CAKE, MB, 4, 'right:20px;bottom:10px'], ['gifts', MB_GIFTS, MB, 3, 'right:104px;bottom:10px'], ['balloons', MB_BALLOONS, MB, 4, 'right:156px;bottom:8px']] },
+      hero: () => [['year', syYear(), SY, 6, 'right:43%;top:70px']] },
+    walentynki: { name: 'Walentynki', ico: [WA_ICO, WA], top: ['hearts', WA_GARLAND, WA, 2] },
+    wielkanoc: { name: 'Wielkanoc', ico: [WI_ICO, WI], top: ['bunting', WI_GARLAND, WI, 3] },
+    primaaprilis: { name: 'Prima Aprilis', ico: [PA_ICO, PA], top: ['bunting', PA_GARLAND, PA, 3] },
+    urodzinymc: { name: 'Urodziny Minecrafta', ico: [MC_ICO, MC], top: ['bunting', MC_GARLAND, MC, 3] },
+    dziendziecka: { name: 'Dzień Dziecka', ico: [DZ_ICO, DZ], top: ['bunting', DZ_GARLAND, DZ, 3] },
+    wakacje: { name: 'Wakacje', ico: [WK_ICO, WK], top: ['bunting', WK_GARLAND, WK, 3] },
+    urodzinymib: { name: 'Urodziny MiB Client', ico: [MB_ICO, MB], top: ['bunting', MB_GARLAND, MB, 3] },
   };
   function sprite([cls, rows, pal, k, pos]) {
     const frames = Array.isArray(rows[0]) ? rows : [rows], w = Math.max(...frames[0].map(r => r.length)), h = frames[0].length;
@@ -183,10 +136,13 @@
     hw.replaceChildren(sprite([d.top[0], d.top[1], d.top[2], d.top[3], 'left:var(--side-w);right:0;top:var(--top-h)']));
     root.style.setProperty('--hol-ico', img(d.ico[0], d.ico[1]));
     if (!hero) return;
+    // sceny świąteczne to obrazy motywy/<id>.jpg (style.css, od 1.3.0); obrazek na wierzchu ma tylko rok w Sylwestra
+    if (d.hero) {
     const art = document.createElement('div');
     art.className = 'hol hol-art';
-    art.append(...(typeof d.hero === 'function' ? d.hero() : d.hero).map(sprite));
+    art.append(...d.hero().map(sprite));
     hero.append(art);
+    }
     const tag = document.createElement('span');
     tag.className = 'hol hol-tag';
     tag.append(document.createElement('i'), document.createTextNode(d.name));

@@ -330,6 +330,7 @@ test('instalator zawiera wszystkie pliki ładowane przez launcher', () => {
     need.add(js);
     for (const m of fs.readFileSync(path.join(root, js), 'utf8').matchAll(/require\('\.\/([^']+)'\)/g)) need.add(m[1].endsWith('.js') ? m[1] : m[1] + '.js');
   }
+  for (const m of fs.readFileSync(path.join(root, 'style.css'), 'utf8').matchAll(/url\("(motywy\/[^"]+)"\)/g)) { need.add(m[1]); assert.ok(fs.existsSync(path.join(root, m[1])), 'jest obraz ' + m[1]); }
   const missing = [...need].filter(f => fs.existsSync(path.join(root, f)) && !packed(f));
   assert.deepEqual(missing, [], 'pliki spoza instalatora');
   assert.ok(need.has('themes.js') && packed('themes.js'));

@@ -82,7 +82,7 @@
   const MOTIONS = { souls: 'Unoszą się z ziemi (dusze, serca, bańki)', pumpkins: 'Krążą i lecą w górę, z iskrami', ghosts: 'Trzy krążą wokół (duszki, prezenty, bloki)',
     magic: 'Spirala iskier w górę', snow: 'Opadają z góry (śnieg, płatki, konfetti)', burst: 'Fajerwerki nad głową' };
   const copy = async t => toast(await window.mibUI.copyText(t) ? 'Skopiowano' : 'Nie udało się skopiować');
-  let tab = 'ann';
+  let tab = 'home';
   // Jeden podgląd 3D na cały panel (każdy nowy SkinViewer zajmuje kontekst WebGL)
   let capeCanvas = null, capeViewer = null, capeLast = [];
   // Podgląd 3D przedmiotu na postaci (peleryna, skrzydła, czapka jak hełm, aura; animowane też się ruszają)
@@ -316,11 +316,8 @@
     if (!b) { b = h('em', { class: 'cnt' }); nav.append(b); }
     b.textContent = all > 99 ? '99+' : String(all);
     b.hidden = !all;
-    const t = document.querySelector('[data-tab="ideas"]'), t2 = document.querySelector('[data-tab="reports"]');
-    if (t) t.textContent = 'Pomysły' + (n ? ' (' + n + ')' : '');
-    if (t2) t2.textContent = 'Zgłoszenia' + (freshReports ? ' (' + freshReports + ')' : '');
-    const t3 = document.querySelector('[data-tab="errors"]');
-    if (t3) t3.textContent = 'Błędy' + (freshErrors ? ' (' + freshErrors + ')' : '');
+    for (const k of ['ideas', 'reports', 'errors']) { const e = document.querySelector('#admin-box .anav [data-tab="' + k + '"] em'); if (e) { e.textContent = cnt(k); e.hidden = !cnt(k); } }
+    for (const e of document.querySelectorAll('#admin-tab .atodo[data-go]')) todoDraw(e);
     if ((all || freshErrors) && !greeted) {
       greeted = true;
       toast([n ? 'Nowe pomysły od graczy: ' + n + '.' : '', freshReports ? 'Nowe zgłoszenia graczy: ' + freshReports + '.' : '',
@@ -1391,18 +1388,64 @@
   }
   const coins_ = n => Number(n || 0).toLocaleString('pl-PL');
 
-  const ALL_TABS = [['ann', 'Aktualności', viewAnn], ['polls', 'Ankiety', viewPolls], ['ideas', 'Pomysły', viewIdeas], ['reports', 'Zgłoszenia', viewReports], ['appeals', 'Odwołania', viewAppeals], ['names', 'Nazwy', viewNames], ['errors', 'Błędy', viewErrors], ['cos', 'Kosmetyki', viewCos], ['themes', 'Motywy', viewThemes], ['codes', 'Kody', viewCodes], ['players', 'Gracze', viewPlayers], ['stats', 'Statystyki', viewStats]];
+  // Menu panelu (od 1.3.0): zakładki w grupach po lewej, z opisem, po co jest każda; „Start” pokazuje, co czeka
+  const GROUPS = [
+    ['', [['home', 'Start', viewHome, 'Co czeka na Ciebie i najczęstsze zadania.', 'M4 11h2v9h5v-6h2v6h5v-9h2v11H4zM11 2h2v2h2v2h2v2h2v2h-2V8h-2V6h-2V4h-2v2H9v2H7v2H5V8h2V6h2V4h2z']]],
+    ['Od graczy', [
+      ['ideas', 'Pomysły', viewIdeas, 'Pomysły i błędy zgłoszone przez graczy. Odpowiedz, zmień status albo nagródź.', 'M8 2h8v2H8zM6 4h2v8H6zm10 0h2v8h-2zm-8 8h2v4h4v-4h2v6H8zm0 8h8v2H8z'],
+      ['reports', 'Zgłoszenia', viewReports, 'Gracze zgłoszeni za wiadomości, z kopią rozmowy.', 'M4 2h2v2h12v2h-2v4h2v2H6v10H4z'],
+      ['appeals', 'Odwołania', viewAppeals, 'Prośby zbanowanych graczy o zdjęcie bana.', 'M4 4h16v12h-8v2h-2v2H8v-4H4zm2 2v8h12V6z'],
+      ['names', 'Nazwy', viewNames, 'Imiona petów i nazwy zestawów wpisane przez graczy.', 'M4 4h10v2H6v6h2v2h2v2h2v2h-2v-2H8v-2H6v-2H4zm10 2h2v2h2v2h2v2h-2v2h-2v2h-2v2h-2v-2h2v-2h2v-2h2v-2h-2V8h-2zM8 8h2v2H8z'],
+    ]],
+    ['Gracze', [
+      ['players', 'Gracze', viewPlayers, 'Znajdź gracza: przedmioty, MiB Coins, kary, wiadomość.', 'M9 4h6v2h2v4h-2v2H9v-2H7V6h2zm0 2v4h6V6zM5 14h14v2h2v4H3v-4h2zm0 2v2h14v-2z'],
+      ['codes', 'Kody', viewCodes, 'Kody na przedmioty i MiB Coins.', 'M3 5h18v5h-2v4h2v5H3v-5h2v-4H3zm2 2v1h2v8H5v1h14v-1h-2V8h2V7zm5 2h2v2h-2zm0 4h2v2h-2z'],
+    ]],
+    ['Launcher', [
+      ['ann', 'Aktualności', viewAnn, 'Wpisy, które gracze widzą na stronie głównej.', 'M3 4h18v16H3zm2 2v12h14V6zm2 2h6v4H7zm8 0h2v2h-2zm0 4h2v2h-2zM7 14h10v2H7z'],
+      ['polls', 'Ankiety', viewPolls, 'Pytania do graczy i wyniki na żywo.', 'M4 20h16v2H4zM5 11h3v7H5zm5-7h3v14h-3zm5 4h3v10h-3z'],
+      ['cos', 'Kosmetyki', viewCos, 'Przedmioty, ceny, oferty, rabaty i link do sklepu.', 'M7 3h3v2h4V3h3v2h4v6h-4v10H7V11H3V5h4zm2 4H5v2h4v10h6V9h4V7h-4z'],
+      ['themes', 'Motywy', viewThemes, 'Daty świąt, nagrody świąteczne i kalendarz adwentowy.', 'M7 2h2v2h6V2h2v2h4v18H3V4h4zm-2 8v10h14V10zm0-4v2h14V6z'],
+    ]],
+    ['Dane', [
+      ['stats', 'Statystyki', viewStats, 'Kto gra, co kupują gracze i czy wracają.', 'M3 3h2v16h16v2H3zm5 9h2v5H8zm4-5h2v10h-2zm4 3h2v7h-2z'],
+      ['errors', 'Błędy', viewErrors, 'Błędy launcherów graczy, złe mody i najstarsza dozwolona wersja.', 'M11 3h2v2h2v4h2v4h2v4h2v4H3v-4h2v-4h2V9h2V5h2zm0 6v6h2V9zm0 8v2h2v-2z'],
+    ]],
+  ];
+  const ALL_TABS = GROUPS.flatMap(g => g[1]);
   // role (od 1.2.0): pomocnik — zgłoszenia i gracze; moderator — do tego odwołania i nazwy; admin — wszystko
-  const ROLE_TABS = { helper: ['reports', 'players'], moderator: ['reports', 'appeals', 'names', 'players'] };
+  const ROLE_TABS = { helper: ['home', 'reports', 'players'], moderator: ['home', 'reports', 'appeals', 'names', 'players'] };
   let TABS = ALL_TABS;
+  const cnt = k => { const n = k === 'ideas' ? fresh : k === 'reports' ? freshReports : k === 'errors' ? freshErrors : 0; return n ? ' (' + n + ')' : ''; };
+  const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<path fill="currentColor" d="' + d + '"/>'; return s; };
+  const go = k => { tab = k; render(); };
+  const can = k => TABS.some(t => t[0] === k);
+  // Start: „Do zrobienia” (liczby jak na zakładkach, odwołania z bazy) i skróty do najczęstszych zadań
+  const TODO = { reports: [() => freshReports, 'Nowe zgłoszenia', 'Nikt nie czeka na reakcję'], appeals: [() => openAppeals, 'Odwołania od bana', 'Brak odwołań'],
+    ideas: [() => fresh, 'Nowe pomysły i błędy', 'Wszystkie przeczytane'], errors: [() => freshErrors, 'Błędy launchera', 'Nic do naprawy'] };
+  let openAppeals = 0;
+  function todoDraw(e) { const [n, l, none] = TODO[e.dataset.go]; e.classList.toggle('on', !!n()); e.replaceChildren(h('b', {}, String(n())), h('span', {}, l), h('small', {}, n() ? 'Otwórz ›' : none)); }
+  async function viewHome(box) {
+    const grid = h('div', { class: 'atodos' }, ...['reports', 'appeals', 'ideas', 'errors'].filter(can).map(k => { const e = h('button', { type: 'button', class: 'atodo', 'data-go': k, on: { click: () => go(k) } }); todoDraw(e); return e; }));
+    const quickTo = [['players', 'Znajdź gracza', 'przedmioty, coinsy, kary'], ['codes', 'Utwórz kod', 'na przedmiot albo coinsy'], ['ann', 'Dodaj aktualność', 'na stronę główną'], ['cos', 'Zmień cenę lub ofertę', 'sklep i rabaty'], ['polls', 'Zadaj pytanie', 'ankieta dla graczy'], ['themes', 'Sprawdź święta', 'daty i nagrody']];
+    box.append(h('div', { class: 'sec' }, h('h3', {}, 'Do zrobienia'), grid),
+      h('div', { class: 'sec' }, h('h3', {}, 'Szybkie zadania'), h('div', { class: 'aquick' }, ...quickTo.filter(q => can(q[0])).map(([k, l, d]) => h('button', { type: 'button', class: 'aq', 'data-go': k, on: { click: () => go(k) } }, icon(TABS.find(t => t[0] === k)[4]), h('span', {}, h('b', {}, l), h('small', {}, d)))))));
+    if (can('appeals')) call('admin_appeals', { p_open: true }).then(l => { if (Array.isArray(l)) { openAppeals = l.length; const e = grid.querySelector('[data-go="appeals"]'); if (e) todoDraw(e); } });
+    if (can('stats')) call('admin_stats').then(r => {
+      if (!r || failed(r) || !box.isConnected) return;
+      const t = (n, l) => h('div', { class: 'stat' }, h('b', {}, String(n || 0)), h('span', {}, l));
+      box.append(h('div', { class: 'sec' }, h('h3', {}, 'Teraz'), h('div', { class: 'stats' }, t(r.nowGame, 'w grze'), t(r.nowLauncher, 'w launcherze'), t(r.nowMod, 'w grze z modem MiB'))));
+    });
+  }
   function render() {
     TABS = ROLE_TABS[role()] ? ALL_TABS.filter(t => ROLE_TABS[role()].includes(t[0])) : ALL_TABS;
     if (!TABS.some(t => t[0] === tab)) tab = TABS[0][0];
-    const box = $('admin-box'), body = h('div', { id: 'admin-tab' });
-    box.replaceChildren(h('h2', {}, role() === 'admin' ? 'Panel admina' : role() === 'moderator' ? 'Panel moderatora' : 'Panel pomocnika'),
-      h('div', { class: 'seg', role: 'tablist' }, ...TABS.map(([k, l]) => h('button', { class: tab === k ? 'on' : '', type: 'button', 'data-tab': k, on: { click: () => { tab = k; render(); } } }, l + (k === 'ideas' && fresh ? ' (' + fresh + ')' : k === 'reports' && freshReports ? ' (' + freshReports + ')' : k === 'errors' && freshErrors ? ' (' + freshErrors + ')' : '')))),
-      body);
-    TABS.find(t => t[0] === tab)[2](body);
+    const box = $('admin-box'), body = h('div', { id: 'admin-tab' }), cur = TABS.find(t => t[0] === tab);
+    const nav = h('nav', { class: 'anav', 'aria-label': 'Panel admina' }, h('b', { class: 'anav-t' }, role() === 'admin' ? 'Panel admina' : role() === 'moderator' ? 'Panel moderatora' : 'Panel pomocnika'),
+      ...GROUPS.map(([g, l]) => { const mine = l.filter(t => TABS.includes(t)); return mine.length ? h('div', { class: 'anav-g' }, g ? h('small', {}, g) : null,
+        ...mine.map(([k, name, , , ic]) => h('button', { class: tab === k ? 'on' : '', type: 'button', 'data-tab': k, 'aria-current': tab === k ? 'page' : 'false', on: { click: () => go(k) } }, icon(ic), h('span', {}, name), h('em', { hidden: !cnt(k) }, cnt(k))))) : null; }).filter(Boolean));
+    box.replaceChildren(h('div', { class: 'apanel' }, nav, h('div', { class: 'amain' }, h('div', { class: 'ahead' }, h('h2', {}, cur[1]), h('p', { class: 'mut' }, cur[3])), body)));
+    cur[2](body);
   }
   document.querySelector('.nav[data-p="admin"]').addEventListener('click', render);
 

@@ -1214,6 +1214,8 @@ ipcMain.handle('hub:install', async (_, { slug, gv, force, loader: want }) => {
     if (r.error && r.why) return 'Nie zainstalowano — ' + (/gryzie się/.test(r.why) ? 'ten mod gryzie się z modem, który już masz: ' : 'żadna wersja nie pasuje do tej gry: ') + r.why.replace(/^[^:]*: /, '') + '.';
     if (r.error) return cur && !r.pack ? 'Brak wersji tego moda dla ' + gv + ' z loaderem ' + cur + ' (ta instalacja używa ' + cur + ').' : 'Brak wersji dla ' + gv + ' (Fabric, Forge, Quilt ani NeoForge).';
     if (r.loader && !cur) instSet(gv, { loader: r.loader });
+    // który plik jest z którego projektu (od 1.3.0): „Zainstalowany” na karcie w MiB Hub
+    if (!r.pack && r.files.length) instSet(gv, { hub: { ...instGet(gv).hub, [String(r.files[r.files.length - 1]).replace(/\.disabled$/, '')]: slug } });
     if (!r.pack) modsChanged(gv);
     // „Popularne wśród graczy MiB” i liczba graczy z modem (od 1.2.0): tylko z profilem MiB, bez nazwy gracza na liście
     Promise.resolve(prof.modInstalled({ project: slug, game: gv })).catch(() => {});
@@ -1224,11 +1226,23 @@ ipcMain.handle('hub:install', async (_, { slug, gv, force, loader: want }) => {
 const safe = f => f === path.basename(f);
 // Plik moda MiB należy do launchera: widoczny na liście, ale bez wyłączania, usuwania i aktualizacji z Modrinth
 // bad: powód z listy złych modów MiB (od 1.2.0) — taki mod launcher wyłącza przed GRAJ
+// Nazwa, id i wersja moda do listy (od 1.3.0), zapamiętane dla pliku — czytanie dużych plików .jar przy każdym wejściu byłoby wolne
+const modInfoCache = new Map();
+function modInfo(p, st) {
+  const k = p.replace(/\.disabled$/, '') + '|' + st.size + '|' + st.mtimeMs;
+  if (!modInfoCache.has(k)) {
+    let r = {};
+    try { const buf = fs.readFileSync(p), m = mibmod.modMeta(buf); r = { name: mibmod.modTitle(buf), id: m && m.id, version: m && m.version }; } catch {}
+    if (modInfoCache.size > 1000) modInfoCache.clear();
+    modInfoCache.set(k, r);
+  }
+  return modInfoCache.get(k);
+}
 ipcMain.handle('mods:list', async (_, a) => { const gv = typeof a === 'string' ? a : a && a.gv;
   await badRules(a && a.fresh ? 0 : 10 * 60000).catch(() => {});
-  try { const up = instGet(gv).updated || {};
+  try { const up = instGet(gv).updated || {}, slugs = instGet(gv).hub || {};
   const bad = {}; if (badCache.length) for (const m of mibmod.modFiles(modsDir(gv))) { const r = modtools.badRule(badCache, m, gv); if (r) bad[m.file] = r.reason; }
-  return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), size: fs.statSync(path.join(modsDir(gv), f)).size, mib: mibmod.isMibFile(f), undo: up[f.replace(/\.disabled$/, '')] || null, bad: bad[f] || null })); } catch { return []; } });
+  return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => { const p = path.join(modsDir(gv), f), st = fs.statSync(p), mine = !mibmod.isMibFile(f); return { file: f, on: !f.endsWith('.disabled'), size: st.size, mib: !mine, ...(mine ? modInfo(p, st) : {}), slug: slugs[f.replace(/\.disabled$/, '')] || null, undo: up[f.replace(/\.disabled$/, '')] || null, bad: bad[f] || null }; }); } catch { return []; } });
 ipcMain.handle('mods:toggle', (_, { gv, file }) => { if (!safe(file) || mibmod.isMibFile(file)) return false; const d = modsDir(gv); fs.renameSync(path.join(d, file), path.join(d, file.endsWith('.disabled') ? file.slice(0, -9) : file + '.disabled')); modsChanged(gv); return true; });
 // Mody przeciągnięte do „Moje mody”: tylko pliki .jar z modem na loader tej wersji gry (pierwszy mod wybiera loader jak w MiB Hub)
 ipcMain.handle('mods:add', async (_, { gv, paths }) => {

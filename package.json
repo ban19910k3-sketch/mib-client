@@ -34,7 +34,7 @@
       "overlay.html",
       "icon.png",
       "splash.jpg",
-      "banner.jpg",
+      "banner.jpg", "motywy/*",
       "fonts/*",
       "lib/**",
       "build/release-notes.md"
