@@ -7,3 +7,4 @@
 - Naprawione: na 1.8.9 i 1.12.2 nie było widać aur.
 - Naprawione: po ponownym założeniu skrzydła, czapka albo pet mogły zrobić się czarne (na części wersji od 1.16.5 do 1.21.4).
 - Naprawione: w podglądzie 3D w launcherze skrzydła wróżki były od przodu odwrócone.
+- Naprawione w modzie: Color saturation i Motion blur nie działały na 1.21.9, 1.21.10 i 1.21.11, a włączone razem na innych wersjach psuły kolory.

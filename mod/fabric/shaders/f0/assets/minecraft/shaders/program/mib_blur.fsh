@@ -9,7 +9,8 @@ uniform float Strength;
 varying vec2 texCoord;
 
 void main() {
-    vec3 c = mix(texture2D(DiffuseSampler, texCoord).rgb, texture2D(PrevSampler, texCoord).rgb, Strength);
+    vec3 c = texture2D(DiffuseSampler, texCoord).rgb;
     float l = dot(c, vec3(0.3, 0.59, 0.11));
-    gl_FragColor = vec4(mix(vec3(l), c, Saturation), 1.0);
+    c = clamp(mix(vec3(l), c, Saturation), 0.0, 1.0);
+    gl_FragColor = vec4(mix(c, texture2D(PrevSampler, texCoord).rgb, Strength), 1.0);
 }

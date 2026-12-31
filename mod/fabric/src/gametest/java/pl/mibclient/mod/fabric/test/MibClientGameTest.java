@@ -357,6 +357,21 @@ public class MibClientGameTest implements FabricClientGameTest {
 				if (!m.isOn("ui_scaling")) m.toggle("ui_scaling");
 			});
 			context.waitTicks(3);
+			// Color saturation naprawdę zmienia obraz (od 1.21.9 efekt się wczytywał, ale nic nie rysował): „szarość” bez kolorów
+			context.runOnClient(c -> {
+				MibClient.get().modules.state("color_saturation").setOption("level", "gray");
+				if (MibClient.get().modules.isOn("motion_blur")) MibClient.get().modules.toggle("motion_blur");
+			});
+			input.pressKey(InputConstants.KEY_F1); // bez HUD i ręki: sam świat
+			context.waitTicks(10);
+			double colors = colorful(context.takeScreenshot("06n-szarosc"));
+			check(colors < 0.1, "Color saturation „szarość” nie działa: kolorowych pikseli " + Math.round(colors * 100) + "%");
+			context.runOnClient(c -> {
+				MibClient.get().modules.state("color_saturation").setOption("level", "high");
+				MibClient.get().modules.toggle("motion_blur");
+			});
+			input.pressKey(InputConstants.KEY_F1);
+			context.waitTicks(3);
 			context.runOnClient(c -> {
 				ModuleManager m = MibClient.get().modules;
 				m.toggle("ui_scaling");
@@ -553,6 +568,22 @@ public class MibClientGameTest implements FabricClientGameTest {
 		}
 	}
 	//#endif
+
+	/** Jaka część pikseli zrzutu ma wyraźny kolor (0–1). */
+	private static double colorful(java.nio.file.Path png) {
+		try {
+			java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+			int n = 0, all = 0;
+			for (int y = 0; y < img.getHeight(); y += 4) for (int x = 0; x < img.getWidth(); x += 4) {
+				int p = img.getRGB(x, y), r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+				if (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 16) n++;
+				all++;
+			}
+			return (double) n / all;
+		} catch (java.io.IOException e) {
+			throw new RuntimeException(e);
+		}
+	}
 
 	private void check(boolean ok, String message) {
 		if (!ok) errors.add(message);

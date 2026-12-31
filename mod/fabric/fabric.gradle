@@ -159,8 +159,9 @@ tasks.register('mibPreprocess') {
 	}
 }
 
-// Efekty pełnoekranowe (Color saturation, Motion blur) mają inny format w każdej rodzinie wersji (mod/tools/shaders.py)
-def shaderFamily = MibPp.cmp(mc, '26.3') >= 0 ? 'f6' : MibPp.cmp(mc, '26.1') >= 0 ? 'f5' : MibPp.cmp(mc, '1.21.6') >= 0 ? 'f4'
+// Efekty pełnoekranowe (Color saturation, Motion blur) mają inny format w każdej rodzinie wersji (mod/tools/shaders.py);
+// f5 od 1.21.9: gra nie ma już post/sobel, rysuje efekt przez core/screenquad (z f4 nic się tam nie rysowało)
+def shaderFamily = MibPp.cmp(mc, '26.3') >= 0 ? 'f6' : MibPp.cmp(mc, '1.21.9') >= 0 ? 'f5' : MibPp.cmp(mc, '1.21.6') >= 0 ? 'f4'
 		: MibPp.cmp(mc, '1.21.5') >= 0 ? 'f3' : MibPp.cmp(mc, '1.21.2') >= 0 ? 'f2' : 'f1'
 
 sourceSets {
