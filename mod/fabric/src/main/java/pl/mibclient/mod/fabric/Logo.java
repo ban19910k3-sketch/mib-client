@@ -195,7 +195,14 @@ public final class Logo {
 		if (scene != null) {
 			int w = g.guiWidth(), h = g.guiHeight();
 			FabricCanvas.blit(g, scene, 0, 0, 0, 0, w, h, w, h, 0xFFFFFFFF);
+			//#if MC < 1.17
+			// 1.16.5 pomija kolory o przezroczystości do 0,1 — przyciemnienie kończyłoby się ostrą linią
+			com.mojang.blaze3d.systems.RenderSystem.disableAlphaTest();
+			//#endif
 			Scenes.shade(new FabricCanvas(g, Minecraft.getInstance().font), w, h);
+			//#if MC < 1.17
+			com.mojang.blaze3d.systems.RenderSystem.enableAlphaTest();
+			//#endif
 			MibClient.hooks.add("scene_title");
 			if (Theme.HALLOWEEN) MibClient.hooks.add("halloween_dusk");
 			return;

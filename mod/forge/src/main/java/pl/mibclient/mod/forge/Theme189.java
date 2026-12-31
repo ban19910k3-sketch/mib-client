@@ -116,7 +116,10 @@ final class Theme189 {
 		}
 		if (scene == null) return false;
 		ForgeCanvas.blit(scene, 0, 0, 0, 0, s.width, s.height, 1, 1, 1, 1, 0xFFFFFFFF);
+		// gra pomija kolory o przezroczystości do 0,1 — przyciemnienie kończyłoby się ostrą linią
+		net.minecraft.client.renderer.GlStateManager.disableAlpha();
 		Scenes.shade(c, s.width, s.height);
+		net.minecraft.client.renderer.GlStateManager.enableAlpha();
 		String rights = "Copyright Mojang AB. Do not distribute!";
 		mc.fontRendererObj.drawStringWithShadow(rights, s.width - mc.fontRendererObj.getStringWidth(rights) - 2, s.height - 10, 0xFFFFFFFF);
 		for (GuiButton b : buttons(s)) b.drawButton(mc, mouseX, mouseY);
