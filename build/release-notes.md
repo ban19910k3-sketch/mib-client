@@ -2,7 +2,10 @@
 ## Zmienione
 - Każde święto ma w launcherze i w grze własne miejsce zbudowane z bloków i graczy w strojach na tę okazję, np. wioskę z choinką, fajerwerki nad jeziorem albo plac zabaw z tęczą.
 - W czasie święta to samo miejsce jest też tłem menu głównego i ekranu ładowania w grze. Po święcie wraca zwykłe tło.
-- Dopracowany wygląd całego launchera: przyciski, pola, listy, okna i powiadomienia. Kolory i ułożenie zostały takie same.
+- Prostsze menu: Graj, Mody, Wygląd i sklep, Znajomi, Pomysł lub błąd i Ustawienia. Profil MiB i zmiana konta są na dole menu, a wszystkie aktualności otwierasz ze strony głównej.
+- Nowa strona główna: pod przyciskiem GRAJ są kafelki ostatnio granych wersji, a niżej znajomi z przyciskiem „Dołącz”.
+- Ustawienia zapisują się same, a naprawa gry, zgłaszanie problemów i samouczek mają własną zakładkę Pomoc.
+- Dopracowany wygląd całego launchera: przyciski, pola, listy, okna i powiadomienia.
 - Nowa zakładka Mody: większe szukanie, przycisk „Więcej FPS”, filtry schowane pod jednym przyciskiem i od razu widać, które mody już masz.
 - W Zainstalowanych widać nazwy modów zamiast nazw plików. Mody włączasz przełącznikiem, a pliki dodasz też przyciskiem.
 - Nowy wygląd 154 kosmetyków: czapek, masek, skrzydeł, aur, petów, ogonów i plecaków. Rzeczy, które już masz, same dostają nowy wygląd. Peleryny zostają bez zmian.

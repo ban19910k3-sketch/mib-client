@@ -66,18 +66,18 @@ function png(w, h, px) {
     await w.click('#g-later');
     await w.waitForFunction(() => document.getElementById('gate').hidden && document.documentElement.classList.contains('nolog'));
     for (const p of ['friends', 'ideas', 'prof', 'set']) {
-      await w.click(`.nav[data-p="${p}"]`);
+      await w.evaluate(x => document.querySelector(`.nav[data-p="${x}"]`).click(), p); // Profil MiB nie ma pozycji w menu (od 1.3.0)
       await w.waitForSelector(`#p-${p}.on .lockcard`, { state: 'visible' });
       assert.equal(await w.$$eval(`#p-${p} > :not(.lockcard)`, l => l.filter(e => e.offsetParent).length), 0, 'reszta strony ukryta: ' + p);
     }
     assert.match(await w.textContent('#p-friends .lockcard'), /Znajomi.*Zaloguj się, żeby to zobaczyć/s);
     assert.ok(await w.isVisible('.nav[data-p="friends"] .lki'), 'kłódka w pasku bocznym');
     assert.equal(await w.isVisible('.nav[data-p="news"] .lki'), false, 'Aktualności bez kłódki');
-    await w.click('.nav[data-p="news"]');
+    await w.evaluate(() => document.querySelector('.nav[data-p="news"]').click());
     assert.equal(await w.$('#p-news .lockcard'), null);
     fake.cosmetics.cape_start.price = 120;
     fake.cosmetics.cape_start.texture = 'data:image/png;base64,' + png(64, 32, (x, y) => [120, 40, 200, 255]).toString('base64');
-    await w.click('#side .nav[data-tab="shop"]');
+    await w.evaluate(() => document.querySelector('#side .nav[data-tab="shop"]').click());
     await w.waitForSelector('#cos-cta .b');
     await w.waitForSelector('#cos-box .cosi[data-id="cape_start"]');
     assert.match(await w.textContent('#cos-box .cosi[data-id="cape_start"]'), /Peleryna Start.*120/s, 'sklep do oglądania z ceną');
@@ -980,7 +980,7 @@ function png(w, h, px) {
       delete kolega.verified;
       // aktywne sesje na stronie Profil MiB
       fake.st.otherSessions = { [me.id]: [{ id: 'sess-2', label: 'macOS · MiB Client Beta 1.2', created_at: new Date().toISOString(), last_at: new Date().toISOString() }] };
-      await w.click('.nav[data-p="prof"]');
+      await w.click('#plbox');
       await w.waitForSelector('#pf-sess .sess-r.cur');
       assert.match(await w.textContent('#pf-sess'), /Ten komputer.*macOS · MiB Client Beta 1\.2/s);
       await w.click('#pf-sess-all');
@@ -1099,7 +1099,7 @@ function png(w, h, px) {
     // Osiągnięcia na profilu, ostrzeżenie od twórcy i raport awarii wysłany jednym kliknięciem
     me.warnings = 1;
     fake.st.warnings.push({ id: ++fake.st.warnId, user: me.id, num: 1, reason: 'Obrażanie innych graczy', at: now, seen: false });
-    await w.click('.nav[data-p="prof"]');
+    await w.click('#plbox');
     await w.waitForSelector('#warn h3');
     assert.equal(await w.textContent('#warn h3'), 'Ostrzeżenie 1/4');
     assert.match(await w.textContent('#warn'), /Powód: Obrażanie innych graczy.*Przy 4\. ostrzeżeniu/s);
@@ -1135,7 +1135,7 @@ function png(w, h, px) {
     assert.ok(!fake.st.calls.some(c => c.path === '/rest/v1/rpc/ideas_public'), 'launcher nawet o nie nie pyta');
     ok('(ak) Pomysły: gracz widzi tylko swoje pomysły, bez pomysłów innych graczy');
 
-    await w.click('.nav[data-p="prof"]');
+    await w.click('#plbox');
     await w.waitForSelector('#p-prof.on .phead');
     await w.evaluate(() => { setLang('en'); });
     await w.waitForFunction(() => /Statistics/.test(document.getElementById('prof-box').textContent) && /Founder/.test(document.getElementById('prof-box').textContent));
@@ -1144,7 +1144,7 @@ function png(w, h, px) {
     ok('(g) profil po angielsku');
 
     // Konto bez profilu (założone, zanim w Supabase uruchomiono schema.sql)
-    await w.click('.nav[data-p="prof"]');
+    await w.click('#plbox');
     await w.waitForSelector('#p-prof.on .phead');
     // bez przycisku Wyloguj i bez kodów odzyskiwania (0.27.0): profil wylogowuje konto Microsoft
     assert.equal(await w.$('#prof-box button:has-text("Wyloguj")'), null, 'bez przycisku Wyloguj');
@@ -1731,7 +1731,7 @@ function png(w, h, px) {
     await app.evaluate(({ BrowserWindow }) => { for (const b of BrowserWindow.getAllWindows()) if (b.webContents.realSend) b.webContents.send = b.webContents.realSend; });
 
     // Gracz: okno „Masz prezent!” (po kolei oba prezenty), Odbierz, Później / Załóż od razu, kropka przy Kosmetyki
-    await w.click('.nav[data-p="prof"]');
+    await w.click('#plbox');
     await w.waitForSelector('#gift .gift-name');
     assert.equal(await w.textContent('#gift .gift-name'), 'Peleryna Start');
     assert.match(await w.textContent('#gift .gift-kicker'), /Prezent od MiB · 1\/2/);
@@ -1818,10 +1818,10 @@ function png(w, h, px) {
     await w.click('.stab[data-st="game"]');
     assert.equal(await w.isChecked('#s-mib'), true, 'mod MiB domyślnie włączony');
     await w.uncheck('#s-mib');
-    await w.click('#s-save');
+   
     await w.waitForFunction(() => document.getElementById('s-msg').textContent !== '');
     assert.equal((await w.evaluate(() => mib.call('settings:get'))).mibMod, false);
-    await w.check('#s-mib'); await w.click('#s-save');
+    await w.check('#s-mib');
     ok('(p) ustawienie „Mod MiB w grze” zapisuje się');
     // „Optymalizuj” (1.1.0): propozycja dla komputera (16 GB, 8 rdzeni), wersja 1.8.9 → 3 GB, profil PvP, mody na FPS i priorytet
     await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('sys:info'); ipcMain.handle('sys:info', () => ({ totalMb: 16384, cores: 8, cpu: 'Test CPU', gpu: 'NVIDIA' })); });
@@ -1975,13 +1975,13 @@ function png(w, h, px) {
     ok('(bc) wygląd elementów: sekcje edytora, klik w podgląd, napis i kształt GRAJ, tylko ikony, kod z wyglądem elementów, profil, własny CSS tylko lokalnie z awaryjnym wyłączeniem');
     fake.st.presence[sier.id] = { at: Date.now(), playing: false };
     await w.click('.stab[data-st="gen"]');
-    await w.check('#s-inv'); await w.click('#s-save');
+    await w.check('#s-inv');
     await until(() => !fake.st.presence[sier.id] && fake.st.calls.some(c => c.path === '/rest/v1/rpc/presence_ping' && c.body.p_hidden === true));
-    await w.uncheck('#s-inv'); await w.click('#s-save');
+    await w.uncheck('#s-inv');
     await until(() => !!fake.st.presence[sier.id]);
     ok('(ai) tryb niewidoczny: znajomi widzą offline, po wyłączeniu znów online');
     assert.equal(await w.isChecked('#s-cf'), true, 'filtr wulgaryzmów domyślnie włączony');
-    await w.uncheck('#s-cf'); await w.click('#s-save');
+    await w.uncheck('#s-cf');
     await w.waitForFunction(() => mib.call('settings:get').then(s => s.chatFilter === false));
     // (pomysłów innych graczy już nie widać, więc filtr sprawdzamy w rozmowie ze znajomym)
     if (!fake.st.friends.some(f => f.accepted && [f.from, f.to].includes(kolega.id) && [f.from, f.to].includes(sier.id))) fake.st.friends.push({ from: kolega.id, to: sier.id, accepted: true });
@@ -1992,7 +1992,7 @@ function png(w, h, px) {
     await w.press('#chat-in', 'Escape');
     await w.click('.nav[data-p="set"]');
     await w.click('.stab[data-st="gen"]');
-    await w.check('#s-cf'); await w.click('#s-save');
+    await w.check('#s-cf');
     ok('(al) filtr wulgaryzmów można wyłączyć w Ustawieniach');
 
     // Moje mody: pliki .jar przeciągnięte do okna (ten sam kanał co upuszczenie na stronę)
@@ -2042,7 +2042,7 @@ function png(w, h, px) {
     }
 
     await new Promise(r => { fake.server.closeAllConnections && fake.server.closeAllConnections(); fake.server.close(r); });
-    await w.click('.nav[data-p="prof"]');
+    await w.click('#plbox');
     await w.waitForFunction(() => /Brak połączenia z serwerem MiB/.test(document.getElementById('prof-box').textContent), null, { timeout: 15000 });
     assert.equal(await w.isDisabled('#go'), false);
     await shot('prof-offline.png');

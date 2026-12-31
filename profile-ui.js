@@ -147,7 +147,7 @@
   }
   const plGo = () => (noAcc() && !st.loggedIn && window.mibGate ? window.mibGate.open() : go('prof'));
   $('plbox').addEventListener('click', plGo);
-  $('plbox').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); plGo(); } });
+  $('plbox').addEventListener('keydown', e => { if (e.target === $('plbox') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); plGo(); } });
 
   // Po założeniu profilu: potwierdzenie z ID (kody odzyskiwania usunięte w 0.27.0 — profil loguje konto Microsoft)
   const created = id => toast(T('Profil MiB został pomyślnie założony. Twoje ID:') + ' ' + id);
@@ -1117,8 +1117,8 @@
   // zaznaczona pozycja paska bocznego idzie za zakładką: Sklep albo Kosmetyki
   function cosNav() {
     if (!$('p-cos').classList.contains('on')) return;
-    document.querySelectorAll('#side .nav[data-p="cos"]').forEach(x => x.classList.toggle('act', (x.dataset.tab === 'shop') === (cosTab === 'shop')));
-    const a = document.querySelector('#side .nav.act span'), c = $('crumb-p');
+    document.querySelectorAll('#side .nav[data-p="cos"]').forEach(x => x.classList.toggle('act', x.dataset.tab !== 'shop' || cosTab === 'shop'));
+    const a = document.querySelector(`#side .nav[data-tab="${cosTab === 'shop' ? 'shop' : 'mine'}"] span`), c = $('crumb-p');
     if (a && c) c.textContent = a.textContent;
   }
   async function renderCos() {
@@ -1673,16 +1673,30 @@
     return T('Offline') + (f.seen_at ? ' · ' + T('ostatnio') + ' ' + when(f.seen_at) : '');
   }
   let friendsTimer = null, friendsReload = null; // friendsReload: odświeżenie listy bez czyszczenia pola z nickiem
+  // Znajomi na stronie głównej (od 1.3.0): najpierw grający, z „Dołącz” albo „Napisz”
+  function homeFriends(l) {
+    const box = $('fr-home-l');
+    if (!box) return;
+    const fr = (l || []).filter(f => f.state === 'friend'), order = { game: 0, launcher: 1 };
+    fr.sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.nick.localeCompare(b.nick));
+    if (!fr.length) return box.replaceChildren(h('p', { class: 'empty' }, T(st.loggedIn ? 'Nie masz jeszcze znajomych. Dodaj kogoś po nicku albo ID MiB.' : 'Zaloguj się, a zobaczysz tu znajomych, którzy grają.')),
+      h('button', { class: 'b sm', type: 'button', on: { click: () => (st.loggedIn ? go('friends') : plGo()) } }, T(st.loggedIn ? 'Dodaj znajomego' : 'Zaloguj się')));
+    box.replaceChildren(...fr.slice(0, 4).map(f => h('div', { class: 'hfr' + (f.status ? ' st-' + f.status : '') }, headDot(f.mc_name, 32),
+      h('div', { class: 'fi' }, h('b', {}, f.nick), h('small', { class: 'mut' }, statusText(f))),
+      f.status === 'game' && f.server && f.version ? h('button', { class: 'b sm', type: 'button', on: { click: () => window.mibJoin(f.version, f.server) } }, T('Dołącz')) : null,
+      f.status === 'launcher' ? h('button', { class: 'b ghost sm', type: 'button', on: { click: () => openChat(f) } }, T('Napisz')) : null)));
+  }
   async function friendsBadge() {
     const nav = document.querySelector('.nav[data-p="friends"]');
     let b = nav.querySelector('.cnt');
-    if (!st.loggedIn) { if (b) b.hidden = true; return; }
+    if (!st.loggedIn) { if (b) b.hidden = true; homeFriends([]); return; }
     const [l, inv, un, pinv] = await Promise.all([mib.call('prof:friends'), mib.call('prof:invites'), mib.call('prof:chatUnread'), mib.call('prof:partyInvites')]);
     if (!Array.isArray(l)) return;
     const n = l.filter(f => f.state === 'incoming').length + (Array.isArray(inv) ? inv.length : 0) + (Array.isArray(pinv) ? pinv.length : 0)
       + (Array.isArray(un) ? un.reduce((a, u) => a + Number(u.unread || 0), 0) : 0);
     if (!b) { b = h('em', { class: 'cnt' }); nav.append(b); }
     b.textContent = String(n); b.hidden = !n;
+    homeFriends(l);
     // znajomi online w górnym pasku (od 0.30.0)
     const on = l.filter(f => f.state === 'friend' && (f.status === 'game' || f.status === 'launcher')).length, pill = $('tb-friends');
     if (pill) { pill.hidden = false; $('tb-friends-n').textContent = String(on); }

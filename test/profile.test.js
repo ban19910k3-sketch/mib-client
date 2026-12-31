@@ -192,7 +192,7 @@ test('partsCss: wygląd MiB bez zmian, każda opcja daje poprawny CSS, kolory us
   assert.match(css, /\.b:not\(\.ghost\):not\(\.danger\)\{background:transparent!important/);
   assert.match(css, /--side-w:76px!important/);
   assert.match(css, /#app\{flex-direction:row-reverse!important\}/);
-  assert.match(css, /#hero\{display:none!important\}/);
+  assert.match(css, /#hero img,[^{]*\{display:none!important\}/, 'bez banera zostaje samo powitanie');
   assert.match(css, /#tb-coins\{display:none!important\}/);
   assert.ok(!/transition:[^}]*!important/.test(P.partsCss({ bh: 'lift', ch: 'lift' })), 'przejścia bez !important — „Animacje” je wyłączają');
 });
