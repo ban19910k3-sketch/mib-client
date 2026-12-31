@@ -148,6 +148,13 @@ jobs:
         working-directory: mod
         run: |
           bash ../.github/workflows/retry.sh bash -c 'set -o pipefail; ./gradlew -Pmc=${{ matrix.mc }} :mc-${{ matrix.mc }}:build --stacktrace $([ "$MIB_TRY" -gt 0 ] && echo --refresh-dependencies) 2>&1 | tee build.log'
+      # do 1.19.4 spis zasobów ma minecraft.icns pod dwiema nazwami: Loom pobiera go dwa razy naraz do tego samego pliku .part
+      # i czasem sam sobie przeszkadza — ponowienie bez resztek .part
+      - name: Pobierz zasoby gry
+        shell: bash
+        working-directory: mod
+        run: |
+          bash ../.github/workflows/retry.sh bash -c 'find ~/.gradle/caches/fabric-loom/assets -name "*.part" -delete 2>/dev/null; ./gradlew -Pmc=${{ matrix.mc }} :mc-${{ matrix.mc }}:downloadAssets --stacktrace'
       - name: Test w kliencie gry
         shell: bash
         working-directory: mod

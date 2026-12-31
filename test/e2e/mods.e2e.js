@@ -6,6 +6,12 @@
 const path = require('path'), fs = require('fs'), os = require('os');
 const m = require('../../lib/mibmod'), { ensureJava } = require('../../lib/java');
 
+// zerwane połączenie to nie błąd moda: do 4 prób (3, 10 i 30 s przerwy); odpowiedzi serwera, też błędne, bez zmian
+const netFetch = globalThis.fetch;
+async function fetch(...a) {
+  for (const wait of [3, 10, 30]) { try { return await netFetch(...a); } catch { await new Promise(r => setTimeout(r, wait * 1000)); } }
+  return netFetch(...a);
+}
 const [GV, JAR] = process.argv.slice(2);
 const POPULAR = ['iris', 'modmenu', 'sodium-extra', 'reeses-sodium-options', 'continuity', 'entitytexturefeatures', 'entity-model-features',
   'xaeros-minimap', 'xaeros-world-map', 'appleskin', 'not-enough-animations', '3dskinlayers', 'modernfix', 'moreculling', 'zoomify',
