@@ -152,7 +152,7 @@ final class Smoke189 {
 			case 12:
 				shot(c, "08-hat");
 				mib.applyCosmetic("wings", "test:fairy", cos("fairy"));
-				mib.applyCosmetic("aura", "test:halloween_aura_magic:1", cos("aura"));
+				mib.applyCosmetic("aura", "test:dziendziecka_aura_banki_souls:1", cos("aura"));
 				mib.applyCosmetic("mask", "test:mask", cos("cape"));
 				mib.applyCosmetic("hat", "test:tall", cos("fairy"));
 				c.gameSettings.thirdPersonView = 1;

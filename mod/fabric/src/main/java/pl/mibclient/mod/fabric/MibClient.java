@@ -785,12 +785,21 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		return id != null && WIDE.contains(id);
 	}
 
+	/**
+	 * Tekstury moda do 1.21.4. Starsze TextureManager.release kasuje teksturę w OpenGL, ale obiekt zostaje w spisie gry ze starym
+	 * numerem; numer dostaje następna tekstura, a ponowne użycie tej samej nazwy kasuje ją drugi raz — kosmetyk robił się czarny.
+	 * Dlatego teksturę zamyka mod: zamknięta nie skasuje już cudzego numeru.
+	 */
+	private static final java.util.Map<MibId, DynamicTexture> TEXTURES = new java.util.concurrent.ConcurrentHashMap<>();
+
 	private static MibId register(String path, NativeImage img) {
 		MibId id = MibId.fromNamespaceAndPath("mibclient", path);
 		//#if MC >= 1.21.5
 		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "mibclient " + path, img));
 		//#else
-		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(img));
+		DynamicTexture t = new DynamicTexture(img);
+		Minecraft.getInstance().getTextureManager().register(id, t);
+		TEXTURES.put(id, t);
 		//#endif
 		return id;
 	}
@@ -804,6 +813,8 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		if (id == null) return;
 		WIDE.remove(id);
 		MODELS.remove(id);
+		DynamicTexture t = TEXTURES.remove(id);
+		if (t != null) t.close();
 		Minecraft.getInstance().getTextureManager().release(id);
 	}
 
@@ -1254,6 +1265,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 
 	private final class SmokeTest {
 		private int ticks, step, wait;
+		private boolean texturesOk = true;
 		// od 1.1.0 (-Dmib.smokeworld, wersje bez testu klienta Fabric): potem płaski świat, gra, menu i edytor HUD w świecie
 		//#if MC < 1.21.4
 		private final boolean world = System.getProperty("mib.smokeworld") != null;
@@ -1357,7 +1369,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 				case 9:
 					shot(c, "08-hat");
 					applyCosmetic("wings", "test:fairy", cos("fairy"));
-					applyCosmetic("aura", "test:halloween_aura_magic:1", cos("aura"));
+					applyCosmetic("aura", "test:dziendziecka_aura_banki_souls:1", cos("aura"));
 					applyCosmetic("mask", "test:mask", cos("cape"));
 					applyCosmetic("hat", "test:tall", cos("fairy"));
 					c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
@@ -1377,6 +1389,13 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					break;
 				case 12:
 					shot(c, "11-pet");
+					//#if MC < 1.21.5
+					// każda tekstura moda nadal istnieje w OpenGL (skasowana rysuje się na czarno, a haki tego nie widzą)
+					for (var e : TEXTURES.entrySet()) if (!org.lwjgl.opengl.GL11.glIsTexture(e.getValue().getId())) {
+						System.out.println("[MIB-SMOKE] skasowana tekstura " + e.getKey());
+						texturesOk = false;
+					}
+					//#endif
 					c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
 					Input.open(c, new net.minecraft.client.gui.screens.PauseScreen(true));
 					break;
@@ -1386,6 +1405,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					java.util.List<String> miss = new java.util.ArrayList<>();
 					for (String h : new String[] {"cape", "wings_drawn", "hat_drawn", "mask_drawn", "tall_hat_drawn", "model_hat_drawn", "pet_drawn", "tail_drawn",
 							"back_drawn", "cape_pushed", "fairy_drawn", "aura_drawn", "cape_wave", "wings_flap"}) if (!hooks.contains(h)) miss.add(h);
+					if (!texturesOk) miss.add("textures");
 					System.out.println("[MIB-SMOKE] cosmetics " + miss.isEmpty() + (miss.isEmpty() ? "" : " " + miss));
 					// motyw świąteczny (-Dmib.theme): ozdoby na ekranie ładowania, tytułowym i w pauzie, przyciski święta
 					miss.clear();

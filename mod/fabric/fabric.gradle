@@ -35,7 +35,8 @@ if (hasGametest) {
 	}
 	// Na CI (renderowanie programowe) synchronizacja pakietów i łączenie stosów wywołań spowalniają wczytywanie świata
 	tasks.matching { it.name == 'runClientGameTest' }.configureEach {
-		jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true', '-Dfabric.client.gametest.disableJoinAsyncStackTraces=true'
+		jvmArgs '-Dfabric.client.gametest.disableNetworkSynchronizer=true', '-Dfabric.client.gametest.disableJoinAsyncStackTraces=true',
+				"-Dmib.smokecos=${rootProject.file('fabric/smoke').absolutePath}"
 	}
 }
 
