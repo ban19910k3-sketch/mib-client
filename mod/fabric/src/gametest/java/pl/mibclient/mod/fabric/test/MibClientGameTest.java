@@ -81,18 +81,18 @@ public class MibClientGameTest implements FabricClientGameTest {
 			//#if MC >= 26.1
 			check(context.computeOnClient(MibClientGameTest::textInputOn), "menu nie włączyło wpisywania tekstu (wyszukiwarka nie dostanie liter)");
 			//#endif
-			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.HUB), "prawy Shift nie otworzył panelu startowego");
+			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.GRID), "prawy Shift nie otworzył kafelków modułów");
 			context.takeScreenshot("01-menu");
-			// panel startowy: nazwa kwadratu pod kursorem, „Moduły” otwiera pełne menu, logo wraca do panelu
-			hover(context, "modules");
+			// kafelek pod kursorem, ustawienia obok kafelków, logo wraca do wszystkich modułów
+			hover(context, "card:fps");
 			context.takeScreenshot("01b-menu-hover");
-			click(context, "modules");
-			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.GRID), "kwadrat Moduły nie otworzył modułów");
-			context.takeScreenshot("01c-modules");
+			click(context, "gear:keystrokes");
+			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.SETTINGS && view(c).layout().grid != null), "ustawienia nie otworzyły się obok kafelków");
+			context.takeScreenshot("01c-settings");
 			click(context, "home");
-			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.HUB), "logo nie wróciło do panelu startowego");
+			check(context.computeOnClient(c -> view(c) != null && view(c).page() == MenuView.Page.GRID), "logo nie wróciło do wszystkich modułów");
 
-			// pisanie w panelu otwiera Moduły z wyszukiwarką
+			// pisanie od razu szuka modułów
 			input.typeChars("cps");
 			context.waitTicks(3);
 			click(context, "pill:cps");
@@ -318,7 +318,7 @@ public class MibClientGameTest implements FabricClientGameTest {
 				if (b == null) return "postać w podglądzie kosmetyków się nie narysowała";
 				float f = s.menuScale() / (float) c.getWindow().getGuiScale();
 				// nad podglądem wiersz „Pety innych graczy” (od 0.34.0, 26 pikseli menu)
-				int[] want = {Math.round((ct[0] + 2) * f), Math.round((ct[1] + 42 + 26) * f), Math.round((ct[0] + 82) * f)};
+				int[] want = {Math.round((ct[0] + 2) * f), Math.round((ct[1] + 18 + 26) * f), Math.round((ct[0] + 82) * f)};
 				if (Math.abs(b[0] - want[0]) > 2 || Math.abs(b[1] - want[1]) > 2 || Math.abs(b[2] - want[2]) > 2)
 					return "postać poza ramką podglądu: " + java.util.Arrays.toString(b) + " zamiast " + java.util.Arrays.toString(want);
 				return null;
@@ -594,7 +594,7 @@ public class MibClientGameTest implements FabricClientGameTest {
 		return Input.screen(c) instanceof MenuScreen ? ((MenuScreen) Input.screen(c)).view() : null;
 	}
 
-	/** Kursor nad środkiem elementu menu, bez klikania (np. nazwa kwadratu w panelu startowym). */
+	/** Kursor nad środkiem elementu menu, bez klikania. */
 	private void hover(ClientGameTestContext context, String name) {
 		double[] p = context.computeOnClient(c -> {
 			if (!(Input.screen(c) instanceof MenuScreen)) return null;

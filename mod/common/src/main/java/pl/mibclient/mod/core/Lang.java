@@ -17,29 +17,29 @@ public final class Lang {
 	}
 
 	static {
-		put("menu.search", "Szukaj modułu", "Search mods");
+		put("menu.search", "Szukaj modułu lub opcji", "Search mods or options");
 		put("menu.enabled", "Włączone: %d z %d", "Enabled: %d of %d");
+		put("menu.list_on", "Włączone", "Enabled");
+		put("menu.list_fav", "Ulubione", "Favorites");
+		put("menu.no_on", "Nic nie jest włączone. Wybierz kategorię i włącz pierwszy moduł.", "Nothing is enabled. Pick a category and turn on your first mod.");
+		put("menu.no_fav", "Nie masz ulubionych. Kliknij gwiazdkę na module, a pojawi się tutaj.", "No favorites yet. Click the star on a mod and it will show up here.");
+		put("menu.fav_add", "Dodaj do ulubionych", "Add to favorites");
+		put("menu.fav_remove", "Usuń z ulubionych", "Remove from favorites");
+		put("menu.reset", "Przywróć domyślne", "Reset to defaults");
+		put("menu.undo", "Cofnij", "Undo");
+		put("menu.language", "Język menu", "Menu language");
 		put("menu.on", "Włączony", "Enabled");
 		put("menu.off", "Wyłączony", "Disabled");
 		put("menu.all", "Wszystkie", "All");
-		put("menu.edit_hud", "Edytuj HUD", "Edit HUD");
-		put("menu.home", "Wróć do panelu startowego", "Back to the start panel");
-		put("menu.collapse", "Zamknij menu", "Close the menu");
-		put("menu.accounts", "Zmień konto", "Switch account");
+		put("menu.edit_hud", "Ustaw HUD", "Edit HUD");
 		put("menu.blocked", "Zablokowane na tym serwerze", "Blocked on this server");
 		put("menu.blocked_short", "Zablokowane", "Blocked");
-		put("menu.back", "Wstecz", "Back");
 		put("menu.place", "Ustaw na ekranie", "Place on screen");
-		put("menu.preview", "Podgląd", "Preview");
 		put("menu.cosmetics", "Kosmetyki", "Cosmetics");
 		put("menu.tab_modules", "Moduły", "Mods");
 		put("menu.tab_accounts", "Konta", "Accounts");
-		put("menu.all_title", "Wszystkie moduły", "All modules");
 		put("menu.results", "Wyniki wyszukiwania", "Search results");
 		put("menu.settings_of", "Ustawienia: %s", "Settings: %s");
-		put("menu.library", "Biblioteka", "Library");
-		put("menu.count", "Moduły: %d · włączone: %d", "Modules: %d · enabled: %d");
-		put("menu.settings", "Ustawienia", "Settings");
 		put("menu.no_options", "Ten moduł nie ma opcji.", "This module has no options.");
 		put("cos.hint", "Kliknij przedmiot, żeby go przymierzyć.", "Click an item to try it on.");
 		put("cos.trying", "Przymierzasz", "Trying on");

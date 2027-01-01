@@ -16,11 +16,16 @@ const ICONS = [
   'colors-swatch', 'debug', 'cloud', 'feather', 'human-arms-up', 'diamond-gem', 'lightbulb', 'music', 'flag', 'aspect-ratio', 'comment',
   'scale', 'smile', 'expand',
   // menu i kategorie
-  'search', 'settings-cog', 'arrow-left', 'move', 'users', 'close', 'lock', 'grid-3x3', 'layout', 'sword', 'map', 'message', 'archive', 'check',
-];
+  'search', 'settings-cog', 'arrow-left', 'move', 'users', 'close', 'lock', 'grid-3x3', 'layout', 'sword', 'map', 'message', 'archive', 'check', 'star', 'star-outline'];
 
 // Własne rysunki tam, gdzie oryginał ma detale 1 px, które giną przy pomniejszeniu do 12×12
 const CUSTOM = {
+  star: [
+    '............', '.....##.....', '.....##.....', '....####....', '.##########.', '..########..',
+    '...######...', '...######...', '..########..', '..###..###..', '..#......#..', '............'],
+  'star-outline': [
+    '............', '.....##.....', '.....##.....', '....#..#....', '.####..####.', '..#......#..',
+    '...#....#...', '...#.##.#...', '..#.#..#.#..', '..##....##..', '..#......#..', '............'],
   target: [
     '.....##.....', '...######...', '..#..##..#..', '.#...##...#.', '.#........#.', '####....####',
     '####....####', '.#........#.', '.#...##...#.', '..#..##..#..', '...######...', '.....##.....'],

@@ -199,7 +199,7 @@ class MenuViewTest {
 	@Test
 	void searchFiltersCards() {
 		render();
-		assertTrue(c.hasText("Szukaj modułu"));
+		assertTrue(c.hasTextContaining("Szukaj modułu"));
 		for (char ch : "zoom".toCharArray()) v.charTyped(ch);
 		render();
 		assertEquals(1, cards());
@@ -232,12 +232,12 @@ class MenuViewTest {
 		for (ModuleDef m : mm.all()) if (m.category == Category.PVP) pvp++;
 		assertEquals(pvp, v.visible().size());
 		assertEquals(Category.PVP, v.category());
-		assertTrue(c.hasText("PvP"), "nazwa kategorii jako tytuł");
-		assertTrue(c.hasText("Moduły: " + pvp + " · włączone: " + countOn(v.visible())));
+		assertEquals(2, c.texts.stream().filter(t -> t.s.equals("PvP")).count(), "nazwa kategorii w lewym menu i nad kafelkami");
+		assertTrue(c.hasText(countOn(v.visible()) + "/" + pvp), "licznik włączonych");
 		click("cat:ALL");
 		render();
 		assertEquals(mm.all().size(), v.visible().size());
-		assertTrue(cards() >= 6, "dwa rzędy kart na normalnym oknie");
+		assertTrue(cards() >= 16, "cztery rzędy kafelków na normalnym oknie");
 	}
 
 	@Test
@@ -267,9 +267,9 @@ class MenuViewTest {
 		assertEquals(0xFF4ADE80, (int) ((Setting.ColorSetting) mm.def("custom_crosshair").setting("color")).get(mm.state("custom_crosshair")));
 		render();
 		int[] size = v.hitRect("setting:size");
-		v.mouseClicked(size[0] + size[2] - 3, size[1] + 9, 0);
+		v.mouseClicked(size[0] + size[2] - 2, size[1] + 9, 0);
 		assertEquals(15, (int) ((Setting.IntSetting) mm.def("custom_crosshair").setting("size")).get(mm.state("custom_crosshair")));
-		v.mouseClicked(size[0] + 3, size[1] + 9, 0);
+		v.mouseClicked(size[0] + 2, size[1] + 9, 0);
 		assertEquals(1, (int) ((Setting.IntSetting) mm.def("custom_crosshair").setting("size")).get(mm.state("custom_crosshair")));
 		assertNull(v.hitRect("place"), "celownik nie jest elementem HUD");
 	}
@@ -309,23 +309,152 @@ class MenuViewTest {
 	}
 
 	@Test
-	void moduleSettingsPageReplacesGrid() {
-		render();
-		assertTrue(cards() > 0);
-		click("card:" + v.visible().get(0).id);
+	void settingsOpenNextToTiles() {
+		click("gear:keystrokes");
 		assertEquals(MenuView.Page.SETTINGS, v.page());
 		render();
-		assertEquals(0, cards(), "strona modułu zamiast siatki");
-		assertTrue(c.hasText(mm.def(v.selected()).name));
-		v.charTyped('z');
-		assertEquals("", v.query(), "na stronie modułu pisanie nie trafia do wyszukiwarki");
-		click("back");
-		assertEquals(MenuView.Page.GRID, v.page());
-		v.openSettings("keystrokes");
-		render();
+		assertTrue(cards() > 0, "kafelki zostają obok ustawień");
 		assertNotNull(v.hitRect("place"));
 		assertNotNull(v.hitRect("toggle"));
-		assertTrue(v.hitRect("place")[0] < v.hitRect("setting:space")[0], "podgląd i „Ustaw na ekranie” z lewej, opcje z prawej");
+		assertTrue(v.hitRect("gear:keystrokes")[0] < v.hitRect("setting:space")[0], "ustawienia po prawej");
+		click("gear:keystrokes");
+		assertEquals(MenuView.Page.GRID, v.page(), "druga zębatka zamyka ustawienia");
+		click("gear:fps");
+		click("back");
+		assertEquals(MenuView.Page.GRID, v.page());
+		// pisanie przy otwartych ustawieniach szuka modułów
+		v.openSettings("fps");
+		v.charTyped('z');
+		assertEquals("z", v.query());
+		click("search_clear");
+		assertEquals("", v.query());
+		assertEquals(MenuView.Page.SETTINGS, v.page());
+	}
+
+	@Test
+	void tileClickTogglesAndRightClickOpensSettings() {
+		assertTrue(mm.isOn("fps"));
+		render();
+		int[] r = v.hitRect("card:fps");
+		v.mouseClicked(r[0] + 20, r[1] + 30, 0);
+		assertFalse(mm.isOn("fps"), "klik w podgląd wyłącza moduł");
+		assertEquals(MenuView.Page.GRID, v.page());
+		v.mouseClicked(r[0] + 20, r[1] + 30, 1);
+		assertEquals(MenuView.Page.SETTINGS, v.page());
+		assertEquals("fps", v.selected());
+	}
+
+	@Test
+	void openedSettingsKeepTileOnScreen() {
+		v.openSettings("sound_filters");
+		render();
+		assertNotNull(v.hitRect("gear:sound_filters"), "siatka przewinięta do kafelka");
+		click("back");
+		render();
+		assertNotNull(v.hitRect("gear:sound_filters"), "po zamknięciu też");
+	}
+
+	@Test
+	void wheelScrollsTilesOrSettings() {
+		v.openSettings("item_counter");
+		render();
+		int[] d = v.layout().details, g = v.layout().grid;
+		int before = v.hitRect("setting:arrows")[1], at = v.layout().scroll;
+		v.mouseScrolled(d[0] + 20, d[1] + 200, -1);
+		render();
+		assertEquals(at, v.layout().scroll, "nad ustawieniami kafelki stoją");
+		int[] moved = v.hitRect("setting:arrows");
+		assertTrue(moved == null || moved[1] < before);
+		v.mouseScrolled(g[0] + 20, g[1] + 20, -1);
+		render();
+		assertTrue(v.layout().scroll > at);
+	}
+
+	@Test
+	void favouritesAreSavedAndListed() {
+		click("cat:FAV");
+		render();
+		assertEquals(0, cards());
+		assertTrue(c.hasTextContaining("Nie masz ulubionych"));
+		click("cat:ALL");
+		click("fav:cps");
+		assertTrue(Config.load(mm.config().file()).favourite("cps"), "zapisane do pliku");
+		click("cat:FAV");
+		render();
+		assertEquals(1, cards());
+		click("fav:cps");
+		assertFalse(mm.config().favourite("cps"));
+		render();
+		assertEquals(1, cards(), "odznaczony zostaje na liście do ponownego otwarcia");
+		click("cat:FAV");
+		render();
+		assertEquals(0, cards());
+	}
+
+	@Test
+	void enabledListKeepsModuleTurnedOffByMistake() {
+		click("cat:ON");
+		assertEquals(mm.enabledCount(), v.visible().size());
+		int n = v.visible().size();
+		click("pill:fps");
+		assertFalse(mm.isOn("fps"));
+		render();
+		assertEquals(n, v.visible().size());
+		click("pill:fps");
+		assertTrue(mm.isOn("fps"));
+	}
+
+	@Test
+	void resetRestoresDefaultsAndCanBeUndone() {
+		v.openSettings("zoom");
+		render();
+		assertNull(v.hitRect("reset"), "domyślne ustawienia: nie ma czego przywracać");
+		click("setting:smooth");
+		click("setting:scroll");
+		Setting.BoolSetting smooth = (Setting.BoolSetting) mm.def("zoom").setting("smooth");
+		assertFalse(smooth.get(mm.state("zoom")));
+		click("reset");
+		assertTrue(smooth.get(mm.state("zoom")));
+		render();
+		assertTrue(c.hasText("Cofnij"));
+		click("reset");
+		assertFalse(smooth.get(mm.state("zoom")), "cofnięte");
+		// punkty Waypoints nie są opcją: przywracanie ich nie kasuje
+		world = "mp:play.example.net";
+		v.openSettings("waypoints");
+		click("wp_add");
+		for (Setting<?> s : mm.def("waypoints").settings) if (s instanceof Setting.BoolSetting) ((Setting.BoolSetting) s).toggle(mm.state("waypoints"));
+		render();
+		if (v.hitRect("reset") != null) click("reset");
+		render();
+		assertTrue(c.hasText("Punkt 1"));
+	}
+
+	@Test
+	void descriptionShowsAfterHoveringTile() throws Exception {
+		render();
+		int[] r = v.hitRect("card:fps");
+		v.render(c, 640, 360, r[0] + 10, r[1] + 20);
+		assertFalse(c.hasText("Klatki na sekundę"));
+		v.render(c, 640, 360, r[0] + 10, r[1] + 20);
+		Thread.sleep(520);
+		c.clear();
+		v.render(c, 640, 360, r[0] + 10, r[1] + 20);
+		assertTrue(c.hasText("Klatki na sekundę"));
+	}
+
+	@Test
+	void everyModuleSettingsFitInPanel() {
+		info = new FakeGameInfo();
+		for (String lang : new String[] {"pl_pl", "en_us"}) {
+			Lang.setGame(lang);
+			for (ModuleDef m : mm.all()) {
+				v.openSettings(m.id);
+				render();
+				int[] d = v.layout().details;
+				for (RecordingCanvas.Text t : c.texts) if (t.x >= d[0]) assertTrue(t.x + c.textWidth(t.s) <= d[0] + d[2] + 1, m.id + ": " + t.s);
+			}
+		}
 	}
 
 	@Test
@@ -466,10 +595,9 @@ class MenuViewTest {
 	void englishLabels() {
 		Lang.setGame("en_us");
 		render();
-		assertTrue(c.hasText("Search mods"));
+		assertTrue(c.hasTextContaining("Search mods"));
 		assertTrue(c.hasText("Edit HUD"));
-		assertTrue(c.hasText("Settings"));
-		assertTrue(c.hasText("Library"));
+		assertTrue(c.hasText("Enabled") && c.hasText("Favorites"));
 	}
 
 	@Test
@@ -609,80 +737,27 @@ class MenuViewTest {
 	}
 
 	@Test
-	void hubIsSmallStartPanelWithIconSquares() {
-		friends = Friends.LOGGED_OUT;
-		cosmetics = Cosmetics.LOGGED_OUT;
-		v.openHub();
-		render();
-		assertEquals(MenuView.Page.HUB, v.page());
-		for (String k : new String[] {"modules", "cosmetics", "friends", "edit_hud", "close"}) assertNotNull(v.hitRect(k), k);
-		assertNull(v.hitRect("accounts"), "bez kont nie ma kwadratu Konta");
-		assertNull(v.hitRect("cat:ALL"), "w panelu nie ma pełnego menu");
-		assertNull(v.hitRect("lang"));
-		// kwadraty w jednym rzędzie, jednakowe, „Edytuj HUD” pod nimi na całą szerokość
-		int[] a = v.hitRect("modules"), b = v.hitRect("cosmetics"), e = v.hitRect("edit_hud");
-		assertEquals(a[1], b[1]);
-		assertEquals(a[2], a[3], "kwadrat");
-		assertTrue(e[1] > a[1] + a[3], "Edytuj HUD pod kwadratami");
-		assertTrue(e[2] > 3 * a[2], "Edytuj HUD szeroki");
-		// panel na środku ekranu
-		int[] f = v.hitRect("friends");
-		int cx = (a[0] + f[0] + f[2]) / 2;
-		assertTrue(Math.abs(cx - 320) <= 2, "wyśrodkowany: " + cx);
-		assertTrue(c.texts.stream().anyMatch(t -> t.s.equals("EDYTUJ HUD")));
-		assertFalse(c.texts.stream().anyMatch(t -> t.s.equals("KOSMETYKI")), "bez kursora nie ma podpisu");
-	}
-
-	@Test
-	void hubShowsLabelUnderCursorAndOpensPages() {
-		cosmetics = Cosmetics.LOGGED_OUT;
-		v.openHub();
-		render();
-		int[] r = v.hitRect("cosmetics");
-		c.clear();
-		v.render(c, 640, 360, r[0] + 5, r[1] + 5);
-		RecordingCanvas.Text t = c.texts.stream().filter(x -> x.s.equals("KOSMETYKI")).findFirst().orElse(null);
-		assertNotNull(t, "nazwa kwadratu pod kursorem");
-		assertTrue(t.x > r[0] + 5 && t.y > r[1] + 5, "po prawej pod kursorem");
-		click("cosmetics");
-		assertEquals(MenuView.Page.COSMETICS, v.page());
-		click("home");
-		assertEquals(MenuView.Page.HUB, v.page(), "logo wraca do panelu");
-		click("modules");
-		assertEquals(MenuView.Page.GRID, v.page());
-		v.openHub();
-		click("edit_hud");
-		assertEquals(Arrays.asList("hud:null"), calls);
-		v.openHub();
-		click("close");
-		assertTrue(v.takeClose());
-	}
-
-	@Test
-	void typingInHubSearchesModulesAndEscapeCloses() {
-		v.openHub();
-		render();
-		assertFalse(v.keyPressed(MenuView.KEY_ESCAPE), "Esc w panelu zamyka menu");
-		assertTrue(v.charTyped('c'));
-		assertTrue(v.charTyped('p'));
-		assertEquals(MenuView.Page.GRID, v.page());
-		assertEquals("cp", v.query());
-		v.openHub();
-		assertFalse(v.charTyped(' '), "spacja w panelu nic nie robi");
-		assertEquals(MenuView.Page.HUB, v.page());
-	}
-
-	@Test
-	void hubMarksUnreadFriendsAndFitsAllFourTabs() {
+	void logoReturnsToAllModulesAndAllTabsFit() {
 		friends = new Friends(true, Arrays.asList(new Friends.Friend("a", "Ala", "game", null, 2)));
 		cosmetics = Cosmetics.LOGGED_OUT;
 		accounts.add(new Account("x", "Steve", true));
-		v.openHub();
-		render();
-		for (String k : new String[] {"modules", "cosmetics", "friends", "accounts"}) assertNotNull(v.hitRect(k), k);
-		int[] a = v.hitRect("modules"), d = v.hitRect("accounts"), e = v.hitRect("edit_hud");
-		assertEquals(a[0], e[0], "rząd kwadratów tak szeroki jak Edytuj HUD");
-		assertEquals(d[0] + d[2], e[0] + e[2]);
+		for (int w : new int[] {640, 320}) {
+			c.clear();
+			v.render(c, w, w * 9 / 16 + 60, -1, -1);
+			int right = -1;
+			for (String k : new String[] {"modules", "cosmetics", "friends", "accounts", "search", "lang", "close"}) {
+				int[] r = v.hitRect(k);
+				assertNotNull(r, k);
+				assertTrue(r[0] >= right, k + " zachodzi na poprzedni przy szerokości " + w);
+				right = r[0] + r[2];
+			}
+		}
+		click("cat:PVP");
+		click("cosmetics");
+		click("home");
+		assertEquals(MenuView.Page.GRID, v.page());
+		assertNull(v.category());
+		assertEquals(mm.all().size(), v.visible().size());
 	}
 
 	@Test

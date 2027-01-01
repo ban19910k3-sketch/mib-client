@@ -38,8 +38,11 @@ public final class ModuleState {
 		return o == null ? null : o.get(key);
 	}
 
+	/** null = wartość domyślna (opcja znika z pliku). */
 	public void setOption(String key, Object value) {
-		Config.child(node(true), "options", true).put(key, value);
+		Map<String, Object> o = Config.child(node(true), "options", true);
+		if (value == null) o.remove(key);
+		else o.put(key, value);
 	}
 
 	public HudPos hud(HudPos def) {

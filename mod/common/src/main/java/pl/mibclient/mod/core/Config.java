@@ -75,6 +75,18 @@ public final class Config {
 		root.put("cosMotion", on);
 	}
 
+	/** Ulubione moduły (gwiazdka w menu, od 1.4.0). */
+	public boolean favourite(String id) {
+		Map<String, Object> f = child(root, "favourites", false);
+		return f != null && Boolean.TRUE.equals(f.get(id));
+	}
+
+	public void setFavourite(String id, boolean on) {
+		Map<String, Object> f = child(root, "favourites", true);
+		if (on) f.put(id, true);
+		else f.remove(id);
+	}
+
 	public ModuleState module(String id) {
 		return new ModuleState(this, id);
 	}

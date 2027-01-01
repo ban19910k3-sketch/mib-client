@@ -3,7 +3,11 @@ package pl.mibclient.mod.core;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import pl.mibclient.mod.core.Setting.BoolSetting;
 import pl.mibclient.mod.core.Setting.ChoiceSetting;
@@ -13,13 +17,14 @@ import pl.mibclient.mod.core.Setting.TextSetting;
 import pl.mibclient.mod.core.modules.Waypoints;
 
 /**
- * Menu pod prawym Shiftem: pasek z zakładkami (Moduły, Znajomi z rozmowami, Kosmetyki, Konta), a na zakładce modułów
- * wyszukiwarka, kategorie, karty z podglądem i ustawienia wybranego modułu w prawej kolumnie.
+ * Menu pod prawym Shiftem (od 1.4.0 jedno okno): pasek z zakładkami (Moduły, Kosmetyki, Znajomi z rozmowami, Konta),
+ * wyszukiwarką i językiem; na zakładce modułów lewe menu (włączone, ulubione, kategorie), kafelki z podglądem na żywo —
+ * klik włącza moduł, zębatka otwiera jego ustawienia w panelu po prawej.
  * Rysuje przez Canvas w jednostkach menu; kliknięcia trafiają w te same prostokąty, które zostały narysowane.
  */
 public final class MenuView {
-	/** HUB (od 0.39.0): mały panel startowy pod prawym Shiftem; pozostałe strony to pełne menu. */
-	public enum Page { GRID, SETTINGS, ACCOUNTS, COSMETICS, FRIENDS, CHAT, HUB }
+	/** SETTINGS = kafelki z otwartymi ustawieniami modułu. */
+	public enum Page { GRID, SETTINGS, ACCOUNTS, COSMETICS, FRIENDS, CHAT }
 
 	public static final int KEY_ESCAPE = 256, KEY_BACKSPACE = 259, KEY_ENTER = 257;
 	private static final int FAINT = Theme.FAINT, WHITE = 0xFFFFFFFF;
@@ -44,6 +49,16 @@ public final class MenuView {
 	private Page page = Page.GRID;
 	private String query = "";
 	private Category category;
+	/** Lista z lewego menu zamiast kategorii: ON (włączone), FAV (ulubione) albo null, i jej moduły w chwili otwarcia. */
+	private String filter;
+	private final Set<String> kept = new HashSet<String>();
+	/** Kafelek, który po zmianie liczby kolumn ma zostać na ekranie. */
+	private String reveal;
+	/** Kafelek pod kursorem i od kiedy (opis pokazuje się po chwili). */
+	private String hovered;
+	private long hoveredAt;
+	/** Ustawienia modułu sprzed „Przywróć domyślne” (do „Cofnij”). */
+	private Map<String, Object> undo;
 	private String selected;
 	/** Klucz pola tekstowego, do którego trafia pisanie (TextSetting), albo null. */
 	private String editing;
@@ -91,11 +106,6 @@ public final class MenuView {
 		return draft;
 	}
 
-	/** Panel startowy (MenuScreen pod prawym Shiftem): logo, kwadraty z ikonami zakładek i „Edytuj HUD”. */
-	public void openHub() {
-		page = Page.HUB;
-	}
-
 	/** Otwiera rozmowę ze znajomym (strona CHAT). */
 	public void openChat(String friendId) {
 		if (!friendId.equals(chatWith)) draft = "";
@@ -104,7 +114,7 @@ public final class MenuView {
 		page = Page.CHAT;
 	}
 
-	/** Prostokąt elementu z ostatniego rysowania, np. "pill:fps", "gear:fps", "cat:PVP", "edit_hud", "back". */
+	/** Prostokąt elementu z ostatniego rysowania, np. "card:fps", "pill:fps", "gear:fps", "fav:fps", "cat:PVP", "edit_hud", "back". */
 	public int[] hitRect(String name) {
 		for (Hit h : hits) if (h.name.equals(name)) return h.r;
 		return null;
@@ -112,9 +122,18 @@ public final class MenuView {
 
 	public void openSettings(String id) {
 		if (modules.def(id) == null) return;
-		selected = id;
+		if (!id.equals(selected)) undo = null;
+		selected = reveal = id;
+		editing = null;
 		settingsScroll = 0;
 		page = Page.SETTINGS;
+	}
+
+	private void closeSettings() {
+		reveal = selected;
+		editing = null;
+		undo = null;
+		page = Page.GRID;
 	}
 
 	/** Szukanie obejmuje wszystkie moduły, bez względu na wybraną kategorię. */
@@ -122,17 +141,35 @@ public final class MenuView {
 		return !query.trim().isEmpty();
 	}
 
-	/** Moduły widoczne w siatce: wyniki wyszukiwania ze wszystkich kategorii albo moduły wybranej kategorii, alfabetycznie. */
+	/** Moduły widoczne w siatce: wyniki wyszukiwania ze wszystkich modułów albo wybrana lista, grupami kategorii. */
 	public List<ModuleDef> visible() {
 		List<ModuleDef> l = new ArrayList<ModuleDef>();
-		for (ModuleDef m : modules.all()) if ((category == null || searching() || m.category == category) && Search.matches(m, query)) l.add(m);
+		for (ModuleDef m : modules.all()) if (searching() ? Search.matches(m, query) : listed(m)) l.add(m);
 		Collections.sort(l, new Comparator<ModuleDef>() {
 			@Override
 			public int compare(ModuleDef a, ModuleDef b) {
-				return a.name.compareToIgnoreCase(b.name);
+				return a.category.compareTo(b.category); // sortowanie stabilne: w grupie kolejność z katalogu
 			}
 		});
 		return l;
+	}
+
+	/** Wyłączony albo odznaczony moduł zostaje na liście, dopóki gracz jej nie otworzy od nowa. */
+	private boolean listed(ModuleDef m) {
+		if ("ON".equals(filter)) return modules.isOn(m.id) || kept.contains(m.id);
+		if ("FAV".equals(filter)) return modules.config().favourite(m.id) || kept.contains(m.id);
+		return category == null || m.category == category;
+	}
+
+	private void openList(String f, Category k) {
+		filter = f;
+		category = k;
+		kept.clear();
+		for (ModuleDef m : modules.all()) if (f != null && listed(m)) kept.add(m.id);
+		query = "";
+		scroll = 0;
+		reveal = null;
+		if (page != Page.SETTINGS) page = Page.GRID;
 	}
 
 	private List<Category> categories() {
@@ -146,12 +183,6 @@ public final class MenuView {
 			}
 		}
 		return l;
-	}
-
-	private int count(Category k) {
-		int n = 0;
-		for (ModuleDef m : modules.all()) if (k == null || m.category == k) n++;
-		return n;
 	}
 
 	// ===== Rysowanie =====
@@ -173,10 +204,12 @@ public final class MenuView {
 		return page == Page.GRID || page == Page.SETTINGS;
 	}
 
-	// Szklane panele nad rozmytą grą (kolory z Theme, więc działają też motywy świąteczne)
-	private static final int BOX = Theme.alpha(Theme.SLAB, 0xD8), BOX_HOVER = Theme.alpha(Theme.SLAB2, 0xEC), MAIN = Theme.alpha(Theme.SLAB, 0xC4),
-			CARD = Theme.alpha(Theme.SLAB2, 0xC0), CARD_HOVER = Theme.alpha(Theme.mix(Theme.SLAB2, Theme.EDGE, 0.6), 0xD8), INSET = Theme.alpha(Theme.VOID, 0xB4),
-			LINE = Theme.alpha(Theme.EDGE2, 0xA0), ACCENT_BG = Theme.alpha(Theme.AM_LO, 0x5C);
+	// Okno nad rozmytą grą (kolory z Theme, więc działają też motywy świąteczne i motywy launchera)
+	private static final int WINDOW = Theme.alpha(Theme.SLAB, 0xEA), BOX = Theme.alpha(Theme.SLAB2, 0xF0), BOX_HOVER = Theme.mix(Theme.SLAB2, Theme.EDGE, 0.8),
+			CARD = Theme.mix(Theme.SLAB, Theme.SLAB2, 0.8), CARD_HOVER = Theme.mix(Theme.SLAB2, Theme.EDGE, 0.7), CARD_ON = Theme.mix(Theme.SLAB2, Theme.AM_LO, 0.22),
+			CARD_ON_HOVER = Theme.mix(Theme.SLAB2, Theme.AM_LO, 0.32), LINE = Theme.alpha(Theme.EDGE2, 0xA0), ACCENT_BG = Theme.mix(Theme.SLAB2, Theme.AM_LO, 0.5);
+	/** Tło podglądu: zawsze ciemne (elementy HUD mają jasne napisy), także w jasnym motywie. */
+	private static final int INSET = (Theme.VOID & 0xFF) + (Theme.VOID >> 8 & 0xFF) + (Theme.VOID >> 16 & 0xFF) > 360 ? 0xFF2B3446 : Theme.mix(Theme.VOID, 0xFF000000, 0.25);
 
 	/** Promień zaokrąglenia: u jednostek menu w pikselach okna. */
 	private int rad(double u) {
@@ -193,29 +226,58 @@ public final class MenuView {
 		tip = null;
 		if (page == Page.SETTINGS && modules.def(selected) == null || page == Page.CHAT && chatWith == null) page = Page.GRID;
 		List<ModuleDef> vis = visible();
-		layout = MenuLayout.compute(w, h, vis.size(), scroll, modulesTab());
-		scroll = layout.scroll;
+		// „Wszystkie” w grupach kategorii, pozostałe listy jako jedna grupa
+		boolean grouped = !searching() && filter == null && category == null;
+		List<String> titles = new ArrayList<String>();
+		List<Integer> sizes = new ArrayList<Integer>();
+		if (grouped) for (Category k : categories()) {
+			int n = 0;
+			for (ModuleDef m : vis) if (m.category == k) n++;
+			titles.add(k.label());
+			sizes.add(n);
+		} else {
+			titles.add(searching() ? Lang.t("menu.results") : filter != null ? Lang.t("menu.list_" + filter.toLowerCase(java.util.Locale.ROOT)) : category.label());
+			sizes.add(vis.size());
+		}
+		int[] groups = new int[sizes.size()];
+		for (int i = 0; i < groups.length; i++) groups[i] = sizes.get(i);
+		layout = MenuLayout.compute(w, h, groups, scroll, modulesTab(), page == Page.SETTINGS);
+		if (reveal != null && layout.grid != null) {
+			for (int i = 0; i < vis.size(); i++) if (vis.get(i).id.equals(reveal)) {
+				int[] r = layout.cards.get(i), g = layout.grid;
+				int d = r[1] < g[1] ? r[1] - g[1] - MenuLayout.GROUP_H : Math.max(0, r[1] + r[3] + 4 - g[1] - g[3]);
+				if (d != 0) layout = MenuLayout.compute(w, h, groups, layout.scroll + d, true, page == Page.SETTINGS);
+			}
+			reveal = null;
+		}
+		if (layout.grid != null) scroll = layout.scroll;
 		int f0 = c.font();
 		c.font(Canvas.UI);
 		c.fill(0, 0, w, h, Theme.alpha(Theme.DIM, 0x58));
 		Holidays.menu(Theme.ID, c, w, h, System.currentTimeMillis());
-		if (page == Page.HUB) {
-			hub(c, w, h, mx, my);
-			c.font(f0);
-			return;
-		}
+		int[] p = layout.panel, t = layout.top;
+		Shapes.round(c, p[0], p[1], p[2], p[3], rad(7), pixels, WINDOW, LINE);
+		c.fill(t[0] + 1, t[1] + t[3] - 1, t[0] + t[2] - 1, t[1] + t[3], LINE);
 		topBar(c, mx, my);
-		int[] m = layout.main;
-		Shapes.round(c, m[0], m[1], m[2], m[3], rad(5), pixels, MAIN, LINE);
+		String over = hovered;
+		hovered = null;
 		if (modulesTab()) {
 			sidebar(c, mx, my);
+			if (layout.grid != null) grid(c, vis, titles, mx, my);
 			if (page == Page.SETTINGS) settings(c, mx, my);
-			else grid(c, vis, mx, my);
 		} else if (page == Page.ACCOUNTS) accounts(c, mx, my);
 		else if (page == Page.COSMETICS) cosmetics(c, mx, my);
 		else if (page == Page.FRIENDS) friends(c, mx, my);
 		else chat(c, mx, my);
+		// opis modułu po chwili trzymania kursora na kafelku
+		long now = System.currentTimeMillis();
+		if (hovered == null || !hovered.equals(over)) hoveredAt = now;
+		else if (tip == null && now - hoveredAt > 450 && modules.def(hovered) != null) {
+			tip = modules.def(hovered).desc();
+			tipAt = new int[] {mx + 8, Math.min(my + 14, h - 18)};
+		}
 		if (tip != null) {
+			tip = Shapes.ellipsize(c, tip, w - 20, false);
 			int tw = c.textWidth(tip) + 12, x = Math.max(2, Math.min(tipAt[0], w - tw - 2));
 			box(c, x, tipAt[1], tw, 15, Theme.alpha(Theme.VOID, 0xF0), LINE);
 			c.text(tip, x + 6, tipAt[1] + 4, Theme.TEXT, false);
@@ -229,30 +291,28 @@ public final class MenuView {
 
 	/** Zakładka na pasku u góry. */
 	private static final class Tab {
-		final String name, icon, label, hubIcon, hubLabel;
+		final String name, icon, label;
 		final Page page;
 		final boolean alert;
 
-		Tab(String name, String icon, String label, Page page, boolean alert, String hubIcon, String hubLabel) {
+		Tab(String name, String icon, String label, Page page, boolean alert) {
 			this.name = name;
 			this.icon = icon;
 			this.label = label;
 			this.page = page;
 			this.alert = alert;
-			this.hubIcon = hubIcon;
-			this.hubLabel = hubLabel;
 		}
 	}
 
-	/** Zakładki: Moduły zawsze, a Znajomi, Kosmetyki i Konta tylko, gdy są dostępne (launcher, profil MiB, konta). */
+	/** Zakładki: Moduły zawsze, a Kosmetyki, Znajomi i Konta tylko, gdy są dostępne (launcher, profil MiB, konta). */
 	private List<Tab> tabs() {
 		List<Tab> tabs = new ArrayList<Tab>();
-		tabs.add(new Tab("modules", "grid-3x3", Lang.t("menu.tab_modules"), Page.GRID, false, "sliders", Lang.t("menu.tab_modules")));
-		if (actions.cosmetics() != null) tabs.add(new Tab("cosmetics", "archive", Lang.t("menu.cosmetics"), Page.COSMETICS, false, "shirt", Lang.t("menu.cosmetics")));
+		tabs.add(new Tab("modules", "sliders", Lang.t("menu.tab_modules"), Page.GRID, false));
+		if (actions.cosmetics() != null) tabs.add(new Tab("cosmetics", "shirt", Lang.t("menu.cosmetics"), Page.COSMETICS, false));
 		Friends fs = actions.friends();
-		if (fs != null) tabs.add(new Tab("friends", "message", Lang.t("menu.friends") + (fs.unread() > 0 ? " (" + fs.unread() + ")" : ""), Page.FRIENDS,
-				fs.unread() > 0 && page != Page.FRIENDS && page != Page.CHAT, "users", Lang.t("menu.friends")));
-		if (!actions.accounts().isEmpty()) tabs.add(new Tab("accounts", "users", Lang.t("menu.tab_accounts"), Page.ACCOUNTS, false, "user", Lang.t("menu.tab_accounts")));
+		if (fs != null) tabs.add(new Tab("friends", "users", Lang.t("menu.friends") + (fs.unread() > 0 ? " (" + fs.unread() + ")" : ""), Page.FRIENDS,
+				fs.unread() > 0 && page != Page.FRIENDS && page != Page.CHAT));
+		if (!actions.accounts().isEmpty()) tabs.add(new Tab("accounts", "user", Lang.t("menu.tab_accounts"), Page.ACCOUNTS, false));
 		return tabs;
 	}
 
@@ -268,11 +328,6 @@ public final class MenuView {
 			".###....#####....###.",
 			".###....#####....###.",
 			"###......###......###"};
-	// od 0.40.0 mniejszy panel (był za duży)
-	private static final int HUB_S = 36, HUB_G = 6, HUB_P = 10, HUB_LOGO = 2, HUB_EDIT = 26;
-	/** Powiększenie napisów w panelu startowym (EDYTUJ HUD, nazwa pod kursorem). */
-	private static final float HUB_TEXT = 1.15f;
-
 	private static void logo(Canvas c, int x, int y, int k) {
 		for (int j = 0; j < LOGO.length; j++) {
 			int col = Theme.mix(Theme.AM_HI, Theme.AM, j / (double) (LOGO.length - 1));
@@ -286,173 +341,112 @@ public final class MenuView {
 		}
 	}
 
-	/**
-	 * Panel startowy (od 0.39.0, wzór: menu Dawn): mała karta na środku — logo MiB, w rogu „zwiń”, rząd kwadratów z dużymi
-	 * ikonami zakładek (Moduły, Kosmetyki, Znajomi, Konta) i szeroki „Edytuj HUD”; nad kwadratem pod kursorem jego nazwa
-	 * wielkimi literami. Kwadraty mają nazwy jak zakładki na pasku pełnego menu (modules, cosmetics…), więc testy i
-	 * skróty klikają je tak samo; pisanie od razu otwiera Moduły z wyszukiwarką.
-	 */
-	private void hub(Canvas c, int w, int h, int mx, int my) {
-		List<Tab> tabs = tabs();
-		int n = tabs.size(), cols = Math.max(n, 3);
-		int inner = cols * HUB_S + (cols - 1) * HUB_G, logoH = LOGO.length * HUB_LOGO;
-		int cw = inner + 2 * HUB_P, ch = HUB_P + logoH + 10 + HUB_S + HUB_G + HUB_EDIT + HUB_P;
-		int x = (w - cw) / 2, y = (h - ch) / 2;
-		Shapes.round(c, x, y, cw, ch, rad(7), pixels, Theme.alpha(Theme.SLAB, 0xEE), LINE);
-		logo(c, x + (cw - LOGO[0].length() * HUB_LOGO) / 2, y + HUB_P, HUB_LOGO);
-
-		int[] close = {x + cw - HUB_P - 15, y + HUB_P - 5, 18, 18};
-		boolean ch0 = in(close, mx, my);
-		Shapes.round(c, close[0], close[1], close[2], close[3], rad(9), pixels, ch0 ? BOX_HOVER : 0, 0);
-		Shapes.icon(c, "shrink", close[0] + 3, close[1] + 3, ch0 ? WHITE : Theme.MUTED);
-		hits.add(new Hit("close", close, new Runnable() {
-			@Override
-			public void run() {
-				closeRequested = true;
-			}
-		}));
-		String label = ch0 ? Lang.t("menu.collapse") : null;
-
-		int sy = y + HUB_P + logoH + 10, sx = x + HUB_P + (inner - (n * HUB_S + (n - 1) * HUB_G)) / 2;
-		for (Tab tb : tabs) {
-			int[] r = {sx, sy, HUB_S, HUB_S};
-			boolean hover = in(r, mx, my);
-			Shapes.round(c, r[0], r[1], r[2], r[3], rad(5), pixels, hover ? Theme.alpha(Theme.mix(Theme.SLAB2, Theme.AM_LO, 0.45), 0xF4) : BOX,
-					hover ? Theme.AM : LINE);
-			int ix = r[0] + (HUB_S - 24) / 2, iy = r[1] + (HUB_S - 24) / 2;
-			c.push(2, ix, iy);
-			Shapes.icon(c, tb.hubIcon, ix, iy, hover ? WHITE : Theme.TEXT);
-			c.pop();
-			if (tb.alert) Shapes.round(c, r[0] + r[2] - 9, r[1] + 3, 6, 6, rad(3), pixels, Theme.AM_HI, 0);
-			if (hover) label = tb.hubLabel;
-			final Page target = tb.page;
-			hits.add(new Hit(tb.name, r, new Runnable() {
-				@Override
-				public void run() {
-					page = target;
-				}
-			}));
-			sx += HUB_S + HUB_G;
-		}
-
-		int[] e = {x + HUB_P, sy + HUB_S + HUB_G, inner, HUB_EDIT};
-		boolean eh = in(e, mx, my);
-		Shapes.round(c, e[0], e[1], e[2], e[3], rad(5), pixels, eh ? Theme.alpha(Theme.mix(Theme.SLAB2, Theme.AM_LO, 0.45), 0xF4) : BOX, eh ? Theme.AM : LINE);
-		c.font(Canvas.TITLE);
-		String et = Shapes.ellipsize(c, Lang.t("menu.edit_hud").toUpperCase(java.util.Locale.ROOT), (int) ((e[2] - 12) / HUB_TEXT), false);
-		int etx = e[0] + (int) ((e[2] - c.textWidth(et) * HUB_TEXT) / 2), ety = e[1] + (int) ((e[3] - 8 * HUB_TEXT) / 2);
-		c.push(HUB_TEXT, etx, ety);
-		c.text(et, etx, ety, WHITE, false);
-		c.pop();
-		hits.add(new Hit("edit_hud", e, new Runnable() {
-			@Override
-			public void run() {
-				actions.openHudEditor(null);
-			}
-		}));
-
-		// nazwa przycisku pod kursorem: wielkie litery, z cieniem, po prawej pod strzałką (nie wychodzi za ekran)
-		if (label != null) {
-			String t = label.toUpperCase(java.util.Locale.ROOT);
-			int tw = (int) Math.ceil(c.textWidth(t) * HUB_TEXT), lx = Math.max(2, Math.min(mx + 10, w - tw - 4)), ly = Math.min(my + 14, h - 14);
-			c.push(HUB_TEXT, lx, ly);
-			c.text(t, lx, ly, WHITE, true);
-			c.pop();
-		}
-		c.font(Canvas.UI);
-	}
-
-	/** Rząd u góry: pole z logo, zakładki (Moduły, a Znajomi, Kosmetyki i Konta tylko, gdy są dostępne), język i krzyżyk. */
+	/** Pasek u góry: logo (klik = wszystkie moduły), zakładki, wyszukiwarka (moduły), język i krzyżyk. */
 	private void topBar(Canvas c, int mx, int my) {
-		int[] t = layout.top, lg = layout.logo;
-		boolean lh = in(lg, mx, my);
-		box(c, lg[0], lg[1], lg[2], lg[3], lh ? BOX_HOVER : BOX, lh ? Theme.EDGE2 : LINE);
-		// logo wraca do panelu startowego (0.39.0)
-		hits.add(new Hit("home", lg, new Runnable() {
+		int[] t = layout.top;
+		int lx = t[0] + 10, cy = t[1] + t[3] / 2, x = lx + LOGO[0].length() + 9;
+		logo(c, lx, cy - LOGO.length / 2, 1);
+		if (Theme.ID != null && Theme.ID.length() > 0 && !"none".equals(Theme.ID)) { // znaczek święta obok logo
+			Holidays.badge(Theme.ID, c, x - 5, cy - 4);
+			x += 9;
+		}
+		hits.add(new Hit("home", new int[] {lx - 4, t[1], LOGO[0].length() + 8, t[3]}, new Runnable() {
 			@Override
 			public void run() {
-				page = Page.HUB;
+				page = Page.GRID;
+				openList(null, null);
 			}
 		}));
-		if (lh) {
-			tip = Lang.t("menu.home");
-			tipAt = new int[] {lg[0], lg[1] + lg[3] + 3};
-		}
-		c.font(Canvas.BOLD);
-		int lx = lg[0] + 10, ty = lg[1] + (lg[3] - 8) / 2;
-		c.text("MiB", lx, ty, Theme.AM_HI, false);
-		lx += c.textWidth("MiB") + 3;
-		c.text("Client", lx, ty, Theme.TEXT, false);
-		Holidays.badge(Theme.ID, c, lx + c.textWidth("Client") + 4, ty);
-		c.font(Canvas.UI);
 
-		int[] close = {t[0] + t[2] - t[3], t[1], t[3], t[3]};
+		int[] close = layout.close;
 		boolean closeHover = in(close, mx, my);
-		box(c, close[0], close[1], close[2], close[3], closeHover ? BOX_HOVER : BOX, closeHover ? Theme.EDGE2 : LINE);
-		Shapes.icon(c, "close", close[0] + (close[2] - 12) / 2, close[1] + (close[3] - 12) / 2, closeHover ? WHITE : Theme.MUTED);
+		if (closeHover) Shapes.round(c, close[0], close[1], close[2], close[3], rad(3), pixels, Theme.EDGE2, 0);
+		Shapes.icon(c, "close", close[0] + 3, close[1] + 3, closeHover ? Theme.TEXT : Theme.MUTED);
 		hits.add(new Hit("close", close, new Runnable() {
 			@Override
 			public void run() {
 				closeRequested = true;
 			}
 		}));
-		int langX = language(c, close[0] - 6, t[1], t[3], mx, my);
+		int right = language(c, close[0] - 4, close[1], close[3], mx, my) - 6;
+		if (modulesTab()) {
+			int[] s = layout.search;
+			right = s[0] - 6;
+			box(c, s[0], s[1], s[2], s[3], Theme.VOID, searching() ? Theme.AM : in(s, mx, my) ? Theme.EDGE2 : LINE);
+			Shapes.icon(c, "search", s[0] + 5, s[1] + (s[3] - 12) / 2, searching() ? Theme.AM_HI : Theme.MUTED);
+			String shown = query.isEmpty() ? Lang.t("menu.search") : query + "_";
+			if (!query.isEmpty() && c.textWidth(shown) > s[2] - 38) shown = tail(c, shown, s[2] - 38);
+			c.text(Shapes.ellipsize(c, shown, s[2] - (query.isEmpty() ? 26 : 36), false), s[0] + 21, s[1] + (s[3] - 8) / 2, query.isEmpty() ? FAINT : Theme.TEXT, false);
+			hits.add(new Hit("search", s, null));
+			if (!query.isEmpty()) {
+				int[] x0 = {s[0] + s[2] - 16, s[1] + 1, 16, 16};
+				c.push(0.75f, x0[0] + 3, x0[1] + 3);
+				Shapes.icon(c, "close", x0[0] + 3, x0[1] + 3, in(x0, mx, my) ? Theme.TEXT : Theme.MUTED);
+				c.pop();
+				hits.add(new Hit("search_clear", x0, new Runnable() {
+					@Override
+					public void run() {
+						clearQuery();
+					}
+				}));
+			}
+		}
 
+		// zakładki: ikona z nazwą; gdy się nie mieszczą, nazwę ma tylko otwarta
 		List<Tab> tabs = tabs();
-		int x = lg[0] + lg[2] + MenuLayout.GAP, room = langX - 6 - x;
-		int each = Math.min(110, (room - (tabs.size() - 1) * 6) / Math.max(1, tabs.size()));
+		int all = 0;
+		for (Tab tb : tabs) all += c.textWidth(tb.label) + 30;
+		boolean icons = x + all > right;
 		for (Tab tb : tabs) {
-			int[] r = {x, t[1], Math.max(each, 40), t[3]};
 			boolean on = tb.page == Page.GRID ? modulesTab() : tb.page == Page.FRIENDS ? page == Page.FRIENDS || page == Page.CHAT : page == tb.page;
-			boolean hover = in(r, mx, my);
-			box(c, r[0], r[1], r[2], r[3], on ? ACCENT_BG : hover ? BOX_HOVER : BOX, on ? Theme.AM : hover ? Theme.EDGE2 : LINE);
-			String label = Shapes.ellipsize(c, tb.label, r[2] - 32, false);
-			int lw = 16 + c.textWidth(label), sx = r[0] + (r[2] - lw) / 2;
-			Shapes.icon(c, tb.icon, sx, r[1] + (r[3] - 12) / 2, on ? Theme.AM_HI : tb.alert ? Theme.AM : Theme.MUTED);
-			c.text(label, sx + 16, r[1] + (r[3] - 8) / 2, on ? WHITE : tb.alert ? Theme.AM_HI : hover ? Theme.TEXT : Theme.MUTED, false);
+			int[] r = {x, cy - 10, icons && (!on || pixels < 1) ? 20 : Math.max(20, Math.min(c.textWidth(tb.label) + 28, icons ? 62 : 200)), 20};
+			boolean hover = in(r, mx, my), named = r[2] > 20;
+			if (on || hover) Shapes.round(c, r[0], r[1], r[2], r[3], rad(4), pixels, on ? Theme.EDGE2 : BOX_HOVER, 0);
+			int col = on || hover ? Theme.TEXT : tb.alert ? Theme.AM_HI : Theme.MUTED;
+			Shapes.icon(c, tb.icon, r[0] + (named ? 7 : 4), r[1] + 4, col);
+			if (named) c.text(Shapes.ellipsize(c, tb.label, r[2] - 27, false), r[0] + 22, r[1] + 6, col, false);
+			else if (tb.alert) Shapes.round(c, r[0] + 14, r[1] + 1, 5, 5, rad(2.5), pixels, Theme.AM_HI, 0);
+			if (hover && !named) {
+				tip = tb.label;
+				tipAt = new int[] {r[0], r[1] + 22};
+			}
 			final Page target = tb.page;
 			hits.add(new Hit(tb.name, r, new Runnable() {
 				@Override
 				public void run() {
 					page = target;
+					editing = null;
 				}
 			}));
-			x += r[2] + 6;
+			x += r[2] + 2;
 		}
 	}
 
-	/** Kolumna „Biblioteka” zakładki modułów: kategorie jako osobne pola i „Edytuj HUD” na dole. */
+	/** Lewe menu zakładki modułów: włączone, ulubione, kategorie z licznikami i „Ustaw HUD” na dole. */
 	private void sidebar(Canvas c, int mx, int my) {
 		int[] s = layout.sidebar;
-		c.text(Lang.t("menu.library"), s[0] + 4, s[1] + 2, Theme.MUTED, false);
-		List<Category> cats = new ArrayList<Category>();
-		cats.add(null);
-		cats.addAll(categories());
-		for (int i = 0; i < cats.size(); i++) {
-			final Category k = cats.get(i);
-			int[] r = layout.category(i);
-			boolean on = searching() ? k == null : k == category, hover = in(r, mx, my);
-			box(c, r[0], r[1], r[2], r[3], on ? ACCENT_BG : hover ? BOX_HOVER : BOX, on ? Theme.AM : hover ? Theme.EDGE2 : LINE);
-			Shapes.icon(c, k == null ? "grid-3x3" : k.icon, r[0] + 8, r[1] + (r[3] - 12) / 2, on ? Theme.AM_HI : hover ? Theme.TEXT : Theme.MUTED);
-			String label = k == null ? Lang.t("menu.all") : k.label();
-			c.text(Shapes.ellipsize(c, label, r[2] - 32, false), r[0] + 26, r[1] + (r[3] - 8) / 2, on ? WHITE : hover ? Theme.TEXT : Theme.MUTED, false);
-			hits.add(new Hit("cat:" + (k == null ? "ALL" : k.name()), r, new Runnable() {
-				@Override
-				public void run() {
-					category = k;
-					query = "";
-					scroll = 0;
-					page = Page.GRID;
-				}
-			}));
+		c.fill(s[0] + s[2], s[1], s[0] + s[2] + 1, s[1] + s[3] - 1, LINE);
+		int on = 0, favs = 0;
+		for (ModuleDef m : modules.all()) {
+			if (modules.isOn(m.id)) on++;
+			if (modules.config().favourite(m.id)) favs++;
 		}
-		int[] e = layout.sidebarButton(0);
-		boolean eh = in(e, mx, my);
-		box(c, e[0], e[1], e[2], e[3], eh ? BOX_HOVER : BOX, eh ? Theme.AM : LINE);
-		String et = Shapes.ellipsize(c, Lang.t("menu.edit_hud"), e[2] - 26, false);
-		int ex = e[0] + (e[2] - 16 - c.textWidth(et)) / 2;
-		Shapes.icon(c, "move", ex, e[1] + (e[3] - 12) / 2, Theme.AM_HI);
-		c.text(et, ex + 16, e[1] + (e[3] - 8) / 2, eh ? WHITE : Theme.TEXT, false);
+		category(c, 0, "ON", null, "check", Lang.t("menu.list_on"), String.valueOf(on), mx, my);
+		category(c, 1, "FAV", null, "star", Lang.t("menu.list_fav"), String.valueOf(favs), mx, my);
+		int[] first = layout.category(2);
+		c.fill(s[0] + 10, first[1] - 4, s[0] + s[2] - 10, first[1] - 3, LINE);
+		category(c, 2, "ALL", null, "grid-3x3", Lang.t("menu.all"), on + "/" + modules.all().size(), mx, my);
+		int i = 3;
+		for (Category k : categories()) {
+			int n = 0, kon = 0;
+			for (ModuleDef m : modules.all()) if (m.category == k) {
+				n++;
+				if (modules.isOn(m.id)) kon++;
+			}
+			category(c, i++, k.name(), k, k.icon, k.label(), kon + "/" + n, mx, my);
+		}
+		int[] e = layout.sidebarButton();
+		button(c, e, "move", Lang.t("menu.edit_hud"), false, in(e, mx, my));
 		hits.add(new Hit("edit_hud", e, new Runnable() {
 			@Override
 			public void run() {
@@ -461,14 +455,36 @@ public final class MenuView {
 		}));
 	}
 
-	/** Język menu w polu obok krzyżyka (prawa krawędź right): PL / EN / AUTO, kliknięcie zmienia na następny; zwraca lewą krawędź. */
+	private void category(Canvas c, int i, final String id, final Category k, String icon, String label, String count, int mx, int my) {
+		int[] r = layout.category(i);
+		final String f = "ON".equals(id) || "FAV".equals(id) ? id : null;
+		boolean on = !searching() && (f != null ? f.equals(filter) : filter == null && category == k), hover = in(r, mx, my);
+		if (on || hover) Shapes.round(c, r[0], r[1], r[2], r[3], rad(4), pixels, on ? Theme.BTN_HOVER : BOX_HOVER, 0);
+		int col = on ? WHITE : hover ? Theme.TEXT : Theme.MUTED, ty = r[1] + (r[3] - 8) / 2, cw = c.textWidth(count);
+		Shapes.icon(c, icon, r[0] + 4, r[1] + (r[3] - 12) / 2, col);
+		c.text(Shapes.ellipsize(c, label, r[2] - 26 - cw, false), r[0] + 20, ty, col, false);
+		c.text(count, r[0] + r[2] - 5 - cw, ty, on ? WHITE : FAINT, false);
+		hits.add(new Hit("cat:" + id, r, new Runnable() {
+			@Override
+			public void run() {
+				openList(f, k);
+			}
+		}));
+	}
+
+	/** Język menu obok krzyżyka (prawa krawędź right): PL / EN / AUTO, kliknięcie zmienia na następny; zwraca lewą krawędź. */
 	private int language(Canvas c, int right, int y, int h, int mx, int my) {
 		String cur = Lang.chosen(), label = "auto".equals(cur) ? "AUTO" : cur.toUpperCase(java.util.Locale.ROOT);
-		int w = Math.max(h, c.textWidth(label) + 14);
+		int w = 32;
 		final int[] r = {right - w, y, w, h};
 		boolean hover = in(r, mx, my);
-		box(c, r[0], r[1], r[2], r[3], hover ? BOX_HOVER : BOX, hover ? Theme.AM : LINE);
-		c.text(label, r[0] + (w - c.textWidth(label)) / 2, r[1] + (h - 8) / 2, hover ? Theme.AM_HI : Theme.MUTED, false);
+		if (hover) Shapes.round(c, r[0], r[1], r[2], r[3], rad(3), pixels, Theme.EDGE2, 0);
+		label = Shapes.ellipsize(c, label, w, false);
+		c.text(label, r[0] + (w - c.textWidth(label)) / 2, r[1] + (h - 8) / 2, hover ? Theme.TEXT : Theme.MUTED, false);
+		if (hover) {
+			tip = Lang.t("menu.language");
+			tipAt = new int[] {r[0], r[1] + r[3] + 3};
+		}
 		hits.add(new Hit("lang", r, new Runnable() {
 			@Override
 			public void run() {
@@ -482,107 +498,112 @@ public final class MenuView {
 
 	/** Przycisk: główny (fiolet) albo zwykły (szkło z ramką). */
 	private void button(Canvas c, int[] r, String icon, String label, boolean primary, boolean hover) {
-		if (primary) Shapes.round(c, r[0], r[1], r[2], r[3], rad(3), pixels, hover ? Theme.BTN_HOVER : Theme.AM_LO, Theme.alpha(Theme.BTN_HI, 0x90));
+		if (primary) Shapes.round(c, r[0], r[1], r[2], r[3], rad(3), pixels, hover ? Theme.mix(Theme.BTN_HOVER, WHITE, 0.12) : Theme.BTN_HOVER, 0);
 		else box(c, r[0], r[1], r[2], r[3], hover ? BOX_HOVER : BOX, hover ? Theme.AM : LINE);
 		int iw = icon == null ? 0 : 15;
 		String t = Shapes.ellipsize(c, label, r[2] - 10 - iw, false);
 		int x = r[0] + (r[2] - iw - c.textWidth(t)) / 2;
-		if (icon != null) Shapes.icon(c, icon, x, r[1] + (r[3] - 12) / 2, WHITE);
-		c.text(t, x + iw, r[1] + (r[3] - 8) / 2, WHITE, false);
+		if (icon != null) Shapes.icon(c, icon, x, r[1] + (r[3] - 12) / 2, primary ? WHITE : Theme.TEXT);
+		c.text(t, x + iw, r[1] + (r[3] - 8) / 2, primary ? WHITE : Theme.TEXT, false);
 	}
 
-	/** Panel zakładki modułów: duży tytuł (kategoria albo wyniki), liczba modułów, wyszukiwarka i siatka kart. */
-	private void grid(Canvas c, List<ModuleDef> vis, int mx, int my) {
-		int[] ct = layout.content;
-		String title = searching() ? Lang.t("menu.results") : category == null ? Lang.t("menu.all_title") : category.label();
-		bigTitle(c, title, ct[0], ct[1], layout.search[0] - ct[0] - 10);
-		int on = 0;
-		for (ModuleDef m : vis) if (modules.isOn(m.id)) on++;
-		c.text(Lang.t("menu.count", vis.size(), on), ct[0], ct[1] + 20, Theme.MUTED, false);
-
-		int[] s = layout.search;
-		box(c, s[0], s[1], s[2], s[3], INSET, searching() ? Theme.AM : in(s, mx, my) ? Theme.EDGE2 : LINE);
-		Shapes.icon(c, "search", s[0] + 5, s[1] + (s[3] - 12) / 2, searching() ? Theme.AM_HI : Theme.MUTED);
-		String shown = query.isEmpty() ? Lang.t("menu.search") : query + "_";
-		c.text(Shapes.ellipsize(c, shown, s[2] - 26, false), s[0] + 21, s[1] + (s[3] - 8) / 2, query.isEmpty() ? FAINT : Theme.TEXT, false);
-		hits.add(new Hit("search", s, null));
-
+	/** Kafelki modułów w grupach, przewijane; z paskiem przewijania po prawej. */
+	private void grid(Canvas c, List<ModuleDef> vis, List<String> titles, int mx, int my) {
 		int[] g = layout.grid;
 		if (vis.isEmpty()) {
-			String t = Lang.t("menu.empty");
-			c.text(t, g[0] + (g[2] - c.textWidth(t)) / 2, g[1] + 30, Theme.MUTED, false);
+			String t = Lang.t(searching() ? "menu.empty" : "FAV".equals(filter) ? "menu.no_fav" : "menu.no_on");
+			int y = g[1] + 50;
+			for (String l : Shapes.wrap(c, t, g[2] - 20, 3)) {
+				c.text(l, g[0] + (g[2] - c.textWidth(l)) / 2, y, Theme.MUTED, false);
+				y += 11;
+			}
 			return;
 		}
 		c.scissor(g[0], g[1], g[0] + g[2], g[1] + g[3]);
+		c.font(Canvas.BOLD);
+		for (int i = 0; i < titles.size(); i++) {
+			int[] r = layout.heads.get(i);
+			if (r[3] > 0 && r[1] + r[3] > g[1] && r[1] < g[1] + g[3]) c.text(titles.get(i), r[0] + 1, r[1] + 5, Theme.TEXT, false);
+		}
+		c.font(Canvas.UI);
 		for (int i = 0; i < vis.size(); i++) {
 			int[] r = layout.cards.get(i);
-			if (r[1] + r[3] < g[1] || r[1] > g[1] + g[3]) continue;
+			if (r[1] + r[3] <= g[1] || r[1] >= g[1] + g[3]) continue;
 			card(c, vis.get(i), r, mx, my, in(g, mx, my));
 		}
 		c.unscissor();
-		if (layout.maxScroll > 0) {
-			int x = g[0] + g[2] + 3, thumb = Math.max(12, g[3] * g[3] / (g[3] + layout.maxScroll));
-			int y = g[1] + (g[3] - thumb) * layout.scroll / layout.maxScroll;
-			Shapes.round(c, x, g[1], 2, g[3], rad(1), pixels, Theme.alpha(Theme.EDGE, 0x90), 0);
-			Shapes.round(c, x, y, 2, thumb, rad(1), pixels, Theme.AM_LO, 0);
-		}
+		if (layout.maxScroll > 0) scrollbar(c, g[0] + g[2] + 4, g[1] + 3, g[3] - 6, layout.scroll, layout.maxScroll);
 	}
 
-	/** Duży tytuł strony gładką grubą czcionką (1,6 raza większy). */
-	private void bigTitle(Canvas c, String title, int x, int y, int maxW) {
-		c.font(Canvas.TITLE);
-		c.push(1.6f, x, y);
-		c.text(Shapes.ellipsize(c, title, (int) (maxW / 1.6f), false), x, y, WHITE, false);
-		c.pop();
-		c.font(Canvas.UI);
+	private void scrollbar(Canvas c, int x, int y, int h, int at, int max) {
+		int thumb = Math.max(12, h * h / (h + max));
+		Shapes.round(c, x, y, 2, h, rad(1), pixels, Theme.alpha(Theme.EDGE, 0x90), 0);
+		Shapes.round(c, x, y + (h - thumb) * at / max, 2, thumb, rad(1), pixels, Theme.AM_LO, 0);
+	}
+
+	/** Klik w część kafelka widoczną w siatce (kafelki na brzegu są częściowo schowane). */
+	private void gridHit(String name, int[] r, Runnable action) {
+		int[] g = layout.grid;
+		int y1 = Math.max(r[1], g[1]), y2 = Math.min(r[1] + r[3], g[1] + g[3]);
+		if (y2 > y1) hits.add(new Hit(name, new int[] {r[0], y1, r[2], y2 - y1}, action));
 	}
 
 	/**
-	 * Karta modułu: nazwa i przełącznik u góry, duży podgląd (element HUD z przykładową treścią, celownik albo ikona) i na
-	 * dole „Ustawienia ›”, które otwierają stronę modułu (cała karta też).
+	 * Kafelek modułu (od 1.4.0): podgląd na żywo (element HUD z danymi gry, celownik albo ikona), pod nim nazwa i przełącznik.
+	 * Klik w kafelek włącza i wyłącza moduł, zębatka w rogu podglądu otwiera i zamyka ustawienia, gwiazdka dodaje do ulubionych.
 	 */
 	private void card(Canvas c, final ModuleDef m, int[] r, int mx, int my, boolean mouseInGrid) {
 		boolean on = modules.isOn(m.id), blocked = modules.isBlocked(m.id), hover = mouseInGrid && in(r, mx, my);
+		final boolean open = page == Page.SETTINGS && m.id.equals(selected);
 		int x = r[0], y = r[1], w = r[2], h = r[3];
-		box(c, x, y, w, h, hover ? CARD_HOVER : CARD, hover ? Theme.EDGE2 : on ? Theme.alpha(Theme.AM_LO, 0xC0) : LINE);
-		c.font(Canvas.BOLD);
-		c.text(Shapes.ellipsize(c, m.name, w - 16 - 26, false), x + 8, y + 8, blocked ? Theme.MUTED : WHITE, false);
-		c.font(Canvas.UI);
-		int[] pill = {x + w - 8 - 24, y + 3, 28, 18};
-		if (blocked) Shapes.icon(c, "lock", x + w - 8 - 14, y + 6, FAINT);
-		else toggle(c, x + w - 8 - 20, y + 7, on);
-		preview(c, m, new int[] {x + 6, y + 24, w - 12, 66}, false);
-		int[] gear = {x + 3, y + h - 22, w - 6, 19};
-		boolean gearHover = mouseInGrid && in(gear, mx, my);
-		int fc = gearHover ? Theme.AM_HI : Theme.MUTED;
-		Shapes.icon(c, "settings-cog", x + 8, y + h - 18, fc);
-		String st = blocked ? Lang.t("menu.blocked_short") : Lang.t("menu.settings");
-		c.text(Shapes.ellipsize(c, st, w - 44, false), x + 24, y + h - 16, gearHover ? WHITE : Theme.MUTED, false);
-		c.text("›", x + w - 12, y + h - 16, fc, false);
-		int[] g = layout.grid;
-		if (r[1] < g[1] || r[1] + r[3] > g[1] + g[3]) return; // karta częściowo schowana: nie da się jej kliknąć
-		if (gearHover) {
-			tip = Lang.t("menu.settings_of", m.name);
-			tipAt = new int[] {gear[0], gear[1] + gear[3] + 3};
+		box(c, x, y, w, h, on ? hover ? CARD_ON_HOVER : CARD_ON : hover ? CARD_HOVER : CARD, open ? Theme.AM_HI : on ? Theme.AM_LO : LINE);
+		int[] b = {x + 3, y + 3, w - 6, h - 24};
+		preview(c, m, b, false);
+		if (!on) Shapes.round(c, b[0], b[1], b[2], b[3], rad(3), pixels, Theme.alpha(INSET, 0x80), 0);
+		if (blocked) {
+			String t = Shapes.ellipsize(c, Lang.t("menu.blocked_short"), b[2] - 22, false);
+			c.text(t, b[0] + (b[2] - c.textWidth(t)) / 2, b[1] + b[3] - 11, Theme.MUTED, false);
 		}
-		hits.add(new Hit("card:" + m.id, r, new Runnable() {
-			@Override
-			public void run() {
-				openSettings(m.id);
-			}
-		}));
-		hits.add(new Hit("gear:" + m.id, gear, new Runnable() {
-			@Override
-			public void run() {
-				openSettings(m.id);
-			}
-		}));
-		hits.add(new Hit("pill:" + m.id, pill, new Runnable() {
+		c.font(Canvas.BOLD);
+		c.text(Shapes.ellipsize(c, m.name, w - 38, false), x + 7, y + h - 15, on ? Theme.TEXT : Theme.MUTED, false);
+		c.font(Canvas.UI);
+		if (blocked) Shapes.icon(c, "lock", x + w - 18, y + h - 17, FAINT);
+		else toggle(c, x + w - 26, y + h - 15, on);
+		int[] gear = {x + w - 20, y + 4, 16, 16}, star = {gear[0] - 16, y + 4, 16, 16};
+		boolean gearHover = mouseInGrid && in(gear, mx, my), starHover = mouseInGrid && in(star, mx, my), fav = modules.config().favourite(m.id);
+		if (gearHover || open) Shapes.round(c, gear[0], gear[1], gear[2], gear[3], rad(3), pixels, Theme.EDGE2, 0);
+		Shapes.icon(c, "settings-cog", gear[0] + 2, gear[1] + 2, gearHover || open ? Theme.TEXT : Theme.MUTED);
+		if (fav || hover) Shapes.icon(c, fav ? "star" : "star-outline", star[0] + 2, star[1] + 2, fav ? Theme.WARN : starHover ? Theme.TEXT : Theme.MUTED);
+		if (gearHover || starHover) {
+			tip = gearHover ? Lang.t("menu.settings_of", m.name) : Lang.t(fav ? "menu.fav_remove" : "menu.fav_add");
+			tipAt = new int[] {gear[0] - 20, gear[1] + gear[3] + 3};
+		} else if (hover) hovered = m.id;
+		Runnable toggle = new Runnable() {
 			@Override
 			public void run() {
 				if (!modules.isBlocked(m.id)) modules.toggle(m.id);
 			}
-		}));
+		};
+		gridHit("card:" + m.id, r, toggle);
+		gridHit("pill:" + m.id, new int[] {x + w - 29, y + h - 20, 28, 19}, toggle);
+		gridHit("gear:" + m.id, gear, new Runnable() {
+			@Override
+			public void run() {
+				if (open) closeSettings();
+				else openSettings(m.id);
+			}
+		});
+		gridHit("fav:" + m.id, star, favourite(m.id));
+	}
+
+	private Runnable favourite(final String id) {
+		return new Runnable() {
+			@Override
+			public void run() {
+				modules.config().setFavourite(id, !modules.config().favourite(id));
+				modules.config().save();
+			}
+		};
 	}
 
 	/**
@@ -591,7 +612,10 @@ public final class MenuView {
 	 */
 	private void preview(Canvas c, ModuleDef m, int[] b, boolean big) {
 		box(c, b[0], b[1], b[2], b[3], INSET, 0);
-		c.scissor(b[0] + 1, b[1] + 1, b[0] + b[2] - 1, b[1] + b[3] - 1);
+		int[] g = big ? null : layout.grid; // kafelek na brzegu siatki: wycinek nie wychodzi poza siatkę
+		int sy1 = g == null ? b[1] + 1 : Math.max(b[1] + 1, g[1]), sy2 = g == null ? b[1] + b[3] - 1 : Math.min(b[1] + b[3] - 1, g[1] + g[3]);
+		if (sy2 <= sy1) return;
+		c.scissor(b[0] + 1, sy1, b[0] + b[2] - 1, sy2);
 		boolean drawn = false;
 		if ("custom_crosshair".equals(m.id)) {
 			crosshair(c, m, b);
@@ -610,40 +634,21 @@ public final class MenuView {
 		c.unscissor();
 	}
 
+	/** Nagłówek rozmowy: strzałka powrotu i nick. */
 	private void header(Canvas c, String title, int mx, int my) {
-		header(c, layout.content, title, null, false, mx, my);
-	}
-
-	/**
-	 * Nagłówek strony: strzałka powrotu (rozmowa i strona modułu), kafelek z ikoną (gdy jest) i tytuł; strona zakładki
-	 * (Znajomi, Kosmetyki, Konta) ma sam duży tytuł jak siatka modułów.
-	 */
-	private void header(Canvas c, int[] ct, String title, String icon, boolean on, int mx, int my) {
-		int tx = ct[0];
-		if (page == Page.CHAT || page == Page.SETTINGS) {
-			int[] back = {ct[0], ct[1], 18, 18};
-			boolean bh = in(back, mx, my);
-			box(c, back[0], back[1], back[2], back[3], bh ? BOX_HOVER : BOX, bh ? Theme.AM : LINE);
-			Shapes.icon(c, "arrow-left", back[0] + 3, back[1] + 3, Theme.TEXT);
-			hits.add(new Hit("back", back, new Runnable() {
-				@Override
-				public void run() {
-					page = page == Page.CHAT ? Page.FRIENDS : Page.GRID;
-				}
-			}));
-			tx += 24;
-		}
-		if (icon != null) {
-			Shapes.round(c, tx, ct[1], 18, 18, rad(3), pixels, on ? Theme.AM_LO : BOX, on ? Theme.alpha(Theme.BTN_HI, 0x90) : LINE);
-			Shapes.icon(c, icon, tx + 3, ct[1] + 3, on ? WHITE : Theme.MUTED);
-			tx += 24;
-		}
-		if (tx == ct[0]) bigTitle(c, title, ct[0], ct[1], ct[2]);
-		else {
-			c.font(Canvas.BOLD);
-			c.text(title, tx, ct[1] + 5, WHITE, false);
-			c.font(Canvas.UI);
-		}
+		int[] ct = layout.content, back = {ct[0], ct[1] - 2, 18, 18};
+		boolean bh = in(back, mx, my);
+		box(c, back[0], back[1], back[2], back[3], bh ? BOX_HOVER : BOX, bh ? Theme.AM : LINE);
+		Shapes.icon(c, "arrow-left", back[0] + 3, back[1] + 3, Theme.TEXT);
+		hits.add(new Hit("back", back, new Runnable() {
+			@Override
+			public void run() {
+				page = Page.FRIENDS;
+			}
+		}));
+		c.font(Canvas.BOLD);
+		c.text(title, ct[0] + 24, ct[1] + 3, Theme.TEXT, false);
+		c.font(Canvas.UI);
 	}
 
 	/** Przełącznik: zaokrąglona pigułka z kółkiem. */
@@ -669,121 +674,175 @@ public final class MenuView {
 		c.pop();
 	}
 
-	/** Wysokość wiersza ustawienia: w wąskiej kolumnie suwak, kolory i pole tekstowe są pod nazwą. */
-	private static int rowH(Setting<?> s, boolean narrow) {
-		return narrow && (s instanceof IntSetting || s instanceof ColorSetting || s instanceof TextSetting) ? 32 : 18;
+	/** Wysokość wiersza ustawienia w szerokości w: kontrolka, która nie mieści się obok nazwy, jest pod nią. */
+	private static int rowH(Canvas c, Setting<?> s, int w) {
+		int lab = c.textWidth(s.label());
+		if (s instanceof BoolSetting) return 18 + 10 * (Shapes.wrap(c, s.label(), w - 28, 4).length - 1);
+		if (s instanceof IntSetting) return lab + 6 + SLIDER_W + 26 <= w ? 18 : 32;
+		if (s instanceof ColorSetting) return lab + 6 + ColorSetting.PALETTE.length * 14 <= w ? 18 : 32;
+		if (s instanceof ChoiceSetting) {
+			int sw = segments(c, (ChoiceSetting) s);
+			return sw > w || lab + 8 + sw <= w ? 18 : 34;
+		}
+		return 32;
+	}
+
+	private static final int SLIDER_W = 56;
+
+	/** Szerokość wszystkich wartości wyboru obok siebie. */
+	private static int segments(Canvas c, ChoiceSetting s) {
+		int w = 2;
+		for (String v : s.values) w += c.textWidth(s.valueLabel(v)) + 9;
+		return w;
+	}
+
+	/** Czy wszystkie opcje modułu mają wartości domyślne (wtedy nie ma czego przywracać). */
+	private static boolean defaults(ModuleDef m, ModuleState st) {
+		for (Setting<?> s : m.settings) if (!s.def.equals(s.get(st))) return false;
+		return true;
 	}
 
 	/**
-	 * Strona modułu (zamiast siatki): strzałka powrotu, nazwa i przełącznik, opis; z lewej duży podgląd i „Ustaw na ekranie”
-	 * (albo dodawanie punktów, albo podpowiedź o klawiszu), z prawej przewijana lista opcji. W wąskim panelu podgląd
-	 * jest nad listą.
+	 * Ustawienia modułu w panelu po prawej, obok kafelków: nazwa, gwiazdka, przełącznik i krzyżyk, opis, duży podgląd,
+	 * przewijana lista opcji i na dole „Ustaw na ekranie” (albo dodawanie punktu) i „Przywróć domyślne”.
 	 */
 	private void settings(Canvas c, int mx, int my) {
 		final ModuleDef m = modules.def(selected);
 		final ModuleState st = modules.state(m.id);
 		final boolean blocked = modules.isBlocked(m.id);
-		int[] a = layout.content;
-		int left = a[0], right = a[0] + a[2], y = a[1];
-		header(c, a, m.name, m.icon, modules.isOn(m.id), mx, my);
-		if (!blocked) {
-			int[] sw = {right - 20, y + 4, 20, 10};
-			toggle(c, sw[0], sw[1], modules.isOn(m.id));
-			hits.add(new Hit("toggle", new int[] {sw[0] - 2, sw[1] - 4, 24, 18}, new Runnable() {
+		int[] d = layout.details;
+		c.fill(d[0], d[1], d[0] + 1, d[1] + d[3] - 1, LINE);
+		int left = d[0] + 10, right = d[0] + d[2] - 10, w = right - left, y = d[1] + 9;
+		hits.add(new Hit("details", d, null));
+
+		int[] back = {right - 13, y - 3, 18, 18};
+		boolean bh = in(back, mx, my);
+		if (bh) Shapes.round(c, back[0], back[1], back[2], back[3], rad(3), pixels, Theme.EDGE2, 0);
+		Shapes.icon(c, "close", back[0] + 3, back[1] + 3, bh ? Theme.TEXT : Theme.MUTED);
+		hits.add(new Hit("back", back, new Runnable() {
+			@Override
+			public void run() {
+				closeSettings();
+			}
+		}));
+		int tx = back[0] - 25;
+		if (blocked) Shapes.icon(c, "lock", tx + 4, y, FAINT);
+		else {
+			toggle(c, tx, y + 1, modules.isOn(m.id));
+			hits.add(new Hit("toggle", new int[] {tx - 2, y - 3, 24, 18}, new Runnable() {
 				@Override
 				public void run() {
 					modules.toggle(m.id);
 				}
 			}));
 		}
-		y += 26;
-		if (blocked) {
-			Shapes.icon(c, "lock", left, y - 2, Theme.MUTED);
-			for (String l : Shapes.wrap(c, Lang.t("menu.blocked"), right - left - 14, 2)) {
-				c.text(l, left + 14, y, Theme.MUTED, false);
-				y += 10;
-			}
-			y += 2;
+		c.font(Canvas.BOLD);
+		int room = tx - 20 - left;
+		float k = c.textWidth(m.name) * 1.25f <= room ? 1.25f : 1f;
+		String name = Shapes.ellipsize(c, m.name, (int) (room / k), false);
+		int nw = Math.round(c.textWidth(name) * k), ny = k > 1 ? y + 1 : y + 2;
+		c.push(k, left, ny);
+		c.text(name, left, ny, Theme.TEXT, false);
+		c.pop();
+		c.font(Canvas.UI);
+		int[] star = {left + nw + 3, y - 2, 16, 16};
+		boolean fav = modules.config().favourite(m.id);
+		Shapes.icon(c, fav ? "star" : "star-outline", star[0] + 2, star[1] + 2, fav ? Theme.WARN : in(star, mx, my) ? Theme.TEXT : Theme.MUTED);
+		hits.add(new Hit("fav", star, favourite(m.id)));
+		y += 18;
+		if (blocked) for (String l : Shapes.wrap(c, Lang.t("menu.blocked"), w, 2)) {
+			c.text(l, left, y, Theme.BAD, false);
+			y += 10;
 		}
-		for (String l : Shapes.wrap(c, m.desc(), right - left, 2)) {
+		for (String l : Shapes.wrap(c, m.desc(), w, 3)) {
 			c.text(l, left, y, Theme.MUTED, false);
 			y += 10;
 		}
-		y += 6;
+		y += 4;
+		int ph = d[3] < 220 ? 34 : 60;
+		preview(c, m, new int[] {left, y, w, ph}, true);
+		y += ph + 6;
 
-		boolean wide = a[2] >= 330;
-		int pw = wide ? Math.min(220, a[2] * 2 / 5) : a[2], ph = wide ? Math.min(130, a[1] + a[3] - y - 30) : 52;
-		preview(c, m, new int[] {left, y, pw, ph}, wide);
+		// dół: przyciski (obok siebie, gdy się mieszczą) i nad nimi podpowiedź
 		final boolean wp = "waypoints".equals(m.id);
 		final String world = wp ? actions.worldKey() : null, dim = wp ? actions.dimension() : null;
 		final List<Waypoints.Point> points = world == null ? java.util.Collections.<Waypoints.Point>emptyList() : Waypoints.in(st, world, dim);
-		boolean keyHint = "zoom".equals(m.id) || "perspective".equals(m.id);
-		int aw = wide ? pw : right - left;
-		String[] hint = keyHint ? Shapes.wrap(c, Lang.t("menu.key_hint"), aw, 3) : wp && world == null ? Shapes.wrap(c, Lang.t("wp.no_world"), aw, 3) : null;
-		int by = y + ph + 8;
-		if (!wide) by = a[1] + a[3] - 18;
-		if (m.hud) {
-			String t = Lang.t("menu.place");
-			int[] b = {left, by, wide ? pw : c.textWidth(t) + 30, 18};
-			button(c, b, "move", t, true, in(b, mx, my));
-			hits.add(new Hit("place", b, new Runnable() {
+		int bottom = d[1] + d[3] - 9;
+		String main = m.hud ? Lang.t("menu.place") : wp && world != null ? Lang.t("wp.add") : null;
+		boolean def = defaults(m, st);
+		if (!def) undo = null;
+		String reset = !def ? Lang.t("menu.reset") : undo != null ? Lang.t("menu.undo") : null;
+		int mw = main == null ? 0 : c.textWidth(main) + 27, rw = reset == null ? 0 : c.textWidth(reset) + 12;
+		boolean side = main == null || reset == null || mw + 4 + rw <= w;
+		if (reset != null) {
+			int[] b = {side && main != null ? left + mw + 4 : left, bottom - 18, side ? Math.min(rw, w) : w, 18};
+			button(c, b, null, reset, false, in(b, mx, my));
+			hits.add(new Hit("reset", b, new Runnable() {
 				@Override
 				public void run() {
-					actions.openHudEditor(m.id);
+					Map<String, Object> was = undo;
+					Map<String, Object> now = new HashMap<String, Object>();
+					for (Setting<?> s : m.settings) {
+						now.put(s.key, st.option(s.key));
+						st.setOption(s.key, was == null ? null : was.get(s.key));
+					}
+					undo = was == null ? now : null;
+					editing = null;
+					modules.touched(m.id);
 				}
 			}));
-		} else if (wp && world != null) {
-			String t = Lang.t("wp.add");
-			final int[] b = {left, by, wide ? pw : c.textWidth(t) + 30, 18};
-			button(c, b, "flag", t, true, in(b, mx, my));
-			hits.add(new Hit("wp_add", b, new Runnable() {
+		}
+		if (main != null) {
+			int[] b = {left, side ? bottom - 18 : bottom - 40, side ? Math.min(mw, w) : w, 18};
+			button(c, b, m.hud ? "move" : "flag", main, true, in(b, mx, my));
+			hits.add(new Hit(m.hud ? "place" : "wp_add", b, new Runnable() {
 				@Override
 				public void run() {
+					if (m.hud) {
+						actions.openHudEditor(m.id);
+						return;
+					}
 					int[] p = actions.playerBlockPos();
 					if (p != null && Waypoints.add(st, world, dim, p[0], p[1], p[2], Lang.t("wp.name"))) modules.touched(m.id);
 				}
 			}));
-		} else if (hint != null) {
-			int hy = wide ? by + 2 : a[1] + a[3] - hint.length * 10;
-			for (String l : hint) {
-				c.text(l, left, hy, FAINT, false);
-				hy += 10;
-			}
+		}
+		if (main != null || reset != null) bottom -= side ? 24 : 46;
+		boolean keyHint = "zoom".equals(m.id) || "perspective".equals(m.id);
+		if (keyHint || wp && world == null) {
+			String[] hint = Shapes.wrap(c, Lang.t(keyHint ? "menu.key_hint" : "wp.no_world"), w, 3);
+			bottom -= hint.length * 10;
+			for (int i = 0; i < hint.length; i++) c.text(hint[i], left, bottom + i * 10, FAINT, false);
+			bottom -= 4;
 		}
 
-		int lx = wide ? left + pw + 14 : left, top = wide ? y : y + ph + 8;
-		int bottom = a[1] + a[3] - (wide ? 0 : (m.hud || wp && world != null ? 24 : hint != null ? hint.length * 10 + 4 : 0));
-		boolean narrow = right - lx < 260;
-		int listH = 0;
-		for (Setting<?> s : m.settings) listH += rowH(s, narrow);
+		int top = y, inner = w - 6, listH = 0;
+		for (Setting<?> s : m.settings) listH += rowH(c, s, inner);
 		if (wp) listH += (1 + Math.max(1, points.size())) * 18;
 		maxSettingsScroll = Math.max(0, listH - (bottom - top));
 		settingsScroll = Math.max(0, Math.min(maxSettingsScroll, settingsScroll));
-		if (m.settings.isEmpty() && !wp) c.text(Lang.t("menu.no_options"), lx + 3, top + 5, FAINT, false);
-		c.scissor(lx, top, right, bottom);
+		if (m.settings.isEmpty() && !wp) c.text(Lang.t("menu.no_options"), left, top + 5, FAINT, false);
+		if (bottom <= top) return;
+		c.scissor(left - 2, top, right + 2, bottom);
 		int ry = top - settingsScroll;
 		for (Setting<?> s : m.settings) {
-			int rh = rowH(s, narrow);
-			if (ry + rh > top && ry < bottom) row(c, m, st, s, ry, rh, lx, right, mx, my, ry >= top && ry + rh <= bottom);
+			int rh = rowH(c, s, inner);
+			if (ry + rh > top && ry < bottom) row(c, m, st, s, ry, rh, left, right, mx, my, ry >= top && ry + rh <= bottom);
 			ry += rh;
 		}
-		if (wp) waypointRows(c, st, world, dim, points, ry, top, bottom, lx, right, mx, my);
+		if (wp) waypointRows(c, st, world, dim, points, ry, top, bottom, left, right, mx, my);
 		c.unscissor();
-		if (maxSettingsScroll > 0) {
-			int bx = right + 4, thumb = Math.max(10, (bottom - top) * (bottom - top) / (bottom - top + maxSettingsScroll));
-			int sy = top + (bottom - top - thumb) * settingsScroll / maxSettingsScroll;
-			Shapes.round(c, bx, top, 2, bottom - top, rad(1), pixels, Theme.alpha(Theme.EDGE, 0x90), 0);
-			Shapes.round(c, bx, sy, 2, thumb, rad(1), pixels, Theme.AM_LO, 0);
-		}
+		if (maxSettingsScroll > 0) scrollbar(c, right + 4, top, bottom - top, settingsScroll, maxSettingsScroll);
 	}
 
 	/** Waypoints: nagłówek i punkty tego świata (kolor, nazwa, współrzędne, usuwanie). */
 	private void waypointRows(Canvas c, final ModuleState st, final String world, final String dim, List<Waypoints.Point> points, int y, int top,
 			int bottom, int left, int right, int mx, int my) {
-		c.text(Lang.t("wp.title"), left + 6, y + 7, Theme.AM_HI, false);
+		if (world == null) return; // podpowiedź „Wejdź do świata” jest pod listą
+		c.text(Lang.t("wp.title"), left + 3, y + 7, Theme.AM_HI, false);
 		y += 18;
 		if (points.isEmpty()) {
-			c.text(Lang.t(world == null ? "wp.no_world" : "wp.none"), left + 6, y + 5, FAINT, false);
+			c.text(Shapes.ellipsize(c, Lang.t("wp.none"), right - left - 6, false), left + 3, y + 5, FAINT, false);
 			return;
 		}
 		for (int i = 0; i < points.size(); i++, y += 18) {
@@ -816,16 +875,16 @@ public final class MenuView {
 		// wiersz podświetlony pod myszą, cienka linia między wierszami, treść z wcięciem
 		if (clickable && mx >= left && mx < right && my >= y && my < y + rh) Shapes.round(c, left, y, right - left, rh - 1, rad(2), pixels, BOX_HOVER, 0);
 		c.fill(left, y + rh - 1, right, y + rh, ROW_LINE);
-		int inset = right - left < 200 ? 3 : 6;
+		int inset = 3;
 		left += inset;
 		right -= inset;
 		boolean stacked = rh > 18;
-		int half = (right - left) / 2 - 6;
 		if (s instanceof BoolSetting) {
 			final BoolSetting b = (BoolSetting) s;
-			label(c, s, left, y, right - left - 28);
-			toggle(c, right - 20, y + 4, b.get(st));
-			if (clickable) hits.add(new Hit("setting:" + s.key, new int[] {right - 24, y, 24 + inset, 18}, new Runnable() {
+			String[] lines = Shapes.wrap(c, s.label(), right - left - 28, 4);
+			for (int i = 0; i < lines.length; i++) c.text(lines[i], left, y + 5 + i * 10, Theme.TEXT, false);
+			toggle(c, right - 20, y + (rh - 10) / 2, b.get(st));
+			if (clickable) hits.add(new Hit("setting:" + s.key, new int[] {left - inset, y, right - left + 2 * inset, rh}, new Runnable() {
 				@Override
 				public void run() {
 					b.toggle(st);
@@ -836,16 +895,39 @@ public final class MenuView {
 			final IntSetting is = (IntSetting) s;
 			int v = is.get(st);
 			String val = String.valueOf(v);
-			label(c, s, left, y, stacked ? right - left - c.textWidth(val) - 6 : half);
+			label(c, s, left, y, right - left - (stacked ? c.textWidth(val) + 6 : SLIDER_W + 26));
 			c.text(val, right - c.textWidth(val), y + 5, Theme.MUTED, false);
-			final int tx = stacked ? left : left + (right - left) / 2, tw = stacked ? right - left : right - tx - 34, ty = stacked ? y + 21 : y + 8;
-			c.fill(tx, ty, tx + tw, ty + 2, Theme.OFF);
+			final int tx = stacked ? left : right - 24 - SLIDER_W, tw = stacked ? right - left : SLIDER_W, ty = stacked ? y + 21 : y + 8;
+			Shapes.round(c, tx, ty, tw, 2, rad(1), pixels, Theme.OFF, 0);
 			int kx = tx + (int) Math.round((v - is.min) / (double) Math.max(1, is.max - is.min) * tw);
-			c.fill(tx, ty, kx, ty + 2, Theme.AM);
-			c.fill(kx - 1, ty - 4, kx + 2, ty + 6, WHITE);
+			if (kx > tx) Shapes.round(c, tx, ty, kx - tx, 2, rad(1), pixels, Theme.AM, 0);
+			Shapes.round(c, kx - 4, ty - 3, 8, 8, rad(4), pixels, Theme.AM, 0);
 			if (clickable) hits.add(new Hit("setting:" + s.key, new int[] {tx - 3, ty - 8, tw + 6, 18}, new IntClick(is, st, m.id, tx, tw)));
 		} else if (s instanceof ChoiceSetting) {
 			final ChoiceSetting cs = (ChoiceSetting) s;
+			int segW = segments(c, cs);
+			if (segW <= right - left) { // wszystkie wartości obok siebie, obok nazwy albo pod nią
+				label(c, s, left, y, stacked ? right - left : right - left - segW - 6);
+				int sx = stacked ? left : right - segW, sy = stacked ? y + 15 : y + 1;
+				Shapes.round(c, sx, sy, segW, 15, rad(4), pixels, Theme.VOID, 0);
+				sx++;
+				for (final String val : cs.values) {
+					String t = cs.valueLabel(val);
+					int[] r = {sx, sy + 1, c.textWidth(t) + 9, 13};
+					boolean on = val.equals(cs.get(st)), hover = in(r, mx, my);
+					if (on) Shapes.round(c, r[0], r[1], r[2], r[3], rad(3), pixels, Theme.EDGE2, 0);
+					c.text(t, r[0] + 5, r[1] + 3, on || hover ? Theme.TEXT : Theme.MUTED, false);
+					if (clickable) hits.add(new Hit("setting:" + s.key + ":" + val, r, new Runnable() {
+						@Override
+						public void run() {
+							cs.set(st, val);
+							modules.touched(m.id);
+						}
+					}));
+					sx += r[2];
+				}
+				return;
+			}
 			String t = Shapes.ellipsize(c, cs.valueLabel(cs.get(st)), right - left - 46, false);
 			int bw = c.textWidth(t) + 16;
 			int[] r = {right - bw, y + 1, bw, 16};
@@ -861,9 +943,9 @@ public final class MenuView {
 			}));
 		} else if (s instanceof TextSetting) {
 			final TextSetting ts = (TextSetting) s;
-			label(c, s, left, y, stacked ? right - left : half);
+			label(c, s, left, y, right - left);
 			boolean active = s.key.equals(editing) && m.id.equals(selected);
-			final int[] r = stacked ? new int[] {left, y + 15, right - left, 15} : new int[] {left + (right - left) / 2, y + 1, (right - left) / 2, 16};
+			final int[] r = {left, y + 15, right - left, 15};
 			box(c, r[0], r[1], r[2], r[3], Theme.VOID, active ? Theme.AM : in(r, mx, my) ? Theme.AM_LO : Theme.EDGE2);
 			String v = ts.get(st) + (active ? "_" : "");
 			String shown = c.textWidth(v) > r[2] - 10 ? "…" + tail(c, v, r[2] - 16) : v;
@@ -932,10 +1014,9 @@ public final class MenuView {
 
 	private void accounts(Canvas c, int mx, int my) {
 		int[] ct = layout.content;
-		header(c, Lang.t("menu.accounts"), mx, my);
-		c.text(Lang.t("acc.hint"), ct[0], ct[1] + 22, Theme.MUTED, false);
+		c.text(Lang.t("acc.hint"), ct[0], ct[1], Theme.MUTED, false);
 		List<Account> list = actions.accounts();
-		int y = ct[1] + 40;
+		int y = ct[1] + 16;
 		for (final Account a : list) {
 			box(c, ct[0], y, ct[2], 20, BOX, a.active ? Theme.AM_LO : LINE);
 			c.text(Shapes.ellipsize(c, a.name, ct[2] - 90, false), ct[0] + 8, y + 6, Theme.TEXT, false);
@@ -969,21 +1050,20 @@ public final class MenuView {
 	 */
 	private void cosmetics(Canvas c, int mx, int my) {
 		int[] ct = layout.content;
-		header(c, Lang.t("menu.cosmetics"), mx, my);
 		Cosmetics cs = actions.cosmetics();
-		int y = ct[1] + 40;
+		int y = ct[1] + 16;
 		if (cs == null || !cs.loggedIn || cs.items.isEmpty() && cs.gifts.isEmpty()) {
-			int ty = ct[1] + 22;
+			int ty = ct[1];
 			for (String l : Shapes.wrap(c, Lang.t(cs == null || !cs.loggedIn ? "cos.login" : "cos.empty"), ct[2], 3)) {
 				c.text(l, ct[0], ty, Theme.MUTED, false);
 				ty += 10;
 			}
 			return;
 		}
-		c.text(Lang.t("cos.hint"), ct[0], ct[1] + 22, Theme.MUTED, false);
+		c.text(Lang.t("cos.hint"), ct[0], ct[1], Theme.MUTED, false);
 		String msg = actions.cosmeticMessage();
 		y = petRows(c, cs, ct, y, mx, my);
-		int top = y, bottom = ct[1] + ct[3] - (msg != null ? 22 : 2);
+		int top = y, bottom = ct[1] + ct[3] - (msg != null ? 22 : 0);
 		// podgląd postaci: obrót 50° na sekundę, więc co kilka sekund widać pelerynę i skrzydła z tyłu
 		int pw = ct[2] >= 300 ? 84 : 0, lx = ct[0] + (pw > 0 ? pw + 8 : 0), lw = ct[2] - (lx - ct[0]);
 		if (pw > 0) {
@@ -1126,7 +1206,7 @@ public final class MenuView {
 			c.pop();
 		}
 		String name = Shapes.ellipsize(c, it.name, r[2] - 8, false);
-		c.text(name, r[0] + (r[2] - c.textWidth(name)) / 2, r[1] + 57, WHITE, false);
+		c.text(name, r[0] + (r[2] - c.textWidth(name)) / 2, r[1] + 57, Theme.TEXT, false);
 		String st = it.equipped ? Lang.t("cos.on") : trying ? Lang.t("cos.trying") : Lang.t("cos." + kindOf(it));
 		st = Shapes.ellipsize(c, st, r[2] - 8, false);
 		c.text(st, r[0] + (r[2] - c.textWidth(st)) / 2, r[1] + 67, it.equipped || trying ? Theme.AM_HI : FAINT, false);
@@ -1208,17 +1288,16 @@ public final class MenuView {
 	/** Znajomi: lista (najpierw w grze, potem w launcherze, offline), klik otwiera rozmowę; licznik nowych wiadomości. */
 	private void friends(Canvas c, int mx, int my) {
 		int[] ct = layout.content;
-		header(c, Lang.t("menu.friends"), mx, my);
 		Friends fs = actions.friends();
 		if (fs == null || !fs.loggedIn || fs.list.isEmpty()) {
-			int ty = ct[1] + 22;
+			int ty = ct[1];
 			for (String l : Shapes.wrap(c, Lang.t(fs == null || !fs.loggedIn ? "friends.login" : "friends.empty"), ct[2], 3)) {
 				c.text(l, ct[0], ty, Theme.MUTED, false);
 				ty += 10;
 			}
 			return;
 		}
-		c.text(Lang.t("friends.hint"), ct[0], ct[1] + 22, Theme.MUTED, false);
+		c.text(Lang.t("friends.hint"), ct[0], ct[1], Theme.MUTED, false);
 		List<Friends.Friend> list = new ArrayList<Friends.Friend>(fs.list);
 		Collections.sort(list, new Comparator<Friends.Friend>() {
 			@Override
@@ -1227,7 +1306,7 @@ public final class MenuView {
 				return d != 0 ? d : a.nick.compareToIgnoreCase(b.nick);
 			}
 		});
-		int top = ct[1] + 40, bottom = ct[1] + ct[3] - 2;
+		int top = ct[1] + 16, bottom = ct[1] + ct[3];
 		maxFriendsScroll = Math.max(0, list.size() * 24 - 4 - (bottom - top));
 		friendsScroll = Math.max(0, Math.min(maxFriendsScroll, friendsScroll));
 		c.scissor(ct[0], top, ct[0] + ct[2], bottom);
@@ -1379,12 +1458,13 @@ public final class MenuView {
 	}
 
 	/** Kółko myszy w punkcie (x, y) (MenuScreen); na każdej stronie przewija się jej lista. */
-	public boolean mouseScrolled(double x, double y, double amount) {
-		return mouseScrolled(amount);
+	public boolean mouseScrolled(double amount) {
+		return mouseScrolled(-1, -1, amount);
 	}
 
-	public boolean mouseScrolled(double amount) {
-		if (page == Page.SETTINGS) {
+	public boolean mouseScrolled(double x, double y, double amount) {
+		// kółko nad ustawieniami przewija opcje, obok — kafelki
+		if (page == Page.SETTINGS && layout != null && (layout.grid == null || in(layout.details, x, y))) {
 			settingsScroll = Math.max(0, Math.min(maxSettingsScroll, settingsScroll - (int) Math.round(amount * 18)));
 			return true;
 		}
@@ -1400,7 +1480,7 @@ public final class MenuView {
 			chatScroll = Math.max(0, Math.min(maxChatScroll, chatScroll + (int) Math.round(amount * 20)));
 			return true;
 		}
-		if (page != Page.GRID || layout == null) return false;
+		if (!modulesTab() || layout == null) return false;
 		scroll = Math.max(0, Math.min(layout.maxScroll, scroll - (int) Math.round(amount * 24)));
 		return true;
 	}
@@ -1437,8 +1517,9 @@ public final class MenuView {
 			}
 		}
 		if (key == KEY_ESCAPE) {
-			if (page == Page.GRID || page == Page.HUB) return false;
-			page = Page.GRID;
+			if (page == Page.GRID) return false;
+			if (page == Page.SETTINGS) closeSettings();
+			else page = Page.GRID;
 			return true;
 		}
 		if (key == KEY_BACKSPACE && searchable() && !query.isEmpty()) {
@@ -1477,20 +1558,15 @@ public final class MenuView {
 			if (ch >= 32 && ch != 127 && ch != '\u00a7' && draft.length() < (Friends.PARTY.equals(chatWith) ? Friends.MAX_PARTY_MESSAGE : Friends.MAX_MESSAGE)) draft += ch;
 			return true;
 		}
-		if (page == Page.HUB && ch > 32 && ch != 127) {
-			page = Page.GRID;
-			query = "";
-			scroll = 0;
-		}
 		if (!searchable() || ch < 32 || ch == 127 || query.length() >= 32) return false;
 		query += ch;
 		scroll = 0;
 		return true;
 	}
 
-	/** Pisanie trafia do wyszukiwarki tylko na siatce modułów. */
+	/** Pisanie trafia do wyszukiwarki na całej zakładce modułów (poza polem tekstowym ustawień). */
 	private boolean searchable() {
-		return page == Page.GRID;
+		return modulesTab();
 	}
 
 	/** Czyści wyszukiwarkę (np. przy ponownym otwarciu menu). */

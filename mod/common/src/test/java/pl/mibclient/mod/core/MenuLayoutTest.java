@@ -17,16 +17,39 @@ class MenuLayoutTest {
 	}
 
 	@Test
-	void normalWindowHasFourColumnsNextToLibrary() {
+	void normalWindowHasFourColumnsAndThreeNextToSettings() {
 		MenuLayout l = MenuLayout.compute(640, 360, 16, 0);
 		assertEquals(4, l.columns);
 		assertEquals(620, l.panel[2]);
-		for (int[] c : l.cards) assertTrue(c[0] >= l.grid[0] && c[0] + c[2] <= l.grid[0] + l.grid[2], "karta w poziomie w siatce");
-		assertTrue(l.sidebar[0] + l.sidebar[2] < l.main[0], "biblioteka obok panelu");
-		assertTrue(l.main[1] > l.top[1] + l.top[3], "panel pod polami u góry");
-		assertTrue(l.search[0] + l.search[2] <= l.content[0] + l.content[2], "wyszukiwarka w prawym górnym rogu panelu");
-		assertTrue(l.grid[1] >= l.search[1] + l.search[3]);
+		for (int[] c : l.cards) assertTrue(c[0] >= l.grid[0] && c[0] + c[2] <= l.grid[0] + l.grid[2], "kafelek w poziomie w siatce");
+		assertTrue(l.sidebar[0] + l.sidebar[2] < l.grid[0], "lewe menu obok siatki");
+		assertTrue(l.grid[1] > l.top[1] + l.top[3], "siatka pod paskiem");
+		assertTrue(l.search[0] + l.search[2] < l.close[0], "wyszukiwarka przed krzyżykiem");
 		assertEquals(16, l.cards.size());
+		assertNull(l.details);
+		MenuLayout o = MenuLayout.compute(640, 360, new int[] {16}, 0, true, true);
+		assertEquals(3, o.columns);
+		assertTrue(o.grid[0] + o.grid[2] < o.details[0], "ustawienia obok siatki");
+		assertEquals(o.panel[0] + o.panel[2], o.details[0] + o.details[2]);
+	}
+
+	@Test
+	void groupsHaveHeadsAndStartInNewRows() {
+		MenuLayout l = MenuLayout.compute(640, 360, new int[] {5, 0, 2}, 0, true, false);
+		assertEquals(7, l.cards.size());
+		assertEquals(3, l.heads.size());
+		assertEquals(0, l.heads.get(1)[3], "pusta grupa bez nagłówka");
+		assertEquals(l.grid[0], l.cards.get(5)[0], "nowa grupa od lewej");
+		assertTrue(l.heads.get(2)[1] >= l.cards.get(4)[1] + MenuLayout.CARD_H);
+		assertTrue(l.cards.get(5)[1] >= l.heads.get(2)[1] + MenuLayout.GROUP_H);
+	}
+
+	@Test
+	void narrowWindowGivesWholeWidthToSettings() {
+		MenuLayout l = MenuLayout.compute(320, 240, new int[] {16}, 0, true, true);
+		assertNull(l.grid);
+		assertEquals(l.sidebar[0] + l.sidebar[2], l.details[0]);
+		assertTrue(l.cards.isEmpty());
 	}
 
 	@Test
@@ -39,7 +62,7 @@ class MenuLayoutTest {
 
 	@Test
 	void otherTabsUseWholeWidth() {
-		MenuLayout l = MenuLayout.compute(640, 360, 16, 0, false);
+		MenuLayout l = MenuLayout.compute(640, 360, new int[] {16}, 0, false, false);
 		assertNull(l.sidebar);
 		assertNull(l.grid);
 		assertEquals(l.panel[0], l.main[0]);
@@ -66,9 +89,12 @@ class MenuLayoutTest {
 
 	@Test
 	void sidebarItemsStayInsideColumn() {
-		MenuLayout l = MenuLayout.compute(640, 360, 16, 0);
-		int[] cat = l.category(6), btn = l.sidebarButton(0);
-		assertTrue(cat[1] + cat[3] < btn[1], "kategorie nad przyciskiem");
-		assertEquals(l.sidebar[1] + l.sidebar[3], btn[1] + btn[3]);
+		for (int[] w : new int[][] {{640, 360}, {960, 540}, {320, 240}}) {
+			MenuLayout l = MenuLayout.compute(w[0], w[1], 16, 0);
+			int[] cat = l.category(8), btn = l.sidebarButton();
+			assertTrue(cat[1] + cat[3] <= btn[1], "pozycje nad przyciskiem w oknie " + w[0]);
+			assertTrue(btn[1] + btn[3] < l.sidebar[1] + l.sidebar[3]);
+			assertTrue(l.category(1)[1] + l.category(1)[3] < l.category(2)[1], "miejsce na linię");
+		}
 	}
 }

@@ -20,7 +20,6 @@ public final class MenuScreen189 extends GuiScreen {
 		this.mib = mib;
 		this.view = new MenuView(mib.modules, mib);
 		if (settingsFor != null) view.openSettings(settingsFor);
-		else view.openHub();
 	}
 
 	public MenuView view() {
