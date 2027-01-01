@@ -1,14 +1,12 @@
-<!-- 1.4.0 -->
+<!-- 1.5.0 -->
 ## Dodane
-- Konsola otwiera się w osobnym oknie. U góry widać RAM, czas gry, procesor, wersję i stan gry, a pod spodem całe logi, które możesz filtrować, przeszukać i skopiować. W Ustawieniach wyłączysz otwieranie jej przy starcie gry.
-- W menu pod prawym Shiftem są listy „Ulubione” i „Włączone”. Moduł dodajesz do ulubionych gwiazdką.
-- Przycisk „Przywróć domyślne” w ustawieniach każdego modułu. Zmianę możesz od razu cofnąć.
-- Święta w menu pod prawym Shiftem i pod Esc: girlandy, figurki 3D i spadające ozdoby, inne na każde z 11 świąt.
-- Przyciski i suwaki w grze mają kolory każdego święta, a nie tylko Bożego Narodzenia i Halloween.
+- Ułóż launcher po swojemu: w edytorze motywu przeciągasz karty, pozycje menu i przyciski prosto na podglądzie. Możesz je też ukrywać, a kartom na stronie głównej zmieniać szerokość.
+- Sześć gotowych układów, np. „Menu u góry”, „Menu na dole” i „Wszystko obok siebie”.
+- Do menu możesz dodać Sklep, Aktualności i Profil MiB.
+- Na stronach Mody, Wygląd i sklep, Znajomi i Ustawienia wybierasz, po której stronie są panele i ile modów jest w rzędzie.
+- „Cofnij” i „Ponów” w edytorze motywu, także przez Ctrl+Z i Ctrl+Y.
+- Przycisk „Logi” u góry, obok MiB Coins, otwiera okno z logami gry.
 ## Zmienione
-- Nowe menu pod prawym Shiftem: wszystko jest w jednym oknie, a kafelki pokazują na żywo, jak moduł wygląda w grze. Klik włącza moduł, a zębatka otwiera ustawienia obok.
-- Szukanie w menu znajduje też opisy i nazwy opcji, a nie tylko nazwy modułów.
-- Naprawione: na wersjach od 1.16.5 do 1.21.3 menu pod prawym Shiftem mogło być ucięte.
-## Usunięte
-- Małe okienko, które pokazywało się przed menu pod prawym Shiftem. Teraz od razu widać wszystkie moduły.
-- Stara konsola na dole okna launchera.
+- Edytor motywu zajmuje prawie cały ekran i ma cztery zakładki: Motyw, Układ, Elementy i Więcej. W podglądzie przełączasz strony launchera.
+- Twój układ zapisuje się na profilu MiB i w kodzie motywu, więc możesz wysłać go znajomemu.
+- Naprawione: przy powiększonym interfejsie okno edytora motywu nie mieściło się na ekranie.
