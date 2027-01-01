@@ -55,6 +55,17 @@ public interface Canvas {
 	default void image(Object handle, int x, int y, int w, int h) {
 	}
 
+	/**
+	 * Ozdoba święta z moda (od 1.4.0; plik w textures/gui/holiday): wycinek (u, v, w, h) obrazka rozciągniętego do texW×texH
+	 * w (x, y).
+	 */
+	default void art(String file, int x, int y, int w, int h, int u, int v, int texW, int texH) {
+	}
+
+	/** Figurka święta (fig0–fig3.px z textures/gui/holiday, Figures) w rozmiarze size×size pikseli; flip = odbita w poziomie. */
+	default void figure(String file, int x, int y, int size, boolean flip) {
+	}
+
 	/** Postać gracza w prostokącie [x1, x2) × [y1, y2), patrząca przed siebie (Player model); size = skala modelu. */
 	default void player(int x1, int y1, int x2, int y2, int size) {
 	}

@@ -183,6 +183,17 @@ public final class FabricCanvas implements Canvas {
 	}
 
 	@Override
+	public void art(String file, int x, int y, int w, int h, int u, int v, int texW, int texH) {
+		if (w > 0 && h > 0) blit(g, MibId.fromNamespaceAndPath("mibclient", "textures/gui/holiday/" + file), x, y, u, v, w, h, texW, texH, 0xFFFFFFFF);
+	}
+
+	@Override
+	public void figure(String file, int x, int y, int size, boolean flip) {
+		MibId id = MibClient.figure(file, size, flip);
+		if (id != null) blit(g, id, x, y, 0, 0, size, size, size, size, 0xFFFFFFFF);
+	}
+
+	@Override
 	public void item(Object stack, int x, int y) {
 		if (!(stack instanceof ItemStack s) || s.isEmpty()) return;
 		//#if MC >= 26.1

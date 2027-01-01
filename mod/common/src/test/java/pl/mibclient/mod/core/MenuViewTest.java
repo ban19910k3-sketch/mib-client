@@ -226,6 +226,7 @@ class MenuViewTest {
 
 	@Test
 	void categoryFiltersCards() {
+		v.holiday = ""; // w święto okno jest niższe o girlandę
 		click("cat:PVP");
 		render();
 		int pvp = 0;

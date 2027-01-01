@@ -167,10 +167,10 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 		pvp = new Pvp(this);
 		world = new WorldTweaks(this, base);
 		world.register();
-		// motyw Halloween i Boże Narodzenie (Theme.ID): przyciski i suwaki gry w kolorach święta z wbudowanej paczki zasobów
-		// resourcepacks/<id> w jarze moda (dynia; od 0.25.0 zielone przyciski ze śniegiem); poza świętem paczki nie ma
+		// święto (Theme.ID; od 1.4.0 każde z 11): przyciski i suwaki gry w jego kolorach z wbudowanej paczki zasobów
+		// resourcepacks/<id> w jarze moda (mod/tools/holidays.js); poza świętem paczki nie ma
 		// i gra rysuje zwykłe przyciski
-		String pack = pl.mibclient.mod.core.Theme.HALLOWEEN ? "halloween" : "boze".equals(pl.mibclient.mod.core.Theme.ID) ? "boze" : null;
+		String pack = pl.mibclient.mod.core.Theme.ID.isEmpty() ? null : pl.mibclient.mod.core.Theme.ID;
 		//#if MC >= 1.20.2
 		if (pack != null) FabricLoader.getInstance().getModContainer("mibclient").ifPresent(m ->
 				net.fabricmc.fabric.api.resource.ResourceManagerHelper.registerBuiltinResourcePack(MibId.fromNamespaceAndPath("mibclient", pack), m,
@@ -796,6 +796,27 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	/** Folder mib (ustawienia moda i pliki od launchera). */
 	static File mibDir;
 
+	/** Figurki świąt zmniejszone do rozmiaru na ekranie (najwyżej 40, najdawniej rysowane są zwalniane). */
+	private static final java.util.LinkedHashMap<String, MibId> FIGURES = new java.util.LinkedHashMap<>(16, 0.75f, true);
+
+	static MibId figure(String file, int size, boolean flip) {
+		String key = file + "/" + size + (flip ? "/l" : "/r");
+		if (FIGURES.containsKey(key)) return FIGURES.get(key);
+		MibId id = null;
+		try (java.io.InputStream in = MibClient.class.getResourceAsStream("/assets/mibclient/textures/gui/holiday/" + file)) {
+			if (in != null) id = registerTexture("figure/" + key.replace('.', '_'), pl.mibclient.mod.core.Figures.png(new java.io.BufferedInputStream(in), size, flip));
+		} catch (java.io.IOException e) {
+			id = null;
+		}
+		FIGURES.put(key, id);
+		if (id != null) hooks.add("figure");
+		if (FIGURES.size() > 40) {
+			String old = FIGURES.keySet().iterator().next();
+			releaseTexture(FIGURES.remove(old));
+		}
+		return id;
+	}
+
 	/** Scena motywu z pliku od launchera, przycięta i przeskalowana do okna w×h pikseli (bez rozmycia i bez schodków); null = brak. */
 	static MibId registerScene(String path, File file, int w, int h) {
 		if (!file.isFile()) return null;
@@ -1281,7 +1302,7 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 	 * Test uruchomienia dla wersji bez testu klienta Fabric (-Dmib.smoketest): po wczytaniu gry otwiera menu
 	 * i edytor HUD, wczytuje klasy z wstawkami (błąd wstawki = awaria), wypisuje [MIB-SMOKE] ok i zamyka grę.
 	 */
-	/** Przyciski i suwaki święta do 1.20.1 (null poza Halloween i Bożym Narodzeniem i od 1.20.2 — tam paczka zasobów). */
+	/** Przyciski i suwaki święta do 1.20.1 (null poza świętem i od 1.20.2 — tam paczka zasobów). */
 	public static MibId legacyWidgets, legacySlider;
 
 	private final class SmokeTest {
@@ -1433,10 +1454,11 @@ public final class MibClient implements ClientModInitializer, MenuActions {
 					String id = pl.mibclient.mod.core.Theme.ID;
 					if (pl.mibclient.mod.core.Theme.HALLOWEEN) miss.addAll(java.util.Arrays.asList("halloween_loading", "halloween_title", "halloween_pause", "halloween_dusk"));
 					else if (!id.isEmpty()) miss.addAll(java.util.Arrays.asList("holiday_loading", "holiday_title", "holiday_pause"));
+					if (!id.isEmpty()) miss.add("figure");
 					if ("primaaprilis".equals(id)) miss.add("logo_upside_down");
 					if (!pl.mibclient.mod.core.Scenes.ID.isEmpty()) miss.addAll(java.util.Arrays.asList("scene_title", "scene_loading"));
 					miss.removeIf(hooks::contains);
-					boolean pack = pl.mibclient.mod.core.Theme.HALLOWEEN || "boze".equals(id);
+					boolean pack = !id.isEmpty();
 					//#if MC >= 1.20.2
 					int buttons = c.getResourceManager().getResourceStack(MibId.fromNamespaceAndPath("minecraft", "textures/gui/sprites/widget/button.png")).size();
 					if (pack ? buttons < 2 : buttons != 1) miss.add("buttons=" + buttons);

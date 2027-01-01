@@ -33,9 +33,9 @@ final class Theme189 {
 	private static final Field SPLASH = ReflectionHelper.findField(GuiMainMenu.class, "splashText", "field_73975_c");
 	private static final Field BUTTONS = ReflectionHelper.findField(GuiScreen.class, "buttonList", "field_146292_n");
 	private static final Field HEIGHT = ReflectionHelper.findField(GuiButton.class, "height", "field_146121_g");
-	/** Przyciski święta (Halloween, Boże Narodzenie) albo null. */
-	private static final ResourceLocation BUTTON_SHEET = Theme.HALLOWEEN ? new ResourceLocation("mibclient", "textures/gui/legacy/halloween/widgets.png")
-			: "boze".equals(Theme.ID) ? new ResourceLocation("mibclient", "textures/gui/legacy/boze/widgets.png") : null;
+	/** Przyciski święta albo null. */
+	private static final ResourceLocation BUTTON_SHEET = Theme.ID.isEmpty() ? null
+			: new ResourceLocation("mibclient", "textures/gui/legacy/" + Theme.ID + "/widgets.png");
 
 	private final Mib189 mib;
 
@@ -209,12 +209,12 @@ final class Theme189 {
 		public void drawScreen(int mouseX, int mouseY, float partialTicks) {
 			drawDefaultBackground();
 			ForgeCanvas c = new ForgeCanvas(mc);
-			if (!Theme.ID.isEmpty()) {
+			int top = top(this), px = new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
+			if (!Theme.ID.isEmpty() && top != Integer.MAX_VALUE) {
 				Mib189.hooks.add((Theme.HALLOWEEN ? "halloween" : "holiday") + "_pause");
-				Holidays.screen(Theme.ID, c, width, height, System.currentTimeMillis(), false);
+				pl.mibclient.mod.core.Festive.pause(Theme.ID, c, width, height, px, top, System.currentTimeMillis());
 			}
-			int top = top(this);
-			if (top != Integer.MAX_VALUE) draw(fit(width, 4, top - 6, 44));
+			if (top != Integer.MAX_VALUE) draw(fit(width, Math.max(4, pl.mibclient.mod.core.Festive.pauseTop(Theme.ID, height, px, top)), top - 6, 44));
 			for (GuiButton b : buttons(this)) b.drawButton(mc, mouseX, mouseY);
 		}
 

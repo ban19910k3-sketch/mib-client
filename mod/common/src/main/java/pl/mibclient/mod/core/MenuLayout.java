@@ -59,8 +59,13 @@ public final class MenuLayout {
 
 	/** groups = liczba kafelków w kolejnych grupach; modules = zakładka modułów; open = otwarte ustawienia modułu. */
 	public static MenuLayout compute(int w, int h, int[] groups, int scroll, boolean modules, boolean open) {
-		int pw = Math.max(240, Math.min(MAX_W, w - 2 * MARGIN)), ph = Math.max(160, Math.min(MAX_H, h - 2 * MARGIN));
-		int px = (w - pw) / 2, py = (h - ph) / 2, sw = pw < 400 ? 78 : SIDEBAR;
+		return compute(w, h, groups, scroll, modules, open, MARGIN);
+	}
+
+	/** over = miejsce nad oknem (w święta wisi tam girlanda, Festive.margin). */
+	public static MenuLayout compute(int w, int h, int[] groups, int scroll, boolean modules, boolean open, int over) {
+		int pw = Math.max(240, Math.min(MAX_W, w - 2 * MARGIN)), ph = Math.max(160, Math.min(MAX_H, h - MARGIN - over));
+		int px = (w - pw) / 2, py = Math.max(Math.min(over, h - ph), (h - ph) / 2), sw = pw < 400 ? 78 : SIDEBAR;
 		int[] panel = {px, py, pw, ph}, main = {px, py + TOP_H, pw, ph - TOP_H};
 		List<int[]> cards = new ArrayList<int[]>(), heads = new ArrayList<int[]>();
 		if (!modules) return new MenuLayout(panel, null, main, null, null, 0, 0, 0, 0, cards, heads);
@@ -92,6 +97,13 @@ public final class MenuLayout {
 	public int[] category(int i) {
 		int step = Math.max(14, Math.min(19, (sidebar[3] - 44) / 9));
 		return new int[] {sidebar[0] + 6, sidebar[1] + 6 + i * step + (i > 1 ? 7 : 0), sidebar[2] - 12, step - 1};
+	}
+
+	/** Wolne miejsce lewego menu między kategoriami a przyciskiem na figurkę święta albo null, gdy jest za małe. */
+	public int[] figureSpot() {
+		int[] last = category(8), b = sidebarButton();
+		int y = last[1] + last[3] + 6, h = Math.min(86, b[1] - 6 - y);
+		return h < 44 ? null : new int[] {b[0], b[1] - 6 - h, b[2], h};
 	}
 
 	/** Przycisk na dole lewego menu. */

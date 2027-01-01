@@ -544,11 +544,12 @@ public class MibClientGameTest implements FabricClientGameTest {
 			}
 			if (!pl.mibclient.mod.core.Scenes.ID.isEmpty()) for (String h : new String[] {"scene_title", "scene_loading"}) check(MibClient.hooks.contains(h), "brak sceny motywu: " + h);
 			if ("primaaprilis".equals(pl.mibclient.mod.core.Theme.ID)) check(MibClient.hooks.contains("logo_upside_down"), "na Prima Aprilis logo nie jest do góry nogami");
-			// przyciski w kolorach dyni (Halloween) albo ze śniegiem (Boże Narodzenie) z wbudowanej paczki moda tylko w te święta
+			// przyciski w kolorach święta z wbudowanej paczki moda tylko w święta
 			// (paczka leży nad zasobami gry)
 			int buttons = context.computeOnClient(c -> c.getResourceManager().getResourceStack(
 					net.minecraft.resources.MibId.fromNamespaceAndPath("minecraft", "textures/gui/sprites/widget/button.png")).size());
-			boolean pack = pl.mibclient.mod.core.Theme.HALLOWEEN || "boze".equals(pl.mibclient.mod.core.Theme.ID);
+			boolean pack = !pl.mibclient.mod.core.Theme.ID.isEmpty();
+			check(!pack || MibClient.hooks.contains("figure"), "brak figurek święta");
 			check(pack ? buttons >= 2 : buttons == 1, "paczka przycisków święta (" + pl.mibclient.mod.core.Theme.ID + "): plików button.png " + buttons);
 		}
 		if (!errors.isEmpty()) throw new AssertionError(String.join("; ", errors));

@@ -213,6 +213,28 @@ public class PreviewCanvas implements Canvas {
 		if (handle instanceof java.awt.image.BufferedImage) g.drawImage((java.awt.image.BufferedImage) handle, x, y, w, h, null);
 	}
 
+	/** Ozdoby świąt z zasobów moda (wspólnych dla Fabric i Forge). */
+	static final File HOLIDAY = new File("../fabric/src/main/resources/assets/mibclient/textures/gui/holiday");
+
+	@Override
+	public void art(String file, int x, int y, int w, int h, int u, int v, int texW, int texH) {
+		try {
+			BufferedImage im = ImageIO.read(new File(HOLIDAY, file));
+			g.drawImage(im, x, y, x + w, y + h, u * im.getWidth() / texW, v * im.getHeight() / texH, (u + w) * im.getWidth() / texW, (v + h) * im.getHeight() / texH, null);
+		} catch (IOException e) {
+			throw new IllegalStateException(file, e);
+		}
+	}
+
+	@Override
+	public void figure(String file, int x, int y, int size, boolean flip) {
+		try (java.io.InputStream in = new java.io.FileInputStream(new File(HOLIDAY, file))) {
+			g.drawImage(ImageIO.read(new java.io.ByteArrayInputStream(Figures.png(in, size, flip))), x, y, null);
+		} catch (IOException e) {
+			throw new IllegalStateException(file, e);
+		}
+	}
+
 	@Override
 	public void item(Object stack, int x, int y) {
 		fill(x + 2, y + 2, x + 14, y + 14, 0xFF8B8B8B);

@@ -70,6 +70,8 @@ public final class MenuView {
 	private final HudView hud;
 	/** Piksele okna na jednostkę menu (ostrość podglądów). */
 	private int pixels = 2;
+	/** Święto w menu (Theme.ID; podgląd w testach ustawia inne). */
+	String holiday = Theme.ID == null ? "" : Theme.ID;
 	private boolean closeRequested;
 	/** Podpowiedź pod kursorem (np. nad zębatką) i jej miejsce; rysowana na końcu, nad wszystkim. */
 	private String tip;
@@ -241,12 +243,13 @@ public final class MenuView {
 		}
 		int[] groups = new int[sizes.size()];
 		for (int i = 0; i < groups.length; i++) groups[i] = sizes.get(i);
-		layout = MenuLayout.compute(w, h, groups, scroll, modulesTab(), page == Page.SETTINGS);
+		int garland = Festive.margin(holiday, h, pixels);
+		layout = MenuLayout.compute(w, h, groups, scroll, modulesTab(), page == Page.SETTINGS, garland);
 		if (reveal != null && layout.grid != null) {
 			for (int i = 0; i < vis.size(); i++) if (vis.get(i).id.equals(reveal)) {
 				int[] r = layout.cards.get(i), g = layout.grid;
 				int d = r[1] < g[1] ? r[1] - g[1] - MenuLayout.GROUP_H : Math.max(0, r[1] + r[3] + 4 - g[1] - g[3]);
-				if (d != 0) layout = MenuLayout.compute(w, h, groups, layout.scroll + d, true, page == Page.SETTINGS);
+				if (d != 0) layout = MenuLayout.compute(w, h, groups, layout.scroll + d, true, page == Page.SETTINGS, garland);
 			}
 			reveal = null;
 		}
@@ -254,15 +257,16 @@ public final class MenuView {
 		int f0 = c.font();
 		c.font(Canvas.UI);
 		c.fill(0, 0, w, h, Theme.alpha(Theme.DIM, 0x58));
-		Holidays.menu(Theme.ID, c, w, h, System.currentTimeMillis());
+		Festive.menu(holiday, c, w, h, pixels, System.currentTimeMillis());
 		int[] p = layout.panel, t = layout.top;
 		Shapes.round(c, p[0], p[1], p[2], p[3], rad(7), pixels, WINDOW, LINE);
+		Festive.edge(holiday, c, p, h, pixels);
 		c.fill(t[0] + 1, t[1] + t[3] - 1, t[0] + t[2] - 1, t[1] + t[3], LINE);
 		topBar(c, mx, my);
 		String over = hovered;
 		hovered = null;
 		if (modulesTab()) {
-			sidebar(c, mx, my);
+			sidebar(c, h, mx, my);
 			if (layout.grid != null) grid(c, vis, titles, mx, my);
 			if (page == Page.SETTINGS) settings(c, mx, my);
 		} else if (page == Page.ACCOUNTS) accounts(c, mx, my);
@@ -348,9 +352,14 @@ public final class MenuView {
 		int[] t = layout.top;
 		int lx = t[0] + 10, cy = t[1] + t[3] / 2, x = lx + LOGO[0].length() + 9;
 		logo(c, lx, cy - LOGO.length / 2, 1);
-		if (Theme.ID != null && Theme.ID.length() > 0 && !"none".equals(Theme.ID)) { // znaczek święta obok logo
-			Holidays.badge(Theme.ID, c, x - 5, cy - 4);
-			x += 9;
+		if (Holidays.valid(holiday)) { // figurka święta obok logo, a w wąskim oknie mały znaczek
+			if (t[2] >= 480) {
+				Festive.badge(holiday, c, x - 4, cy - 10, 20, pixels);
+				x += 19;
+			} else {
+				Holidays.badge(holiday, c, x - 5, cy - 4);
+				x += 9;
+			}
 		}
 		hits.add(new Hit("home", new int[] {lx - 4, t[1], LOGO[0].length() + 8, t[3]}, new Runnable() {
 			@Override
@@ -425,7 +434,7 @@ public final class MenuView {
 	}
 
 	/** Lewe menu zakładki modułów: włączone, ulubione, kategorie z licznikami i „Ustaw HUD” na dole. */
-	private void sidebar(Canvas c, int mx, int my) {
+	private void sidebar(Canvas c, int h, int mx, int my) {
 		int[] s = layout.sidebar;
 		c.fill(s[0] + s[2], s[1], s[0] + s[2] + 1, s[1] + s[3] - 1, LINE);
 		int on = 0, favs = 0;
@@ -447,7 +456,8 @@ public final class MenuView {
 			}
 			category(c, i++, k.name(), k, k.icon, k.label(), kon + "/" + n, mx, my);
 		}
-		int[] e = layout.sidebarButton();
+		int[] e = layout.sidebarButton(), fig = Holidays.valid(holiday) ? layout.figureSpot() : null;
+		if (fig != null) Festive.spot(holiday, c, fig[0], fig[1], fig[2], fig[3], h, pixels);
 		button(c, e, "move", Lang.t("menu.edit_hud"), false, in(e, mx, my));
 		hits.add(new Hit("edit_hud", e, new Runnable() {
 			@Override

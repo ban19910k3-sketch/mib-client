@@ -438,6 +438,28 @@ public final class Mib189 implements MenuActions {
 	/** Folder mib (ustawienia moda i pliki od launchera). */
 	static File mibDir;
 
+	/** Figurki świąt zmniejszone do rozmiaru na ekranie (najwyżej 40, najdawniej rysowane są zwalniane). */
+	private static final java.util.LinkedHashMap<String, ResourceLocation> FIGURES = new java.util.LinkedHashMap<String, ResourceLocation>(16, 0.75f, true);
+
+	static ResourceLocation figure(String file, int size, boolean flip) {
+		String key = file + "/" + size + (flip ? "/l" : "/r");
+		if (FIGURES.containsKey(key)) return FIGURES.get(key);
+		ResourceLocation id = null;
+		try (java.io.InputStream in = Mib189.class.getResourceAsStream("/assets/mibclient/textures/gui/holiday/" + file)) {
+			if (in != null) id = register("figure/" + key, javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+					pl.mibclient.mod.core.Figures.png(new java.io.BufferedInputStream(in), size, flip))));
+		} catch (java.io.IOException e) {
+			id = null;
+		}
+		FIGURES.put(key, id);
+		if (id != null) hooks.add("figure");
+		if (FIGURES.size() > 40) {
+			ResourceLocation old = FIGURES.remove(FIGURES.keySet().iterator().next());
+			if (old != null) release(new ResourceLocation[] {old});
+		}
+		return id;
+	}
+
 	static ResourceLocation register(String path, BufferedImage img) {
 		ResourceLocation id = new ResourceLocation("mibclient", "dyn/" + path.replaceAll("[^a-z0-9_/.-]", "_") + "_" + (++texCounter));
 		Minecraft.getMinecraft().getTextureManager().loadTexture(id, new DynamicTexture(img));

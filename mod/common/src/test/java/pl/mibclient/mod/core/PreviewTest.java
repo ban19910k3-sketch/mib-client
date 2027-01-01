@@ -233,6 +233,37 @@ class PreviewTest {
 		d.save(new File(out, "halloween-loading.png"));
 	}
 
+	/** Święta w menu pod prawym Shiftem i w menu Esc (od 1.4.0, Festive); kolory okna z -PmibTheme. */
+	@Test
+	void renderFestive() throws Exception {
+		File out = out();
+		Lang.setGame("pl_pl");
+		for (String[] d : Holidays.DATES) {
+			ModuleManager mm = new ModuleManager(Config.load(new File(dir, d[0] + ".json")), ModuleCatalog.ALL);
+			MenuView v = new MenuView(mm, actions(Arrays.asList(new Account("a", "Ban19910k", true))));
+			v.holiday = d[0];
+			menu(out, "swieto-" + d[0] + "-menu", 1280, 720, v);
+			esc(out, "swieto-" + d[0] + "-esc", d[0], 1280, 720, 2);
+			if (!"boze".equals(d[0])) continue;
+			menu(out, "male-menu", 854, 480, v);
+			menu(out, "duze-menu", 1920, 1080, v);
+			esc(out, "male-esc", d[0], 854, 480, 2);
+			esc(out, "duze-esc", d[0], 1920, 1080, 4);
+		}
+	}
+
+	private static void esc(File out, String name, String id, int ww, int wh, int s) throws Exception {
+		int w = ww / s, h = wh / s, top = h / 4 + 8;
+		PreviewCanvas c = new PreviewCanvas(ww, wh, s);
+		c.gameBackground(w, h);
+		c.fill(0, 0, w, h, 0x80000000);
+		Festive.pause(id, c, w, h, s, top, 51234);
+		for (int i = 0; i < 5; i++) c.fill(w / 2 - 102, top + 24 * i, w / 2 + 102, top + 24 * i + 20, 0xFF6B6B6B);
+		int y = Math.max(4, Festive.pauseTop(id, h, s, top)), lh = Math.min(44, top - 6 - y), lw = lh * 1126 / 157;
+		c.fill((w - lw) / 2, y, (w + lw) / 2, y + lh, 0x80A855F7);
+		c.save(new File(out, name + ".png"));
+	}
+
 	/** Ozdoby każdego święta (od 0.25.0): ekran tytułowy i menu pod prawym Shiftem w kolorach święta (kolory z Theme.palette). */
 	@Test
 	void renderHolidays() throws Exception {

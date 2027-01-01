@@ -149,6 +149,17 @@ public final class ForgeCanvas implements Canvas {
 		if (handle instanceof ResourceLocation && w > 0 && h > 0) blit((ResourceLocation) handle, x, y, 0, 0, w, h, 1, 1, 1, 1, 0xFFFFFFFF);
 	}
 
+	@Override
+	public void art(String file, int x, int y, int w, int h, int u, int v, int texW, int texH) {
+		if (w > 0 && h > 0) blit(new ResourceLocation("mibclient", "textures/gui/holiday/" + file), x, y, u, v, w, h, w, h, texW, texH, 0xFFFFFFFF);
+	}
+
+	@Override
+	public void figure(String file, int x, int y, int size, boolean flip) {
+		ResourceLocation id = Mib189.figure(file, size, flip);
+		if (id != null) blit(id, x, y, 0, 0, size, size, 1, 1, 1, 1, 0xFFFFFFFF);
+	}
+
 	/**
 	 * Fragment tekstury (u, v, uw×vh z tekstury texW×texH) w (x, y) w rozmiarze w×h z kolorem ARGB.
 	 */

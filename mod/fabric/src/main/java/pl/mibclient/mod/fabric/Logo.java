@@ -16,6 +16,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.resources.MibId;
+import pl.mibclient.mod.core.Festive;
 import pl.mibclient.mod.core.Halloween;
 import pl.mibclient.mod.core.Holidays;
 import pl.mibclient.mod.core.Scenes;
@@ -55,13 +56,13 @@ public final class Logo {
 			if (!(screen instanceof PauseScreen)) return;
 			int top = top(screen, true);
 			if (top == Integer.MAX_VALUE) return; // menu bez przycisków (F3+Esc)
-			int[] box = fit(width, 4, top - 6, 44);
+			int[] box = fit(width, Math.max(4, Festive.pauseTop(Theme.ID, height, pixels(), top)), top - 6, 44);
 			//#if MC >= 26.1
 			ScreenEvents.afterExtract(screen).register((s, g, mouseX, mouseY, delta) -> {
 			//#else
 			ScreenEvents.afterRender(screen).register((s, g, mouseX, mouseY, delta) -> {
 			//#endif
-				if (!Theme.ID.isEmpty()) holiday(Gfx.of(g), s.width, s.height, false);
+				if (!Theme.ID.isEmpty()) pause(Gfx.of(g), s.width, s.height, top);
 				draw(Gfx.of(g), box, 1f);
 			});
 		});
@@ -212,7 +213,18 @@ public final class Logo {
 		Halloween.dusk(new FabricCanvas(g, Minecraft.getInstance().font), g.guiWidth(), g.guiHeight());
 	}
 
-	/** Dekoracje motywu świątecznego na brzegach ekranu tytułowego (title) albo menu pauzy. */
+	/** Ile pikseli okna ma jednostka interfejsu gry. */
+	private static int pixels() {
+		return Math.max(1, (int) Math.round((double) Minecraft.getInstance().getWindow().getGuiScale()));
+	}
+
+	/** Menu pauzy w święto (od 1.4.0): girlanda, pas ziemi, figurki i cząsteczki (Festive); rysowane po przyciskach, więc omija je. */
+	private static void pause(MibGraphics g, int w, int h, int buttonsTop) {
+		MibClient.hooks.add((Theme.HALLOWEEN ? "halloween" : "holiday") + "_pause");
+		Festive.pause(Theme.ID, new FabricCanvas(g, Minecraft.getInstance().font), w, h, pixels(), buttonsTop, System.currentTimeMillis());
+	}
+
+	/** Dekoracje motywu świątecznego na brzegach ekranu tytułowego. */
 	private static void holiday(MibGraphics g, int w, int h, boolean title) {
 		MibClient.hooks.add((Theme.HALLOWEEN ? "halloween" : "holiday") + (title ? "_title" : "_pause"));
 		Holidays.screen(Theme.ID, new FabricCanvas(g, Minecraft.getInstance().font), w, h, System.currentTimeMillis(), title);
