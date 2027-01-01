@@ -289,7 +289,9 @@ public final class FabricGameInfo implements GameInfo {
 			String id = p.getId();
 			if (id.equals("vanilla") || id.startsWith("fabric") || id.equals("mod_resources")) continue;
 			String name = ChatFormatting.stripFormatting(p.getTitle().getString());
-			if (name != null && !name.isEmpty()) out.add(0, name); // najwyższa paczka pierwsza
+			// bez paczek wbudowanych w mody (przyciski święta MiB, „Fabric Mod …”) — gracz ich nie wybierał
+			if (name == null || id.contains("mibclient") || name.equals("MiB " + pl.mibclient.mod.core.Theme.ID) || name.startsWith("Fabric Mod ")) continue;
+			if (!name.isEmpty()) out.add(0, name); // najwyższa paczka pierwsza
 		}
 		return out;
 	}
