@@ -801,7 +801,7 @@ function png(w, h, px) {
     await w.waitForFunction(() => document.getElementById('ted-frame').contentDocument?.getElementById('app'));
     await w.click('#s-radius button[data-r="square"]');
     await w.selectOption('#s-font', 'pixel');
-    await w.selectOption('#s-fxn', 'low');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.selectOption('#s-fxn', 'low');
     assert.equal(await frameAttr('font'), 'pixel');
     await w.click('#ted-save');
     assert.deepEqual(await w.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r').trim(), pixel: /Pixelify/.test(getComputedStyle(document.querySelector('.nav')).fontFamily), look: JSON.parse(localStorage.getItem('miblook')) })),
@@ -1924,7 +1924,7 @@ function png(w, h, px) {
     await w.click('#s-more .auto[data-f="t"]');
     await until(async () => (await fcss('--t')) !== '#ffee00');
     assert.doesNotMatch(await w.inputValue('#s-code'), /-T/, 'auto: tekst znów wyliczany');
-    await w.fill('#s-code-in', 'to nie kod'); await w.click('#s-code-use');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.fill('#s-code-in', 'to nie kod'); await w.click('#s-code-use');
     await w.waitForSelector('.toast:has-text("To nie jest kod motywu")');
     await w.fill('#s-code-in', extCode); await w.click('#s-code-use');
     await until(async () => (await fcss('--t')) === '#ffee00');
@@ -1935,7 +1935,7 @@ function png(w, h, px) {
     assert.equal(await w.$eval('#side', e => getComputedStyle(e).backgroundColor), 'rgb(32, 32, 32)');
     // kod gotowej palety w edytorze = ta paleta
     await w.click('#s-theme-open'); await w.waitForSelector('#ted.on'); await frameReady();
-    await w.fill('#s-code-in', 'MIBT-ec4899-07020f-120822-22d3ee'); await w.click('#s-code-use');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.fill('#s-code-in', 'MIBT-ec4899-07020f-120822-22d3ee'); await w.click('#s-code-use');
     assert.ok(await w.$('#ted-style .sty[data-s="neon"].on'), 'kod gotowej palety ustawia tę paletę');
     await w.click('#ted-save'); await saved();
     await w.waitForFunction(() => document.documentElement.dataset.style === 'neon');
@@ -1957,7 +1957,7 @@ function png(w, h, px) {
     // Wygląd elementów (1.1.0): sekcje edytora, klik w podgląd przenosi do sekcji, napis GRAJ, kod z „~”, profil; własny CSS tylko lokalnie
     await w.click('#s-theme-open'); await w.waitForSelector('#ted.on'); await frameReady();
     assert.deepEqual(await w.$$eval('#ted-parts section', l => l.map(x => x.id)), ['ts-btn', 'ts-go', 'ts-side', 'ts-top', 'ts-card', 'ts-text', 'ts-ctl', 'ts-home', 'ts-misc']);
-    assert.equal(await w.$$eval('#ted-jump button', l => l.length), 16, 'szybkie przejścia do wszystkich sekcji');
+    assert.equal(await w.$$eval('#ted-jump button', l => l.length), 9, 'przyciski wszystkich elementów');
     await w.evaluate(() => { document.getElementById('ted-ctl').scrollTop = 0; });
     const goPt = await w.evaluate(() => { const f = document.getElementById('ted-frame'), r = f.contentDocument.getElementById('go').getBoundingClientRect(), b = f.getBoundingClientRect(), k = b.width / f.width; return { x: b.left + (r.left + r.width / 2) * k, y: b.top + (r.top + r.height / 2) * k }; });
     await w.mouse.move(goPt.x, goPt.y);
@@ -1970,11 +1970,11 @@ function png(w, h, px) {
     await until(async () => (await goText()) === 'START');
     await w.selectOption('#ts-go select[data-part="gs"]', 'pill');
     await until(async () => (await fstyle('.go', 'borderTopLeftRadius')) === '999px');
-    await w.selectOption('#ts-btn select[data-part="bs"]', 'outline');
-    await w.selectOption('#ts-side select[data-part="sw"]', 'icons');
+    await w.click('#ted-jump [data-s="ts-btn"]'); await w.selectOption('#ts-btn select[data-part="bs"]', 'outline');
+    await w.click('#ted-jump [data-s="ts-side"]'); await w.selectOption('#ts-side select[data-part="sw"]', 'icons');
     await until(async () => (await fcss('--side-w')) === '76px');
     assert.equal(await fstyle('.nav span', 'display'), 'none', 'tylko ikony');
-    await w.fill('#s-css', '#crumb{letter-spacing:.5em}');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.fill('#s-css', '#crumb{letter-spacing:.5em}');
     await until(async () => parseFloat(await fstyle('#crumb', 'letterSpacing')) > 5);
     assert.equal(await w.inputValue('#s-code'), 'MIBT-a855f7-07020c-100618-c77dff~bs=outline,gs=pill,sw=icons,gt=START', 'kod motywu z wyglądem elementów (bez własnego CSS)');
     assert.equal(await w.evaluate(() => document.documentElement.style.getPropertyValue('--side-w') || getComputedStyle(document.documentElement).getPropertyValue('--side-w').trim()), '220px', 'przed zapisem launcher bez zmian');
@@ -1995,9 +1995,32 @@ function png(w, h, px) {
     await w.click('#ted-reset');
     await until(async () => (await w.inputValue('#ts-btn select[data-part="bs"]')) === 'solid');
     assert.doesNotMatch(await w.inputValue('#s-code'), /~/);
-    await w.fill('#s-code-in', 'MIBT-a855f7-07020c-100618-c77dff~bs=outline,gs=pill,sw=icons,gt=START'); await w.click('#s-code-use');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.fill('#s-code-in', 'MIBT-a855f7-07020c-100618-c77dff~bs=outline,gs=pill,sw=icons,gt=START'); await w.click('#s-code-use');
     await until(async () => (await w.inputValue('#ts-side select[data-part="sw"]')) === 'icons');
     assert.equal(await goText(), 'START');
+    // układ (1.5.0): przeciągnięcie karty na podglądzie, lista, ukrywanie, cofnij/ponów, menu u góry, zapis
+    await w.click('#ted-reset');
+    await w.click('#ted-tabs [data-tab="layout"]');
+    const fpt = (q, fx = .5, fy = .5) => w.evaluate(([s, a, b]) => { const f = document.getElementById('ted-frame'), r = f.contentDocument.querySelector(s).getBoundingClientRect(), c = f.getBoundingClientRect(), k = c.width / f.width; return [c.left + (r.left + r.width * a) * k, c.top + (r.top + r.height * b) * k]; }, [q, fx, fy]);
+    const drag = async (a, b) => { await w.mouse.move(...a); await w.mouse.down(); await w.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 }); await w.mouse.move(...b, { steps: 4 }); await w.mouse.up(); };
+    const lay = k => w.evaluate(x => TD.parts[x] || '', k);
+    await drag(await fpt('#center', .4, .9), await fpt('#hero', .3, .05));
+    await until(async () => /^play6\.hero6\./.test(await lay('lh')));
+    await until(async () => (await fstyle('#center', 'order')) === '1');
+    assert.equal(await w.evaluate(() => getComputedStyle(document.getElementById('center')).order), '0', 'launcher bez zmian przed zapisem');
+    await w.click('#ted-undo'); assert.equal(await lay('lh'), '', 'Cofnij wraca do domyślnego układu');
+    await w.click('#ted-redo'); assert.match(await lay('lh'), /^play6/);
+    await w.click('#ted-zones [data-zone="lh"] [data-f="lhnewsw6"]'); await w.click('#ted-zones [data-zone="lh"] [data-f="lhtoolsc"]');
+    await until(async () => /news6.*-tools6/.test(await lay('lh')));
+    assert.ok(await w.$eval('#ted-zones [data-f="lhplayc"]', e => e.disabled), 'karty GRAJ nie da się ukryć');
+    await w.click('#ted-zones [data-zone="lm"] summary'); await w.click('#ted-zones [data-f="lmshopc"]');
+    await w.selectOption('#ted-zones select[data-part="sp"]', 'top');
+    await shot('style-layout.png');
+    await w.click('#ted-save'); await saved();
+    await w.click('#side .nav[data-p="home"]');
+    assert.deepEqual(await w.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), s = r('#side'); return [r('#center').bottom <= r('#hero').top, r('.home>.tools').height, s.width > s.height, r('#side .nav[data-tab="shop"]').width > 0, document.querySelector('#side .nav[data-tab="shop"]').hasAttribute('aria-hidden')]; }), [true, 0, true, true, false], 'układ działa w launcherze');
+    await until(() => fake.st.users.some(u => u.settings?.parts?.sp === 'top'));
+    await w.click('#side .nav[data-p="set"]'); await w.click('#s-theme-open'); await w.waitForSelector('#ted.on'); await frameReady();
     await w.click('#ted-reset'); await w.click('#ted-save'); await saved();
     assert.equal(await w.evaluate(() => document.getElementById('go').firstChild.textContent), 'GRAJ');
     assert.equal(await w.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--side-w').trim()), '220px');

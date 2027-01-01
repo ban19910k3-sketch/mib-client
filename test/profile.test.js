@@ -197,6 +197,29 @@ test('partsCss: wygląd MiB bez zmian, każda opcja daje poprawny CSS, kolory us
   assert.ok(!/transition:[^}]*!important/.test(P.partsCss({ bh: 'lift', ch: 'lift' })), 'przejścia bez !important — „Animacje” je wyłączają');
 });
 
+test('układ (1.5.0): kolejność, ukryte, szerokości, blokady i stare przełączniki', () => {
+  const ids = l => l.map(i => (i.on ? '' : '-') + i.id).join(' ');
+  for (const k of Object.keys(P.ZONES)) {
+    assert.deepEqual(P.partsOf({ [k]: P.ZONES[k].def }), {}, k + ': domyślny układ nie jest zapisywany');
+    for (const id of P.ZONES[k].def.split('.').map(x => x.replace(/[-\d]/g, ''))) assert.ok(P.ZONES[k].sel[id], k + '.' + id);
+  }
+  // śmieci, powtórzenia i ukryty GRAJ odpadają, brakujące elementy wracają obok domyślnego sąsiada
+  assert.equal(P.partsOf({ lh: '-play3.hero9.hero4.zle.news2.news2.constructor' }).lh, 'play3.event6.friends3.hero4.news2.tools6.shot3.mc3');
+  const h = P.zoneOf({ lh: '-play3.news2' }, 'lh');
+  assert.equal(h.length, 8); assert.ok(h.find(i => i.id === 'play').on); assert.equal(h.find(i => i.id === 'news').w, 2);
+  assert.equal(ids(P.zoneOf({ lm: '-home.-set.-me.-hub' }, 'lm')).includes('-home'), false, 'Graj, Ustawienia i profil zawsze widoczne');
+  // stare przełączniki działają dalej i znikają po zmianie układu
+  assert.equal(ids(P.zoneOf({ tm: 'off', tf: 'on' }, 'lt')), '-crumb sp bell -coins con friends');
+  const t = P.withZone({ tm: 'off', bs: 'soft' }, 'lt', P.zoneOf({ tm: 'off' }, 'lt').reverse());
+  assert.deepEqual(t, { bs: 'soft', lt: '-friends.con.-coins.bell.sp.-crumb' });
+  const css = P.partsCss({ lh: 'play4.friends2.-hero6.event6.news3.shot3.tools6' });
+  assert.match(css, /#center\{order:1!important;grid-column:span 4!important\}/); assert.match(css, /#hero\{order:3!important;grid-column:span 6!important;display:none!important\}/);
+  assert.doesNotMatch(P.partsCss({ lo: 'con.diag.server.join.game.shots.mods.logs' }), /#hero|#side/);
+  for (const id of Object.keys(P.LAYOUTS)) assert.deepEqual(P.withLayout({ bs: 'soft', sp: 'right', tm: 'off' }, id), P.partsOf({ bs: 'soft', ...P.LAYOUTS[id] }), id);
+  const code = 'MIBT-a855f7-07020c-100618-c77dff' + P.partsCode(P.LAYOUTS.dock);
+  assert.deepEqual(P.parseThemeCode(code).parts, P.partsOf(P.LAYOUTS.dock), 'układ jedzie w kodzie motywu');
+});
+
 test('kod motywu z ustawieniami elementów: partsCode i parseThemeCode', () => {
   assert.equal(P.partsCode({}), '');
   const parts = { bs: 'glass', gz: 'l', gc: '#22c55e', gt: 'Gra, ~start!' };
