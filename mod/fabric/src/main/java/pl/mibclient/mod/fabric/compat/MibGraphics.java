@@ -42,7 +42,37 @@ public final class MibGraphics {
 		RenderSystem.setShaderColor(r, g, b, a);
 	}
 
+	//#if MC < 1.19.4
+	/** Do 1.19.3 gra pamięta tylko ostatnie wycięcie: zagnieżdżone (podgląd w siatce menu) przecinamy i przywracamy sami. */
+	private static final java.util.ArrayDeque<int[]> CLIPS = new java.util.ArrayDeque<int[]>();
+
 	public void enableScissor(int x1, int y1, int x2, int y2) {
+		int[] top = CLIPS.peek();
+		int[] r = top == null ? new int[] {x1, y1, x2, y2}
+				: new int[] {Math.max(x1, top[0]), Math.max(y1, top[1]), Math.min(x2, top[2]), Math.min(y2, top[3])};
+		r[2] = Math.max(r[0], r[2]);
+		r[3] = Math.max(r[1], r[3]);
+		CLIPS.push(r);
+		clip(r[0], r[1], r[2], r[3]);
+	}
+
+	public void disableScissor() {
+		CLIPS.poll();
+		int[] top = CLIPS.peek();
+		if (top == null) unclip();
+		else clip(top[0], top[1], top[2], top[3]);
+	}
+	//#else
+	public void enableScissor(int x1, int y1, int x2, int y2) {
+		clip(x1, y1, x2, y2);
+	}
+
+	public void disableScissor() {
+		unclip();
+	}
+	//#endif
+
+	private static void clip(int x1, int y1, int x2, int y2) {
 		//#if MC >= 1.19.1
 		GuiComponent.enableScissor(x1, y1, x2, y2);
 		//#else
@@ -53,7 +83,7 @@ public final class MibGraphics {
 		//#endif
 	}
 
-	public void disableScissor() {
+	private static void unclip() {
 		//#if MC >= 1.19.1
 		GuiComponent.disableScissor();
 		//#else

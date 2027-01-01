@@ -39,6 +39,11 @@ public final class FabricCanvas implements Canvas {
 	/** Gładkie czcionki MiB (assets/mibclient/font/ui*.json, rysuje je mod/tools/fonts.py): jednostki o połowę mniejsze niż w menu. */
 	private static final Style[] FACES = {null, face("ui"), face("ui_bold"), face("ui_title")};
 	private int face = GAME;
+	//#if MC < 1.21.6
+	/** Bieżąca skala i przesunięcie z push(): do 1.21.3 gra wycina obraz bez patrzenia na nie (menu ma inną skalę niż interfejs gry). */
+	private float s = 1, tx, ty;
+	private final java.util.ArrayDeque<float[]> stack = new java.util.ArrayDeque<float[]>();
+	//#endif
 
 	private static Style face(String name) {
 		MibId id = MibId.fromNamespaceAndPath("mibclient", name);
@@ -110,6 +115,10 @@ public final class FabricCanvas implements Canvas {
 		m.scale(scale, scale);
 		m.translate(-ox, -oy);
 		//#else
+		stack.push(new float[] {s, tx, ty});
+		tx += s * ox - s * scale * ox;
+		ty += s * oy - s * scale * oy;
+		s *= scale;
 		PoseStack m = g.pose();
 		m.pushPose();
 		m.translate(ox, oy, 0);
@@ -124,12 +133,30 @@ public final class FabricCanvas implements Canvas {
 		g.pose().popMatrix();
 		//#else
 		g.pose().popPose();
+		float[] p = stack.pop();
+		s = p[0];
+		tx = p[1];
+		ty = p[2];
 		//#endif
 	}
 
 	@Override
 	public void scissor(int x1, int y1, int x2, int y2) {
+		//#if MC >= 1.21.6
 		g.enableScissor(x1, y1, x2, y2);
+		//#else
+		// współrzędne interfejsu gry liczymy sami; pusta macierz, żeby wersja, która ją uwzględnia, nie przeliczyła ich drugi raz
+		int a = (int) Math.floor(tx + s * x1 + 0.01f), b = (int) Math.floor(ty + s * y1 + 0.01f);
+		int c = (int) Math.ceil(tx + s * x2 - 0.01f), d = (int) Math.ceil(ty + s * y2 - 0.01f);
+		//#if MC >= 1.20
+		g.pose().pushPose();
+		g.pose().setIdentity();
+		g.enableScissor(a, b, c, d);
+		g.pose().popPose();
+		//#else
+		g.enableScissor(a, b, c, d);
+		//#endif
+		//#endif
 	}
 
 	@Override
