@@ -142,6 +142,9 @@ public final class FabricCanvas implements Canvas {
 
 	@Override
 	public void scissor(int x1, int y1, int x2, int y2) {
+		//#if MC >= 1.20 && MC < 1.21.6
+		g.flush(); // gra rysuje napisy dopiero na końcu: bez tego wychodzą poza wycięcie i na to, co jest nad nimi
+		//#endif
 		//#if MC >= 1.21.6
 		g.enableScissor(x1, y1, x2, y2);
 		//#else
@@ -161,6 +164,9 @@ public final class FabricCanvas implements Canvas {
 
 	@Override
 	public void unscissor() {
+		//#if MC >= 1.20 && MC < 1.21.6
+		g.flush(); // gra rysuje napisy dopiero na końcu: bez tego wychodzą poza wycięcie i na to, co jest nad nimi
+		//#endif
 		g.disableScissor();
 	}
 
