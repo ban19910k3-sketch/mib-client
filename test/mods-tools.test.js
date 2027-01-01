@@ -193,3 +193,9 @@ test('złe mody: instalacja z Modrinth pomija złą wersję i bierze starszą', 
     assert.equal(await M.installFirstFit({ candidates: [cand('sodium-0.6.9.jar'), cand('sodium-0.7.0.jar')], dest: dir, done: d2, mr: async () => [], fetch }), 'sodium-0.7.0.jar', 'stara pominięta, nowa dobra');
   } finally { M.setBadRules([]); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('tune: grafika dobrana do komputera zmienia tylko klucze znane tej wersji gry', () => {
+  const t = 'version:4325\nrenderDistance:12\nmaxFps:120\ngraphicsMode:1\nfov:0.0\n';
+  assert.equal(O.tune(t, { renderDistance: '8', maxFps: '260', graphicsMode: '0', fancyGraphics: 'false', particles: '1' }), 'version:4325\nrenderDistance:8\nmaxFps:260\ngraphicsMode:0\nfov:0.0\n');
+  assert.equal(O.tune(t, null), t);
+});

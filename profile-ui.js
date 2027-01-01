@@ -1016,6 +1016,7 @@
   }
   async function dressPage(list) {
     lastDress = list;
+    tryBar($('cos-try'), lastItems);
     if (!skinViewer) return;
     const on = t => trying[t] || list.find(c => c.equipped && c.type === t && c.texture);
     const tried = trying.wings && !trying.cape ? 'wings' : null;
@@ -1068,11 +1069,15 @@
     const rb = (txt, title, fn) => h('button', { class: 'b ghost', type: 'button', title: T(title), 'aria-label': T(title), on: { click: fn } }, txt);
     const slot = (t, l) => {
       const c = items.find(x => x.equipped && x.type === t);
-      return h('div', { class: 'slot' + (c ? ' on' : ''), 'data-slot': t }, h('i', { 'aria-hidden': 'true' }, c ? itemImage(c, 2) : KIND_ICON[t] ? kindIcon(t) : GLYPH[t] || '◆'),
-        h('b', {}, T(l)), h('small', { class: 'mut' }, c ? c.name : T('Brak')));
+      // od 1.3.0: klik pokazuje przedmioty tego rodzaju (moje, a gdy nie mam żadnego — ze Sklepu), krzyżyk zdejmuje
+      const show = () => { cosKind = t; if (!items.some(x => x.type === t)) cosTab = 'shop'; else if (cosTab !== 'shop') cosTab = 'mine'; renderCos(); };
+      return h('div', { class: 'slot' + (c ? ' on' : '') + (cosKind === t ? ' sel' : ''), 'data-slot': t },
+        h('button', { class: 'slot-b', type: 'button', title: T('Pokaż przedmioty') + ': ' + T(l), on: { click: show } }, h('i', { 'aria-hidden': 'true' }, c ? itemImage(c, 2) : KIND_ICON[t] ? kindIcon(t) : GLYPH[t] || '◆'),
+          h('b', {}, T(l)), h('small', { class: 'mut' }, c ? c.name : T('Brak'))),
+        c ? h('button', { class: 'slot-x', type: 'button', title: T('Zdejmij') + ': ' + c.name, 'aria-label': T('Zdejmij') + ': ' + c.name, on: { click: () => equipItem(c, items) } }, '×') : null);
     };
     return h('aside', { class: 'cosl' },
-      h('div', { class: 'card cosprev' }, skinCanvas, h('b', { class: 'cosnick' }, st.nick || $('nick').textContent), h('small', { class: 'mut' }, T('Podgląd wyposażenia')),
+      h('div', { class: 'card cosprev' }, skinCanvas, h('b', { class: 'cosnick' }, st.nick || $('nick').textContent), tryBar(h('div', { class: 'trybar', id: 'cos-try', role: 'status' }), items),
         h('div', { class: 'row cosrot' }, rb('‹', 'Obróć w lewo', () => spin(-0.6)),
           rb('⟳', 'Obracaj samo', () => { if (!skinViewer) return; skinViewer.playerObject.rotation.y = 0; skinViewer.autoRotate = true; }), rb('›', 'Obróć w prawo', () => spin(0.6))),
         (() => { const bar = h('div', { class: 'cosemo', id: 'cos-emotes', role: 'group', 'aria-label': T('Ruch postaci') });
@@ -1080,7 +1085,7 @@
           const mine = items.filter(c => c.type === 'emote').map(c => [MibProfile.emoteOf(c), c.name]).filter(x => x[0]);
           bar.append(...[...EMOTES, ...mine].map(([id, l]) => h('button', { type: 'button', class: id === emote ? 'on' : '', 'data-e': id, 'aria-pressed': String(id === emote), on: { click: () => setEmote(id, bar) } }, T(l))));
           return bar; })()),
-      st.loggedIn ? h('div', { class: 'card cosworn' }, h('h4', {}, T('Założone')), h('div', { class: 'slots' },
+      st.loggedIn ? h('div', { class: 'card cosworn' }, h('h4', {}, T('Założone')), h('p', { class: 'mut slot-h' }, T('Kliknij miejsce, żeby wybrać do niego przedmiot.')), h('div', { class: 'slots' },
         slot('cape', 'Peleryna'), slot('hat', 'Czapka'), slot('mask', 'Maska'), slot('wings', 'Skrzydła'), slot('aura', 'Aura'),
         slot('pet', 'Pet'), slot('tail', 'Ogon'), slot('back', 'Plecak'))) : null,
       st.loggedIn ? outfitsCard() : null,
@@ -1112,8 +1117,32 @@
       seg('side', [['left', 'Lewa strona'], ['right', 'Prawa strona']]),
       h('div', { class: 'row petname' }, name, ok), err);
   }
-  const cosTitle = () => cosTab === 'shop' ? h('div', { class: 'ptitle' }, h('h1', {}, T('Sklep')), h('p', { class: 'lead' }, T('Kosmetyki za MiB Coins. Kliknij, żeby przymierzyć.')))
-    : h('div', { class: 'ptitle' }, h('h1', {}, T('Twój styl.')), h('p', { class: 'lead' }, T('Twoja postać. Twoje kosmetyki.')));
+  const COS_LEAD = { mine: 'Kliknij przedmiot, żeby go przymierzyć. „Załóż” pokazuje go też w grze.', shop: 'Kliknij przedmiot, żeby go przymierzyć. Kupujesz za MiB Coins.',
+    skin: 'Tu zmienisz skina swojego konta Minecraft.', log: 'Każda zmiana Twoich MiB Coins.' };
+  const cosTitle = () => h('div', { class: 'ptitle' }, h('h1', {}, T('Wygląd i sklep')), h('p', { class: 'lead' }, T(COS_LEAD[cosTab] || COS_LEAD.mine)));
+  // Zakładanie i zdejmowanie jednym miejscem (kafelek, miejsce w „Założone”, pasek przymiarki)
+  async function equipItem(c, items) {
+    // peleryna i plecak się wykluczają (od 0.38.0, pilnuje baza): powiedz graczowi, co zdjęliśmy
+    const other = !c.equipped && (c.type === 'cape' ? 'back' : c.type === 'back' ? 'cape' : null);
+    const had = other && items.some(x => x.equipped && x.type === other);
+    const r = await mib.call('prof:equip', { type: c.type, id: c.equipped ? null : c.id });
+    if (r.error) toast(msg(r.error), 1);
+    else if (had) toast(T(other === 'back' ? 'Zdjęto plecak: peleryny i plecaka nie można nosić razem.' : 'Zdjęto pelerynę: peleryny i plecaka nie można nosić razem.'));
+    renderCos();
+  }
+  // Pasek pod postacią (od 1.3.0): co teraz przymierzasz i od razu „Załóż” albo „Kup”
+  function tryBar(el, items) {
+    if (!el) return el;
+    const l = Object.values(trying).filter(Boolean), c = l[l.length - 1];
+    el.classList.toggle('on', !!c);
+    if (!c) { el.replaceChildren(h('small', { class: 'mut' }, T('Tak wyglądasz w grze'))); return el; }
+    const mine = (items || []).find(x => x.id === c.id);
+    el.replaceChildren(h('small', { class: 'mut' }, T('Przymierzasz')), h('b', {}, l.map(x => x.name).join(', ')), h('div', { class: 'row' },
+      !st.loggedIn ? null : mine ? h('button', { class: 'b sm', type: 'button', on: { click: () => equipItem(mine, items) } }, T('Załóż'))
+        : c.price != null ? h('button', { class: 'b sm', type: 'button', on: { click: () => buyDialog({ item: c, cost: c.price }) } }, T('Kup') + ' · ' + fmtCoins(c.price)) : null,
+      h('button', { class: 'b ghost sm', type: 'button', on: { click: () => { trying = {}; document.querySelectorAll('#cos-box .try').forEach(x => x.classList.remove('try')); dressPage(lastItems); } } }, T('Cofnij'))));
+    return el;
+  }
   // zaznaczona pozycja paska bocznego idzie za zakładką: Sklep albo Kosmetyki
   function cosNav() {
     if (!$('p-cos').classList.contains('on')) return;
@@ -1132,7 +1161,7 @@
     const items = Array.isArray(list) ? list : [];
     if (pc && !pc.error) petCfg = pc;
     lastItems = items;
-    const tabs = h('div', { class: 'seg', role: 'tablist', id: 'cos-tabs' }, ...[['mine', 'Moje przedmioty'], ['shop', 'Sklep'], ['log', 'Historia'], ['skin', 'Skin']].map(([k, l]) =>
+    const tabs = h('div', { class: 'seg', role: 'tablist', id: 'cos-tabs' }, ...[['mine', 'Moje przedmioty'], ['shop', 'Sklep'], ['skin', 'Skin'], ['log', 'Historia coinsów']].map(([k, l]) =>
       h('button', { class: cosTab === k ? 'on' : '', role: 'tab', type: 'button', 'data-t': k, 'aria-selected': String(cosTab === k), on: { click: () => {
         if (cosTab === k) return;
         cosTab = k; trying = {};
@@ -1145,7 +1174,7 @@
     const chips = cosTab === 'mine' || cosTab === 'shop' ? kindChips() : null;
     // bez prezentu gift to null: replaceChildren wstawiłby napis „null”
     box.replaceChildren(h('div', { class: 'cosw' }, cosLeft(items), h('div', { class: 'cosr' },
-      ...[cosTitle(), wallet, gift, h('div', { class: 'sec' }, tabs, chips, ...body.filter(Boolean))].filter(Boolean))));
+      ...[h('div', { class: 'coshead' }, cosTitle(), wallet), gift, h('div', { class: 'sec' }, tabs, chips, ...body.filter(Boolean))].filter(Boolean))));
   }
   // Bez profilu MiB (od 0.35.0; bez konta Microsoft to jedyny sposób): Sklep do oglądania i przymierzania na postaci,
   // kupowanie i zakładanie po zalogowaniu. Katalog z prof:catalog (to, co jest dziś na sprzedaż), pamiętany do następnej próby.
@@ -1251,23 +1280,15 @@
         h('b', {}, c.name), rarTag(c.rarity), h('small', { class: 'mut' }, c.type === 'emote' ? T('W kole emotek w grze (przytrzymaj B)') : c.equipped ? '✓ ' + T('Założona — widać ją w grze') : T(c.source === 'shop' ? 'Kupiono' : 'Odebrano') + ' ' + fmtDate(c.acquiredAt)),
         colorRow(c),
         c.type === 'emote' ? h('button', { class: 'b ghost', type: 'button', 'data-emote': MibProfile.emoteOf(c), on: { click: () => tryToggle(c, items) } }, T('Pokaż')) :
-        h('button', { class: c.equipped ? 'b ghost' : 'b', type: 'button', on: { click: async e => {
-          e.currentTarget.disabled = true;
-          // peleryna i plecak się wykluczają (od 0.38.0, pilnuje baza): powiedz graczowi, co zdjęliśmy
-          const other = !c.equipped && (c.type === 'cape' ? 'back' : c.type === 'back' ? 'cape' : null);
-          const had = other && items.some(x => x.equipped && x.type === other);
-          const r = await mib.call('prof:equip', { type: c.type, id: c.equipped ? null : c.id });
-          if (r.error) toast(msg(r.error), 1);
-          else if (had) toast(T(other === 'back' ? 'Zdjęto plecak: peleryny i plecaka nie można nosić razem.' : 'Zdjęto pelerynę: peleryny i plecaka nie można nosić razem.'));
-          renderCos();
-        } } }, T(c.equipped ? 'Zdejmij' : 'Załóż')))))
+        h('button', { class: c.equipped ? 'b ghost' : 'b', type: 'button', on: { click: e => { e.currentTarget.disabled = true; equipItem(c, items); } } }, T(c.equipped ? 'Zdejmij' : 'Załóż')))))
       : h('p', { class: 'empty' }, Array.isArray(list) ? T('Nie masz jeszcze żadnych przedmiotów. Kup coś w Sklepie albo wpisz kod z konkursu.') : msg(list.error));
     const tools = items.length ? h('div', { class: 'cos-tools' },
       h('label', { class: 'mut' }, T('Sortuj'), h('select', { id: 'cos-sort', on: { change: e => { mineSort = e.target.value; lsSet('mibcossort', mineSort); renderCos(); } } },
         ...SORTS.map(([k, l]) => h('option', { value: k, ...(mineSort === k ? { selected: '' } : {}) }, T(l))))),
       h('button', { class: 'chip', type: 'button', id: 'cos-favs', 'aria-pressed': String(mineFav), on: { click: () => { mineFav = !mineFav; renderCos(); } } }, T('Ulubione'))) : null;
-    return [h('p', { class: 'lead' }, T('Przedmioty przypisane do profilu') + ' ' + st.nick + '.'), form, err,
-      items.length ? h('p', { class: 'mut' }, T('Kliknij przedmiot, żeby przymierzyć go na postaci. „Załóż” zakłada go w grze.')) : null, tools, grid];
+    // kod prezentowy na dole: potrzebny rzadko, a wcześniej zajmował miejsce nad przedmiotami
+    return [tools, grid, !items.length && Array.isArray(list) ? h('button', { class: 'b', type: 'button', on: { click: () => { cosTab = 'shop'; renderCos(); } } }, T('Otwórz Sklep')) : null,
+      h('div', { class: 'card codebox' }, h('b', {}, T('Masz kod prezentowy?')), form, err)];
   }
 
   // ===== Sklep za MiB Coins (od 0.24.0): kosmetyki z ceną, oferty i pakiety z datą końca, prezent dla znajomego =====
@@ -1326,7 +1347,7 @@
       h('span', { class: 'pricew' }, c.deal && c.full > c.price ? h('s', { class: 'mut old' }, fmtCoins(c.full)) : null, price(c.price)),
       h('div', { class: 'row' },
         c.owned ? h('span', { class: 'tag own' }, '✓ ' + T('Masz')) : h('button', { class: 'b', type: 'button', on: { click: () => buyDialog({ item: c, cost: c.price }) } }, T('Kup')),
-        h('button', { class: 'b ghost', type: 'button', title: T('Kup ten przedmiot w prezencie dla znajomego'), on: { click: () => buyDialog({ item: c, cost: c.price, gift: true }) } }, T('Podaruj'))));
+        h('button', { class: 'b ghost gift-b', type: 'button', title: T('Kup ten przedmiot w prezencie dla znajomego'), on: { click: () => buyDialog({ item: c, cost: c.price, gift: true }) } }, T('Podaruj'))));
     // kolekcje świąteczne (od 0.25.0) osobno, z datą końca: po święcie znikają ze sklepu
     const cols = (s.themes || []).map(t => ({ ...t, list: forSale.filter(c => (t.items || []).includes(c.id)) })).filter(t => t.list.length);
     const inCol = new Set(cols.flatMap(t => t.list.map(c => c.id))), rest = forSale.filter(c => !inCol.has(c.id));
@@ -1344,7 +1365,6 @@
       h('button', { class: 'chip', type: 'button', id: 'shop-wish', 'aria-pressed': String(shopWish), on: { click: () => { shopWish = !shopWish; renderCos(); } } }, T('Lista życzeń')));
     if (!offers.length && !grid && !colBox.length && !dealBox) return [filters, h('p', { class: 'empty' }, T(shopAfford || shopWish ? 'Nic tu nie pasuje do filtrów.' : 'W sklepie nic jeszcze nie ma. Zajrzyj tu wkrótce.'))];
     return [filters, offers.length && !shopAfford && !shopWish ? h('div', { class: 'offers' }, ...offers) : null, dealBox,
-      grid || colBox.length ? h('p', { class: 'mut' }, T('Kliknij przedmiot, żeby przymierzyć go na postaci. „Podaruj” kupuje go znajomemu w prezencie.')) : null,
       ...colBox, grid && (colBox.length || dealBox) ? h('h3', { class: 'shop-rest' }, T('Zawsze w sklepie')) : null, grid];
   }
   // Okno zakupu: podgląd na postaci, cena, saldo po zakupie; przy prezencie wybór znajomego i wiadomość.
@@ -1479,7 +1499,7 @@
       buy.disabled = false;
       if (r.error) toast(msg(r.error), 1); else toast(T('Sklep otworzył się w przeglądarce. Po zakupie coinsy pojawią się tutaj.'));
     } } }, T('Kup MiB Coins'));
-    const soon = h('small', { class: 'mut soon', hidden: true }, T('Sklep już wkrótce.'));
+    const soon = h('small', { class: 'mut soon', hidden: true }, T('Doładowania już wkrótce.'));
     const card = h('div', { class: 'card wallet', id: 'cos-wallet' }, coinIcon(), h('div', { class: 'wallet-t' }, h('small', { class: 'mut' }, T('Twoje MiB Coins')), amount),
       h('div', { class: 'daily', id: 'cos-daily', hidden: true }), soon, buy);
     refreshWallet(card);
@@ -1919,8 +1939,7 @@
         ...rows,
         party.invited.length ? h('p', { class: 'mut' }, T('Zaproszeni') + ': ' + party.invited.map(x => x.nick).join(', ')) : null,
         h('p', { class: 'mut hint' }, T(lead ? 'Zapraszasz znajomych przyciskiem „Do party” przy ich nicku. Gdy wejdziesz na serwer, reszta party dostanie „Dołącz”.' : 'Gdy lider wejdzie na serwer, dostaniesz powiadomienie „Dołącz” — jedno kliknięcie i grasz razem z nim.'))));
-    } else if (!pinv.length) out.push(h('div', { class: 'card party-card empty-party' }, h('h3', {}, 'Party'),
-      h('p', { class: 'mut' }, T('Zagrajcie razem: zaproś do 7 znajomych przyciskiem „Do party” przy ich nicku. Gdy lider wejdzie na serwer, reszta dostaje „Dołącz” i czat party.'))));
+    }
     return out.length ? h('div', { class: 'sec', id: 'party-sec' }, ...out) : null;
   }
   // ===== 1.2.0: przypięci znajomi (na tym komputerze), znaczek „Zweryfikowany”, ostrzeżenie przed podszywaniem =====
@@ -1931,10 +1950,13 @@
   const verBadge = v => (v === 'admin' ? h('em', { class: 'tag verif', title: T('Zweryfikowana administracja MiB') }, '✓ MiB') : v === 'creator' ? h('em', { class: 'tag verif creator', title: T('Twórca zweryfikowany przez MiB') }, '✓ ' + T('Twórca')) : null);
   // nick udający administrację, a konto bez znaczka: ostrzeżenie w rozmowie
   const looksOfficial = n => /(admin|adm1n|moder|mod_|_mod\b|staff|support|pomoc|helper|owner|wlasciciel|właściciel|mib.?client|mib_?team|^mib)/i.test(String(n || ''));
+  // menu „⋯” zamyka klik obok i Esc
+  document.addEventListener('click', e => document.querySelectorAll('.fmenu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.fmenu-l')) m.open = false; }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.fmenu[open]').forEach(m => { m.open = false; }); });
   async function renderFriends() {
     const box = $('friends-box');
     clearTimeout(friendsTimer);
-    const head = [h('h2', {}, T('Znajomi')), h('p', { class: 'lead' }, T('Zobacz, kto z Twoich znajomych gra teraz w MiB Client i na jakim serwerze, i dołącz do niego jednym kliknięciem.'))];
+    const head = [h('div', { class: 'ptitle' }, h('h1', {}, T('Znajomi')), h('p', { class: 'lead' }, T('Zobacz, kto gra, i dołącz jednym kliknięciem.')))];
     if (st.loading) return box.replaceChildren(...head, h('p', { class: 'mut' }, T('Wczytywanie…')));
     if (!st.loggedIn) {
       box.replaceChildren(...head, h('div', { class: 'empty-state' },
@@ -1957,6 +1979,8 @@
     } } }, who, add);
     const list = h('div', { id: 'fr-list' }, h('p', { class: 'mut' }, T('Wczytywanie…')));
     const act = (label, cls, fn) => h('button', { class: 'b ' + cls, type: 'button', on: { click: async e => { e.currentTarget.disabled = true; const r = await fn(); if (r && r.error) toast(msg(r.error, r.detail), 1); load(); } } }, T(label));
+    // rzadsze czynności w menu „⋯” (od 1.3.0): w wierszu zostają Dołącz i Napisz
+    const more = (...items) => { const l = items.filter(Boolean); return l.length ? h('details', { class: 'fmenu' }, h('summary', { title: T('Więcej'), 'aria-label': T('Więcej') }, '⋯'), h('div', { class: 'fmenu-l' }, ...l)) : null; };
     let pins = pinned();
     const row = (f, ...buttons) => h('div', { class: 'card frow' + (f.status ? ' st-' + f.status : '') + (pins.includes(f.id) ? ' pinned' : '') },
       headDot(f.mc_name, 32),
@@ -1964,8 +1988,10 @@
         h('span', { class: 'mut' }, f.state === 'friend' ? statusText(f) : f.num ? MibProfile.formatMibId(f.num) : '')),
       f.state === 'friend' ? iconBtnP('fpin', PIN_SVG, T(pins.includes(f.id) ? 'Odepnij' : 'Przypnij na górze'), pins.includes(f.id), () => { pinToggle(f.id); load(); }) : null,
       ...buttons);
-    async function load() {
+    async function load(auto) {
       clearTimeout(friendsTimer);
+      // otwarte menu „⋯” nie może zniknąć pod kursorem przy samym odświeżaniu
+      if (auto === true && list.querySelector('.fmenu[open]')) { friendsTimer = setTimeout(() => load(true), 5000); return; }
       pins = pinned();
       const [l, inv, me, un, bl, ps, pi] = await Promise.all([mib.call('prof:friends'), mib.call('prof:invites'), mib.call('prof:nowPlaying'), mib.call('prof:chatUnread'), mib.call('prof:blocked'),
         mib.call('prof:partyState'), mib.call('prof:partyInvites')]);
@@ -1995,9 +2021,8 @@
       const inc = l.filter(f => f.state === 'incoming'), out = l.filter(f => f.state === 'outgoing');
       const order = { game: 0, launcher: 1, offline: 2 };
       const fr = l.filter(f => f.state === 'friend').sort((a, b) => (pins.includes(b.id) - pins.includes(a.id)) || (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.nick.localeCompare(b.nick));
-      const sec = (title, items) => items.length ? h('div', { class: 'sec' }, h('h3', {}, T(title) + ' (' + items.length + ')'), ...items) : null;
+      const sec = (title, items, n = items.length) => items.length ? h('div', { class: 'sec' }, h('h3', {}, T(title) + ' (' + n + ')'), ...items) : null;
       list.replaceChildren(...[
-        ps && ps.error === 'schema_outdated' ? null : partySection(party, pinv, here, load),
         sec('Zaproszenia do gry', games.map(i => h('div', { class: 'card frow st-game ginv' },
           h('i', { class: 'dot', 'aria-hidden': 'true' }),
           h('div', { class: 'fi' }, h('b', {}, i.nick), h('span', { class: 'mut' }, T('Zaprasza na') + ' ' + i.server + ' · ' + i.version)),
@@ -2007,22 +2032,40 @@
           act('Przyjmij', '', () => mib.call('prof:friendAnswer', { id: f.id, accept: true })),
           act('Odrzuć', 'ghost', () => mib.call('prof:friendAnswer', { id: f.id, accept: false })),
           h('button', { class: 'b ghost', type: 'button', on: { click: () => blockUser(f, load) } }, T('Zablokuj'))))),
-        fr.length ? sec('Twoi znajomi', fr.map(f => row(f,
-          f.status === 'game' && f.server && f.version && f.server !== here ? act('Dołącz', '', async () => { window.mibJoin(f.version, f.server); }) : null,
-          canInvite(f) ? invite(f) : null,
-          !st.banned && lead && room && !inParty(f.id) ? toParty(f) : null,
-          write(f),
-          act('Usuń', 'ghost', async () => (await window.mibConfirm(T('Usunąć') + ' ' + f.nick + ' ' + T('ze znajomych?'), { danger: true, ok: T('Usuń') })) ? mib.call('prof:friendRemove', { id: f.id }) : null))))
-          : h('p', { class: 'empty' }, T('Nie masz jeszcze znajomych. Wpisz nick albo ID MiB kolegi i kliknij „Zaproś”.')),
+        ps && ps.error === 'schema_outdated' ? null : partySection(party, pinv, here, load),
+        fr.length ? sec('Twoi znajomi', [['pin', 'Przypięci'], ['game', 'Grają teraz'], ['launcher', 'W launcherze'], ['offline', 'Offline']].flatMap(([k, label]) => {
+          const g = fr.filter(f => (pins.includes(f.id) ? 'pin' : f.status === 'game' || f.status === 'launcher' ? f.status : 'offline') === k);
+          return g.length ? [h('div', { class: 'fgrp' }, h('h4', {}, T(label)), ...g.map(f => row(f,
+            f.status === 'game' && f.server && f.version && f.server !== here ? act('Dołącz', '', async () => { window.mibJoin(f.version, f.server); }) : null,
+            canInvite(f) ? invite(f) : null,
+            write(f),
+            more(!st.banned && lead && room && !inParty(f.id) ? toParty(f) : null,
+              h('button', { class: 'b ghost', type: 'button', on: { click: () => openCard(f) } }, T('Karta gracza')),
+              act('Usuń ze znajomych', 'ghost', async () => (await window.mibConfirm(T('Usunąć') + ' ' + f.nick + ' ' + T('ze znajomych?'), { danger: true, ok: T('Usuń') })) ? mib.call('prof:friendRemove', { id: f.id }) : null),
+              h('button', { class: 'b ghost danger', type: 'button', on: { click: () => blockUser(f, load) } }, T('Zablokuj'))))))] : [];
+        }), fr.length)
+          : h('div', { class: 'empty-state' }, h('b', {}, T('Nie masz jeszcze znajomych')), h('p', {}, T('Wpisz nick albo ID MiB kolegi w polu „Dodaj znajomego”.'))),
         sec('Wysłane zaproszenia', out.map(f => row(f, act('Anuluj', 'ghost', () => mib.call('prof:friendRemove', { id: f.id }))))),
         sec('Zablokowani', (Array.isArray(bl) ? bl : []).map(b => h('div', { class: 'card frow blocked' }, h('i', { class: 'dot', 'aria-hidden': 'true' }),
           h('div', { class: 'fi' }, h('b', {}, b.nick), h('span', { class: 'mut' }, MibProfile.formatMibId(b.num))),
           act('Odblokuj', 'ghost', () => mib.call('prof:unblock', { id: b.id }))))),
       ].filter(Boolean));
       friendsBadge();
-      friendsTimer = setTimeout(load, 30000);
+      find.hidden = fr.length < 6;
+      filter();
+      friendsTimer = setTimeout(() => load(true), 30000);
     }
-    box.replaceChildren(...head, ...(st.banned ? [h('p', { class: 'card ban' }, T('Twoje konto MiB jest zablokowane: nie możesz pisać ani zapraszać znajomych.'))] : []), form, err, list);
+    const find = h('input', { id: 'fr-q', type: 'search', hidden: true, autocomplete: 'off', placeholder: T('Szukaj wśród znajomych…'), 'aria-label': T('Szukaj wśród znajomych…') });
+    const filter = () => { const q = find.hidden ? '' : find.value.trim().toLowerCase();
+      list.querySelectorAll('.fgrp').forEach(g => { let n = 0; g.querySelectorAll('.frow').forEach(r => { const ok = !q || r.querySelector('.fn').textContent.toLowerCase().includes(q); r.hidden = !ok; if (ok) n++; }); g.hidden = !n; }); };
+    find.oninput = filter;
+    const aside = h('aside', { class: 'fr-side' },
+      h('div', { class: 'card' }, h('h4', {}, T('Dodaj znajomego')), form, err,
+        h('div', { class: 'fr-id' }, h('small', { class: 'mut' }, T('Twoje ID — podaj je koledze')), h('div', { class: 'row' }, h('b', { class: 'mono' }, st.mibId || ''),
+          h('button', { class: 'b ghost sm', type: 'button', on: { click: () => { mib.call('clip:write', st.mibId || ''); toast(T('Skopiowano ID.')); } } }, T('Kopiuj'))))),
+      h('div', { class: 'card' }, h('h4', {}, T('Jak zagrać razem')), h('ol', { class: 'fr-how' }, h('li', {}, T('Znajomy gra? Kliknij „Dołącz”, a gra otworzy się na jego serwerze.')),
+        h('li', {}, T('Gracie w kilka osób? W menu „⋯” przy nicku wybierz „Do party” (do 8 osób).')), h('li', {}, T('Gdy lider party wejdzie na serwer, reszta dostaje „Dołącz”.')))));
+    box.replaceChildren(...head, ...(st.banned ? [h('p', { class: 'card ban' }, T('Twoje konto MiB jest zablokowane: nie możesz pisać ani zapraszać znajomych.'))] : []), h('div', { class: 'frw' }, h('div', { class: 'fr-main' }, find, list), aside));
     friendsReload = load;
     load();
   }

@@ -216,7 +216,13 @@ test('kod motywu z ustawieniami elementów: partsCode i parseThemeCode', () => {
 });
 
 test('optimizeFor: pamięć i ustawienia do komputera i wersji gry', () => {
-  assert.deepEqual(P.optimizeFor({ totalMb: 16384, cores: 8, version: '1.21.11', mods: 3 }), { ram: 4096, jvm: 'pvp', perfMods: true, priority: true, weak: false, old: false });
+  const { game, tier, ...base } = P.optimizeFor({ totalMb: 16384, cores: 8, version: '1.21.11', mods: 3, gpu: 'NVIDIA', hz: 144 });
+  assert.deepEqual(base, { ram: 4096, jvm: 'pvp', perfMods: true, priority: true, weak: false, old: false });
+  assert.deepEqual([tier, game], ['high', { renderDistance: '12', simulationDistance: '8', maxFps: '260', enableVsync: 'false' }], 'mocny komputer: grafika gracza bez zmian');
+  const mid = P.optimizeFor({ totalMb: 8100, cores: 8, version: '1.21.11', gpu: 'Intel', hz: 144 });
+  assert.deepEqual([mid.tier, mid.game.renderDistance, mid.game.maxFps], ['mid', '10', '220'], 'układ w procesorze');
+  const low = P.optimizeFor({ totalMb: 4000, cores: 2, version: '1.8.9', hz: 60 });
+  assert.deepEqual([low.tier, low.game.renderDistance, low.game.maxFps, low.game.fancyGraphics, low.game.particles], ['low', '8', '60', 'false', '1']);
   assert.equal(P.optimizeFor({ totalMb: 16384, cores: 8, version: '1.8.9' }).ram, 3072, 'stara wersja nie potrzebuje więcej niż 3 GB');
   assert.equal(P.optimizeFor({ totalMb: 32768, cores: 12, version: '26.1', mods: 90 }).ram, 8192, 'dużo modów — więcej pamięci');
   const weak = P.optimizeFor({ totalMb: 4000, cores: 2, version: '1.21.4' });

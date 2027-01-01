@@ -57,7 +57,7 @@ const prof = profileMain.createProfile({
   },
   // Kopia modów: dostęp do plików instancji (funkcje niżej w pliku, wołane dopiero po starcie)
   mods: {
-    scan: gv => { try { return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f) && !mibmod.isMibFile(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), sha1: crypto.createHash('sha1').update(fs.readFileSync(path.join(modsDir(gv), f))).digest('hex') })); } catch { return []; } },
+    scan: gv => modScan(gv),
     root: () => rootDir(),
     async identify(hashes) {
       const r = await fetch('https://api.modrinth.com/v2/version_files', { method: 'POST', headers: { 'Content-Type': 'application/json', ...UA.headers }, body: JSON.stringify({ hashes, algorithm: 'sha1' }), signal: AbortSignal.timeout(15000) });
@@ -75,6 +75,7 @@ const prof = profileMain.createProfile({
     },
   },
 });
+function modScan(gv) { try { return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f) && !mibmod.isMibFile(f)).map(f => ({ file: f, on: !f.endsWith('.disabled'), sha1: crypto.createHash('sha1').update(fs.readFileSync(path.join(modsDir(gv), f))).digest('hex') })); } catch { return []; } }
 // Kilka zmian pod rząd (np. „Aktualizuj wszystkie”) zapisuje kopię raz, 1,5 s po ostatniej
 const modTimers = {};
 const modsChanged = gv => { clearTimeout(modTimers[gv]); modTimers[gv] = setTimeout(() => prof.modsChanged(gv).catch(() => {}), 1500); };
@@ -663,6 +664,7 @@ async function doLaunch(version, server, once = {}) {
     // (pierwsze uruchomienie bez options.txt: gra zapisze swoje domyślne — tych nie przenosimy do wspólnych)
     const optsWas = fs.existsSync(path.join(root, 'options.txt'));
     if (s.sharedOptions !== false) optsApply(version, root);
+    tuneApply(version, root, s.sharedOptions !== false);
     const loader = instGet(version).loader;
     // dwie wersje tego samego moda (np. Fabric API od MiB i nowsza z moda z Modrinth): Fabric i Forge wtedy nie uruchamiają
     // gry — zostaje najnowsza, starsze są wyłączane (od 0.47.0; naprawia też foldery z wcześniejszych wersji launchera)
@@ -848,8 +850,11 @@ const GPU_VENDORS = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel', 0x106b: 
 ipcMain.handle('sys:info', async () => {
   const os = require('os'), cpus = os.cpus() || [];
   let gpu = null;
-  try { const g = await Promise.race([app.getGPUInfo('basic'), new Promise(ok => setTimeout(() => ok(null), 3000))]), d = g && (g.gpuDevice || []).find(x => x.active) || (g && g.gpuDevice || [])[0]; if (d) gpu = GPU_VENDORS[d.vendorId] || null; } catch {}
-  return { totalMb: Math.round(os.totalmem() / 1048576), cores: cpus.length, cpu: cpus[0] ? String(cpus[0].model || '').replace(/\s+/g, ' ').trim() : null, gpu };
+  try { const g = await Promise.race([app.getGPUInfo('basic'), new Promise(ok => setTimeout(() => ok(null), 3000))]), l = ((g && g.gpuDevice) || []).map(x => GPU_VENDORS[x.vendorId]).filter(Boolean);
+    // laptop z dwiema kartami: gra używa mocniejszej, a „active” bywa układem w procesorze
+    gpu = ['NVIDIA', 'AMD', 'Apple'].find(x => l.includes(x)) || l[0] || null; } catch {}
+  let hz = 0; try { hz = Math.max(0, ...require('electron').screen.getAllDisplays().map(d => d.displayFrequency || 0)); } catch {}
+  return { totalMb: Math.round(os.totalmem() / 1048576), cores: cpus.length, cpu: cpus[0] ? String(cpus[0].model || '').replace(/\s+/g, ' ').trim() : null, gpu, hz };
 });
 
 // ===== Strona główna (od 1.2.0, lib/home.js): status Mojanga, miejsce na dysku, „Sprawdź, czy wszystko gotowe”, foldery,
@@ -1028,6 +1033,35 @@ function optsCapture(version, inst) {
     fs.writeFileSync(optsFile(), JSON.stringify({ ...gameOpts.mergeShared(shared, gameOpts.capture(t, version)), from: version, at: Date.now() }));
   } catch {}
 }
+// Grafika dobrana do komputera (od 1.3.0): czeka w mib-instance.json (tune) do startu gry — przy działającej grze options.txt
+// nadpisałaby gra, a nowa wersja nie ma jeszcze pliku (wtedy zostaje do drugiego uruchomienia)
+const TUNE_KEYS = ['renderDistance', 'simulationDistance', 'maxFps', 'enableVsync', 'graphicsMode', 'fancyGraphics', 'particles', 'entityShadows', 'mipmapLevels', 'biomeBlendRadius'];
+function tuneApply(version, inst, shared) {
+  try {
+    const t = instGet(version).tune, f = path.join(inst, 'options.txt');
+    if (!t || !fs.existsSync(f)) return;
+    const was = fs.readFileSync(f, 'utf8'), n = gameOpts.tune(was, t);
+    if (n !== was) fs.writeFileSync(f, n);
+    if (shared) optsCapture(version, inst);
+    instSet(version, { tune: null });
+    send('log', 'Grafika gry ustawiona pod ten komputer (zasięg widzenia ' + t.renderDistance + ', limit FPS ' + t.maxFps + ').');
+  } catch {}
+}
+ipcMain.handle('tune:get', (_, version) => {
+  if (!validVer(version)) return null;
+  const inst = path.join(settingsNow().root, 'instances', version);
+  let cur = null;
+  try { cur = Object.fromEntries(gameOpts.parse(fs.readFileSync(path.join(inst, 'options.txt'), 'utf8')).filter(([k]) => TUNE_KEYS.includes(k))); } catch {}
+  const t = instGet(version).tune;
+  return { first: !cur, cur: t ? { ...(cur || {}), ...t } : cur };
+});
+ipcMain.handle('tune:set', (_, a) => {
+  if (!a || !validVer(a.version)) return false;
+  const t = Object.fromEntries(Object.entries(a.values || {}).filter(([k, v]) => TUNE_KEYS.includes(k) && /^(true|false|\d{1,3})$/.test(String(v))).map(([k, v]) => [k, String(v)]));
+  if (!Object.keys(t).length) return false;
+  instSet(a.version, { tune: t });
+  return true;
+});
 // Pierwsze uruchomienie wersji: „Skopiować ustawienia z …?” (całe options.txt z ostatnio granej wersji)
 ipcMain.handle('opts:first', (_, version) => {
   if (!validVer(version)) return null;
@@ -1249,6 +1283,23 @@ ipcMain.handle('mods:list', async (_, a) => { const gv = typeof a === 'string' ?
   try { const up = instGet(gv).updated || {}, slugs = instGet(gv).hub || {};
   const bad = {}; if (badCache.length) for (const m of mibmod.modFiles(modsDir(gv))) { const r = modtools.badRule(badCache, m, gv); if (r) bad[m.file] = r.reason; }
   return fs.readdirSync(modsDir(gv)).filter(f => /\.jar(\.disabled)?$/.test(f)).map(f => { const p = path.join(modsDir(gv), f), st = fs.statSync(p), mine = !mibmod.isMibFile(f); return { file: f, on: !f.endsWith('.disabled'), size: st.size, mib: !mine, ...(mine ? modInfo(p, st) : {}), slug: slugs[f.replace(/\.disabled$/, '')] || null, undo: up[f.replace(/\.disabled$/, '')] || null, bad: bad[f] || null }; }); } catch { return []; } });
+// Ikony modów (od 1.3.0): tylko adresy obrazków z Modrinth (plik moda → projekt po SHA-1) — obrazki pokazuje okno prosto
+// z cdn.modrinth.com, launcher ich nie pobiera ani nie zapisuje. Adresy pamiętane do zamknięcia launchera.
+const modIcons = new Map();
+ipcMain.handle('mods:icons', async (_, gv) => {
+  if (!validVer(gv)) return {};
+  const files = modScan(gv), miss = [...new Set(files.map(f => f.sha1))].filter(h => !modIcons.has(h));
+  if (miss.length) try {
+    const r = await fetch('https://api.modrinth.com/v2/version_files', { method: 'POST', headers: { 'Content-Type': 'application/json', ...UA.headers }, body: JSON.stringify({ hashes: miss, algorithm: 'sha1' }), signal: AbortSignal.timeout(15000) });
+    if (r.ok) {
+      const v = await r.json(), ids = [...new Set(Object.values(v).map(x => x.project_id))];
+      const ps = ids.length ? await mr('/projects?ids=' + encodeURIComponent(JSON.stringify(ids))) : [];
+      const by = Object.fromEntries((Array.isArray(ps) ? ps : []).map(p => [p.id, p.icon_url]));
+      for (const h of miss) { const u = v[h] && by[v[h].project_id]; modIcons.set(h, /^https:\/\/cdn\.modrinth\.com\//.test(u || '') ? u : ''); }
+    }
+  } catch {}
+  return Object.fromEntries(files.map(f => [f.file.replace(/\.disabled$/, ''), modIcons.get(f.sha1)]).filter(x => x[1]));
+});
 ipcMain.handle('mods:toggle', (_, { gv, file }) => { if (!safe(file) || mibmod.isMibFile(file)) return false; const d = modsDir(gv); fs.renameSync(path.join(d, file), path.join(d, file.endsWith('.disabled') ? file.slice(0, -9) : file + '.disabled')); modsChanged(gv); return true; });
 // Mody przeciągnięte do „Moje mody”: tylko pliki .jar z modem na loader tej wersji gry (pierwszy mod wybiera loader jak w MiB Hub)
 ipcMain.handle('mods:add', async (_, { gv, paths }) => {

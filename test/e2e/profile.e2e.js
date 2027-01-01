@@ -1014,6 +1014,7 @@ function png(w, h, px) {
     // Party (0.38.0): „Do party” przy znajomym, karta party, czat party, „Lider gra na X — Dołącz”, wyjście, zaproszenie od innego
     await w.click('.nav[data-p="friends"]');
     await w.waitForSelector('#party-sec .empty-party');
+    await w.click('#fr-list .frow:has-text("Kolega") .fmenu summary'); // od 1.3.0 w menu „⋯”
     await w.click('#fr-list .frow:has-text("Kolega") button:has-text("Do party")');
     await w.waitForSelector('.toast:has-text("Zaproszenie do party wysłane do Kolega")');
     const pty = fake.st.parties[0];
@@ -1829,13 +1830,18 @@ function png(w, h, px) {
     await w.uncheck('#s-pri');
     await w.click('#s-opt');
     await w.waitForSelector('#cfm .optbox .optrow');
-    assert.match(await w.textContent('#cfm .optbox'), /16 GB RAM, 8 rdzeni, karta graficzna NVIDIA.*Pamięć dla gry.*3 GB.*PvP — wydajny.*Wysoki priorytet gry.*wyłączone →.*włączone/s);
+    assert.match(await w.textContent('#cfm .optbox'), /16 GB RAM, 8 rdzeni, karta graficzna NVIDIA.*Pamięć dla gry.*3 GB.*PvP — wydajny.*Wysoki priorytet gry.*wyłączone →.*włączone.*Zasięg widzenia.*16 chunków.*Limit FPS.*bez limitu/s);
     await w.waitForTimeout(500);
     await shot('optimize.png');
     await w.click('#cfm-ok');
     await w.waitForSelector('.toast:has-text("Zapisano ustawienia dobrane do tego komputera")');
     const opt = await w.evaluate(() => mib.call('settings:get'));
     assert.deepEqual([opt.ram, opt.priority, opt.perfMods, /UseG1GC -XX:MaxGCPauseMillis=50/.test(opt.jvm)], [3072, true, true, true], 'ustawienia zapisane: ' + JSON.stringify(opt));
+    assert.equal((await w.evaluate(() => mib.call('tune:get', '1.8.9'))).cur.renderDistance, '16', 'grafika w grze czeka na uruchomienie');
+    assert.equal(await w.inputValue('#s-prof'), 'pvp', 'profil wydajności pokazuje zapisany wybór');
+    await w.click('#s-opt');
+    await w.waitForSelector('#cfm:has-text("Wszystko jest już dobrze dobrane")');
+    await w.click('#cfm-ok');
     ok('(be) „Optymalizuj”: pamięć, JVM, mody na FPS i priorytet dobrane do komputera i zapisane');
 
     // Motyw launchera (0.36.0): gotowe palety, Własny, kod, zapis na profilu, kolory dla gry; święta wygrywają
@@ -1974,7 +1980,7 @@ function png(w, h, px) {
     assert.equal(await w.$eval('#mib-parts', e => e.textContent), '');
     ok('(bc) wygląd elementów: sekcje edytora, klik w podgląd, napis i kształt GRAJ, tylko ikony, kod z wyglądem elementów, profil, własny CSS tylko lokalnie z awaryjnym wyłączeniem');
     fake.st.presence[sier.id] = { at: Date.now(), playing: false };
-    await w.click('.stab[data-st="gen"]');
+    await w.click('.stab[data-st="priv"]');
     await w.check('#s-inv');
     await until(() => !fake.st.presence[sier.id] && fake.st.calls.some(c => c.path === '/rest/v1/rpc/presence_ping' && c.body.p_hidden === true));
     await w.uncheck('#s-inv');
@@ -1991,7 +1997,7 @@ function png(w, h, px) {
     await w.waitForSelector('#chat .msg:has-text("Ale kurwa gra")');
     await w.press('#chat-in', 'Escape');
     await w.click('.nav[data-p="set"]');
-    await w.click('.stab[data-st="gen"]');
+    await w.click('.stab[data-st="priv"]');
     await w.check('#s-cf');
     ok('(al) filtr wulgaryzmów można wyłączyć w Ustawieniach');
 
