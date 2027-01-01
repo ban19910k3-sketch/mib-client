@@ -1914,14 +1914,14 @@ function png(w, h, px) {
     await w.fill('#s-own-d', '#0000ff');
     await until(async () => /linear-gradient/.test(await fstyle('#app', 'backgroundImage')));
     await w.fill('#s-own-g', '#22ccff');
-    await w.selectOption('#s-own-k', 'heart'); await w.selectOption('#s-own-v', 'float'); await w.selectOption('#s-own-q', 'fast');
+    await w.click('#ted-tabs [data-tab="more"]'); await w.selectOption('#s-own-k', 'heart'); await w.selectOption('#s-own-v', 'float'); await w.selectOption('#s-own-q', 'fast');
     await until(async () => /-Kheart-Vfloat-Qfast$/.test(await w.inputValue('#s-code')));
     assert.match(await w.inputValue('#s-code'), /^MIBT-ff3366-[0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{6}-Tffee00-S202020-G22ccff-D0000ff-Kheart-Vfloat-Qfast$/);
     assert.equal(await w.$eval('#s-more .sc[data-f="t"]', l => l.classList.contains('isauto')), false);
     await w.waitForTimeout(400);
     await shot('style-own-more.png');
     const extCode = await w.inputValue('#s-code');
-    await w.click('#s-more .auto[data-f="t"]');
+    await w.click('#ted-tabs [data-tab="theme"]'); await w.click('#s-more .auto[data-f="t"]');
     await until(async () => (await fcss('--t')) !== '#ffee00');
     assert.doesNotMatch(await w.inputValue('#s-code'), /-T/, 'auto: tekst znów wyliczany');
     await w.click('#ted-tabs [data-tab="more"]'); await w.fill('#s-code-in', 'to nie kod'); await w.click('#s-code-use');
