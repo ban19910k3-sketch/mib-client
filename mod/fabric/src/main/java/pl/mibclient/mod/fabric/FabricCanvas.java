@@ -162,6 +162,13 @@ public final class FabricCanvas implements Canvas {
 		//#endif
 	}
 
+	//#if MC >= 1.20 && MC < 1.21.6
+	@Override
+	public void lift(float z) {
+		g.pose().translate(0, 0, z);
+	}
+	//#endif
+
 	@Override
 	public void unscissor() {
 		//#if MC >= 1.20 && MC < 1.21.6

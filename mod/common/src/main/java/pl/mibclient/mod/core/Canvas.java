@@ -35,6 +35,13 @@ public interface Canvas {
 
 	void unscissor();
 
+	/**
+	 * Przysuwa dalsze rysowanie bliżej gracza (ujemne z cofa). Gra 1.20–1.21.5 rysuje napisy 0,03 przed tłem i sprawdza
+	 * głębokość, więc to, co ma je zakryć, musi być wyżej; w innych wersjach liczy się tylko kolejność.
+	 */
+	default void lift(float z) {
+	}
+
 	/** Przedmiot z gry (ItemStack danej wersji) w polu 16×16. */
 	void item(Object stack, int x, int y);
 

@@ -279,8 +279,10 @@ public final class MenuView {
 		if (tip != null) {
 			tip = Shapes.ellipsize(c, tip, w - 20, false);
 			int tw = c.textWidth(tip) + 12, x = Math.max(2, Math.min(tipAt[0], w - tw - 2));
+			c.lift(1);
 			box(c, x, tipAt[1], tw, 15, Theme.alpha(Theme.VOID, 0xF0), LINE);
 			c.text(tip, x + 6, tipAt[1] + 4, Theme.TEXT, false);
+			c.lift(-1);
 		}
 		c.font(f0);
 	}
@@ -559,6 +561,7 @@ public final class MenuView {
 		box(c, x, y, w, h, on ? hover ? CARD_ON_HOVER : CARD_ON : hover ? CARD_HOVER : CARD, open ? Theme.AM_HI : on ? Theme.AM_LO : LINE);
 		int[] b = {x + 3, y + 3, w - 6, h - 24};
 		preview(c, m, b, false);
+		c.lift(0.1f); // przyciemnienie nad napisami podglądu
 		if (!on) Shapes.round(c, b[0], b[1], b[2], b[3], rad(3), pixels, Theme.alpha(INSET, 0x80), 0);
 		if (blocked) {
 			String t = Shapes.ellipsize(c, Lang.t("menu.blocked_short"), b[2] - 22, false);
@@ -578,6 +581,7 @@ public final class MenuView {
 			tip = gearHover ? Lang.t("menu.settings_of", m.name) : Lang.t(fav ? "menu.fav_remove" : "menu.fav_add");
 			tipAt = new int[] {gear[0] - 20, gear[1] + gear[3] + 3};
 		} else if (hover) hovered = m.id;
+		c.lift(-0.1f);
 		Runnable toggle = new Runnable() {
 			@Override
 			public void run() {
