@@ -1,0 +1,14 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Konsola MiB Client</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="console.css"><script src="lib/profile.js"></script></head><body class="cwin">
+<div id="c-app">
+<header class="c-tb"><svg viewBox="0 0 100 60" aria-hidden="true"><path fill="currentColor" d="M8 54 L28 14 H42 L50 30 L58 14 H72 L92 54 H80 L66 28 L56 54 H44 L34 28 L20 54 Z"/></svg><b data-t="Konsola MiB Client"></b><i></i><button type="button" data-w="min" data-tt="Minimalizuj">—</button><button type="button" data-w="max" data-tt="Maksymalizuj">▢</button><button type="button" data-w="close" data-tt="Zamknij">✕</button></header>
+<section class="c-top" aria-label="Gra">
+<div id="c-ram-b"><span data-t="RAM"></span><strong><em id="c-ram">–</em> <small id="c-max"></small></strong><div class="c-bar"><u id="c-ram-p"></u></div></div>
+<div><span data-t="Czas gry"></span><strong id="c-time">0:00</strong></div>
+<div id="c-cpu-b"><span data-t="Procesor"></span><strong id="c-cpu">–</strong><div class="c-bar cpu"><u id="c-cpu-p"></u></div></div>
+<div><span data-t="Wersja"></span><strong id="c-ver">–</strong><small id="c-mods"></small></div>
+<div><span data-t="Stan"></span><strong class="c-st"><i id="c-dot"></i><em id="c-st" role="status"></em></strong></div>
+</section>
+<div class="c-tool"><button type="button" class="chip" data-k="all" data-t="Wszystko"></button><button type="button" class="chip" data-k="w"><span data-t="Ostrzeżenia"></span> <em id="n-w">0</em></button><button type="button" class="chip" data-k="e"><span data-t="Błędy"></span> <em id="n-e">0</em></button><input id="c-q" type="search" data-p="Szukaj w logach" spellcheck="false" autocomplete="off"><i></i><button type="button" class="b ghost sm" id="c-copy" data-t="Kopiuj logi"></button><button type="button" class="b ghost sm" id="c-dir" data-t="Folder z logami"></button></div>
+<div class="c-body"><div id="c-log" tabindex="0" role="log" aria-live="off" data-l="Logi gry"></div><p id="c-empty" hidden></p><button type="button" class="b sm" id="c-down" data-t="Wróć na dół" hidden></button></div>
+</div><script src="console.js"></script></body></html>

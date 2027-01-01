@@ -1698,6 +1698,30 @@ function png(w, h, px) {
     await until(async () => (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1);
     ok('(aq) zakładka Motywy: daty, nagroda świąteczna, kolekcja, włączenie od razu, kalendarz adwentowy, podgląd w drugim oknie');
 
+    // Konsola w osobnym oknie (od 1.4.0): dane gry, całe logi, filtr błędów, zamknięcie nie zamyka launchera
+    {
+      const cw = app.waitForEvent('window');
+      await w.evaluate(() => mib.call('con:open'));
+      const c = await cw;
+      await c.waitForSelector('#c-log');
+      await app.evaluate(() => {
+        const k = globalThis.__mibConsole;
+        k.set({ phase: 'prep', version: '1.21.11', ram: 4096, loader: 'Fabric', mods: 7 }); k.send('progress', 40);
+        k.send('log', 'Przygotowywanie Fabric…'); k.send('log', '[10:00:01] [main/WARN]: uwaga\n[10:00:02] [main/ERROR]: awaria --accessToken abcdef\n', true);
+      });
+      await c.waitForFunction(() => document.getElementById('n-e').textContent === '1' && /40%/.test(document.getElementById('c-st').textContent));
+      assert.deepEqual(await c.evaluate(() => [document.getElementById('c-ver').textContent, document.getElementById('c-mods').textContent, document.getElementById('c-max').textContent]), ['1.21.11', 'Fabric, mody: 7', 'z 4 GB']);
+      await c.click('[data-k="e"]');
+      assert.deepEqual(await c.$$eval('#c-log div', l => l.filter(d => d.offsetHeight).map(d => d.lastChild.textContent)), ['[main/ERROR]: awaria --accessToken [ukryte]'], 'tylko błędy, token ukryty');
+      await app.evaluate(() => globalThis.__mibConsole.send('started'));
+      await c.waitForFunction(() => document.getElementById('c-st').textContent === 'Gra działa' && document.getElementById('c-time').textContent !== '0:00');
+      await app.evaluate(() => globalThis.__mibConsole.send('closed', 0));
+      await c.waitForFunction(() => document.getElementById('c-st').textContent === 'Gra zamknięta');
+      await c.click('[data-w="close"]').catch(e => { if (!/closed/i.test(e.message)) throw e; });
+      await until(async () => (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)) === 1);
+      ok('(bm) konsola w osobnym oknie: pasek z danymi, logi, filtr błędów, zamknięcie');
+    }
+
     // Prezent z zakładki Gracze i nagroda za zgłoszony błąd z odpowiedzią: admin (Sierota_1) wysyła je sobie.
     // Sprawdzanie prezentów co minutę (main.js) wstrzymane, żeby okno nie wyskoczyło w połowie klikania w panelu
     await app.evaluate(({ BrowserWindow }) => { for (const b of BrowserWindow.getAllWindows()) { const wc = b.webContents, real = wc.send; wc.realSend = real; wc.send = (ch, ...a) => ch === 'gifts:changed' ? undefined : real.call(wc, ch, ...a); } });

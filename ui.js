@@ -1,4 +1,4 @@
-const $=i=>document.getElementById(i), con=$('con');
+const $=i=>document.getElementById(i);
 // Okno podglądu motywu (od 0.47.3, panel admina → drugie okno): tylko do oglądania, bez logowania i gry; main.js przepuszcza
 // z niego same odczyty (PREVIEW_OK), a osobna pamięć okna nie rusza ustawień gracza
 const PREVIEW=document.documentElement.classList.contains('preview');
@@ -6,8 +6,9 @@ const PREVIEW=document.documentElement.classList.contains('preview');
 const errRep=(kind,m,st)=>{try{mib.call('errors:report',{kind,message:String(m||'').slice(0,600),stack:String(st||'').slice(0,3000)}).catch(()=>{})}catch{}};
 addEventListener('error',e=>{if(!e.message||/ResizeObserver loop|^Script error\.?$/.test(e.message))return;errRep('ui',e.message,(e.error&&e.error.stack)||(e.filename?e.filename.split('/').pop()+':'+e.lineno+':'+e.colno:''))});
 addEventListener('unhandledrejection',e=>{const r=e.reason;errRep('promise',(r&&r.message)||String(r),r&&r.stack)});
-const log=t=>{con.textContent+=t+'\n';con.scrollTop=1e9};
-mib.on('log',log);// Postęp pobierania wypełnia przycisk GRAJ skokami co 5%
+// Konsola jest osobnym oknem (od 1.4.0, console.html); wpisy tego okna idą do niej przez main.js
+const log=t=>{mib.call('con:say',String(t))};
+// Postęp pobierania wypełnia przycisk GRAJ skokami co 5%
 // od 1.2.0 z prędkością pobierania (worker.js liczy bajty z download-status MCLC raz na sekundę)
 let dlP=0,dlBps=0;
 const speedTxt=b=>b>=1048576?(b/1048576).toFixed(1).replace('.',LANG==='en'?'.':',')+' MB/s':Math.max(1,Math.round(b/1024))+' KB/s';
@@ -42,13 +43,13 @@ loadSkin(a.name);if(window.mibWave)mibWave();$('topav').src=$('plav').src=$('s-a
 // once: tylko to uruchomienie, np. {theme:'boze'} — podgląd motywu w grze z panelu admina (od 0.47.3)
 async function play(server,once){
   if(PREVIEW){toast(tr('To tylko podgląd motywu: tu nie da się grać ani logować.'));return}
-  const g=$('go'),t=g.firstChild;if(g.disabled)return;if(localStorage.getItem('mibcon')!=='0')con.style.display='block';
+  const g=$('go'),t=g.firstChild;if(g.disabled)return;
   if(!logged){gate.open(()=>play(server,once));return}
   g.disabled=true;
   // za mało miejsca na dysku (od 1.2.0): pytanie przed pobieraniem, zamiast przerwanego pobierania w połowie
   {const d=await mib.call('disk:check',$('sel').value).catch(()=>null);if(d&&d.free!=null&&d.free<d.need&&!await mibConfirm(tr('Mało miejsca na dysku')+': '+gbTxt(d.free)+' '+tr('wolne, a ta wersja gry potrzebuje ok.')+' '+gbTxt(d.need)+'. '+tr('Gra może się nie pobrać do końca.'),{ok:tr('Graj mimo to')})){g.disabled=false;return}}
   // pierwsze uruchomienie wersji (od 1.2.0): ustawienia gry z ostatnio granej wersji
-  {const v=$('sel').value,f=await mib.call('opts:first',v).catch(()=>null);if(f&&f.from&&await mibConfirm(tr('Pierwsze uruchomienie wersji')+' '+v+'. '+tr('Skopiować ustawienia gry (klawisze, grafika, dźwięk, język) z wersji')+' '+f.from+'?',{ok:tr('Kopiuj ustawienia'),cancel:tr('Nie, domyślne')}))await mib.call('opts:copy',{version:v,from:f.from})}t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
+  {const v=$('sel').value,f=await mib.call('opts:first',v).catch(()=>null);if(f&&f.from&&await mibConfirm(tr('Pierwsze uruchomienie wersji')+' '+v+'. '+tr('Skopiować ustawienia gry (klawisze, grafika, dźwięk, język) z wersji')+' '+f.from+'?',{ok:tr('Kopiuj ustawienia'),cancel:tr('Nie, domyślne')}))await mib.call('opts:copy',{version:v,from:f.from})}t.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';if(localStorage.getItem('mibcon')!=='0')mib.call('con:open',{auto:true});log('Uruchamianie '+$('sel').value+(server?' i łączenie z '+server:'')+'…');
   const r=await mib.call('launch',{version:$('sel').value,server,...(once||{})});$('cancel').style.display='none';
   if(r==='ok'){t.textContent='GRA DZIAŁA'}else{log(r);toast(r,1);g.disabled=false;t.textContent=goLabel()}}
 $('go').onclick=()=>play();
@@ -470,7 +471,7 @@ for(const [p,n] of Object.entries(LOCKED)){const pg=$('p-'+p);if(!pg)continue;pg
  const c=document.createElement('div');c.className='lockcard';c.innerHTML=LOCK_SVG+`<small>${esc(n)}</small><h2>Zaloguj się, żeby to zobaczyć</h2><p>Ta część MiB Client działa po zalogowaniu kontem Microsoft. Strona główna, Kosmetyki, Sklep i Aktualności są dostępne bez logowania.</p><button type="button" class="b">Zaloguj się</button>`;
  c.querySelector('button').onclick=()=>gate.open();pg.prepend(c);walk(c)}
 document.querySelectorAll('#side .nav').forEach(n=>{if(!LOCKED[n.dataset.p])return;n.classList.add('lk');n.insertAdjacentHTML('beforeend','<svg class="lki" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M5 1h6v1H5zM4 2h1v4H4zm7 0h1v4h-1zM3 6h10v1H3zm0 1h1v7H3zm9 0h1v7h-1zM3 14h10v1H3zm4-5h2v3H7z"/></svg>')});
-mib.on('relaunch',()=>{const g=$('go');g.disabled=true;g.firstChild.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';con.style.display='block';log('Zmiana konta — uruchamianie gry ponownie…')});
+mib.on('relaunch',()=>{const g=$('go');g.disabled=true;g.firstChild.textContent='URUCHAMIANIE…';$('cancel').style.display='inline-block';if(localStorage.getItem('mibcon')!=='0')mib.call('con:open',{auto:true});log('Zmiana konta — uruchamianie gry ponownie…')});
 mib.on('started',()=>{setProg(0);$('go').firstChild.textContent='GRA DZIAŁA';if(localStorage.getItem('mibafter')==='min')mib.win('min')});
 
 // kształty cząsteczek motywu Własny (od 0.47.0): pikselowe obrazki, piksel = 1/2–1/3 rozmiaru cząsteczki (tło i podgląd w edytorze)
@@ -526,7 +527,7 @@ async function loadAnn(){const l=await mib.call('prof:announcements');if(!Array.
 $('ann-home').onclick=e=>{if(e.target.closest('.nw'))document.querySelector('.nav[data-p="news"]').click()};
 $('ann-home').onkeydown=e=>{if(e.key==='Enter'&&e.target.closest('.nw'))document.querySelector('.nav[data-p="news"]').click()};
 $('ann-more').onclick=()=>document.querySelector('.nav[data-p="news"]').click();$('fr-home-all').onclick=()=>document.querySelector('.nav[data-p="friends"]').click();
-$('q-con').onclick=()=>{const c=$('con');c.style.display=c.style.display==='block'?'none':'block'};
+$('q-con').onclick=()=>mib.call('con:open');
 loadAnn();setInterval(loadAnn,10*60000);window.mibLoadAnn=loadAnn;
 
 // ===== Awaria gry =====

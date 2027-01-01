@@ -3,7 +3,7 @@ const { Client } = require('minecraft-launcher-core');
 const pp = process.parentPort, out = m => pp.postMessage(m);
 pp.once('message', async ({ data }) => {
   const l = new Client();
-  l.on('debug', d => out({ t: 'log', d: String(d) })); l.on('data', d => out({ t: 'log', d: String(d) }));
+  l.on('debug', d => out({ t: 'log', d: String(d) })); l.on('data', d => out({ t: 'log', d: String(d), game: true }));
   l.on('progress', p => out({ t: 'progress', d: p.total ? Math.round(p.task / p.total * 100) : 0 }));
   // prędkość pobierania (od 1.2.0): bajty z download-status (MCLC podaje stan każdego pliku), raz na sekundę
   const seen = new Map(); let bytes = 0, last = 0;

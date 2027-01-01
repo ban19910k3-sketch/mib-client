@@ -1,0 +1,22 @@
+/* Okno konsoli (od 1.4.0, propozycja A wybrana przez właściciela): kolory i czcionki ze style.css, więc idzie za motywem launchera */
+.cwin{margin:0;background:var(--void);color:var(--t);overflow:hidden}.cwin [hidden]{display:none!important}
+#c-app{display:flex;flex-direction:column;height:calc(100vh / var(--cz,1));zoom:var(--cz,1)}
+.c-tb{display:flex;align-items:center;gap:9px;height:38px;padding:0 6px 0 14px;border-bottom:1px solid var(--edge);flex:none;-webkit-app-region:drag}
+.c-tb svg{width:24px;color:var(--am)}.c-tb b{font-size:13px;font-weight:600}.c-tb i,.c-tool i{flex:1}
+.c-tb button{-webkit-app-region:no-drag;width:34px;height:28px;background:none;border:0;border-radius:6px;color:var(--m);font:inherit;cursor:pointer}.c-tb button:hover{background:var(--slab2);color:var(--t)}
+.c-top{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.05fr 1.3fr;background:var(--slab);border-bottom:1px solid var(--edge);flex:none}
+.c-top>div{display:grid;gap:5px;align-content:start;padding:12px 16px;border-left:1px solid var(--edge);min-width:0}.c-top>div:first-child{border-left:0}
+.c-top span,.c-top small{color:var(--m);font-size:12px;font-weight:400}.c-top em{font-style:normal}
+.c-top strong{font-size:19px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-top .c-st{display:flex;gap:8px;align-items:center;font-size:15px;white-space:normal}.c-st i{width:8px;height:8px;border-radius:50%;background:var(--m);flex:none}
+.c-st i.ok{background:var(--ok)}.c-st i.wait{background:var(--gold)}.c-st i.bad{background:var(--no)}
+.c-bar{height:5px;border-radius:3px;background:var(--edge2);overflow:hidden}.c-bar u{display:block;height:100%;width:0;border-radius:3px;background:var(--am);transition:width .5s}.c-bar.cpu u{background:#38bdf8}.nomotion .c-bar u{transition:none}
+.c-tool{display:flex;gap:6px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--edge);flex:none}.c-tool em{font-style:normal;opacity:.75}.c-tool input{flex:none;width:200px;margin:0;padding:6px 10px}
+.c-body{position:relative;flex:1;min-height:0}#c-log{position:absolute;inset:0;overflow:auto;padding:8px 0;font:12.5px/1.6 Consolas,Menlo,'DejaVu Sans Mono',monospace;user-select:text;outline-offset:-2px}
+#c-log *{font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace;user-select:text}
+#c-log div{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:0 14px;white-space:pre-wrap;word-break:break-word;color:var(--t2)}#c-log section{content-visibility:auto;contain-intrinsic-size:auto 5000px}
+#c-log div:hover{background:color-mix(in srgb,var(--t) 5%,transparent)}#c-log time{color:var(--m);user-select:none;font-weight:400}
+#c-log .m{color:var(--hi);font-weight:700}#c-log .w{color:var(--gold)}#c-log .e{color:var(--no);background:color-mix(in srgb,var(--no) 9%,transparent)}
+#c-log[data-k=w] div:not(.w),#c-log[data-k=e] div:not(.e){display:none}#c-log mark{background:var(--am-lo);color:#fff;border-radius:2px}
+#c-empty{position:absolute;inset:40px 0 auto;text-align:center;color:var(--m);margin:0}#c-down{position:absolute;right:24px;bottom:16px}
+@media(max-width:720px){.c-top>div{padding:10px}.c-top strong{font-size:16px}.c-tool input{width:120px}}

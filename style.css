@@ -191,7 +191,6 @@ input[type=checkbox]:checked{background:var(--am);border-color:var(--am);box-sha
 @keyframes toastin{from{opacity:0;transform:translateX(18px)}}
 .toast.err{border-left-color:var(--bad)}
 
-#con{position:fixed;left:220px;right:0;bottom:0;height:200px;background:#040008;border-top:1px solid var(--edge2);color:#c4a8e0;font:11px Consolas,monospace;overflow:auto;padding:8px;display:none;white-space:pre-wrap;z-index:5;user-select:text}
 .bd{display:none}
 .hint{font-size:11px;max-width:420px;text-align:center}
 
@@ -659,7 +658,6 @@ pre.codes{background:var(--void);border:1px solid var(--edge);padding:10px;margi
 #bellmenu .bi{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;background:none;color:var(--t);font:inherit;font-size:13px;text-align:left;border-radius:var(--r-sm);cursor:pointer}
 #bellmenu .bi:hover{background:var(--slab2)}#bellmenu .bi em{margin-left:auto;font-style:normal;font-weight:600;color:var(--am-hi)}
 #bellmenu p{font-size:13px;color:var(--m);padding:10px}
-#con{left:var(--side-w);border-top:1px solid var(--edge2)}
 
 /* treść */
 #main{flex-direction:column;gap:0;padding:calc(var(--top-h) + 26px) 32px 22px}

@@ -328,7 +328,7 @@ test('instalator zawiera wszystkie pliki ładowane przez launcher', () => {
   const re = files.map(g => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$'));
   const packed = f => re.some(r => r.test(f));
   const need = new Set();
-  for (const page of ['index.html', 'overlay.html']) {
+  for (const page of ['index.html', 'overlay.html', 'console.html']) {
     need.add(page);
     for (const m of fs.readFileSync(path.join(root, page), 'utf8').matchAll(/(?:src|href)="([^"#?]+)"/g)) if (!/^(https?:|data:|file:|\/)/.test(m[1])) need.add(m[1]);
   }

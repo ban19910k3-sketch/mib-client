@@ -332,7 +332,55 @@ setInterval(() => watchGifts().catch(() => {}), 60000);
 setTimeout(() => watchGifts().catch(() => {}), 7000);
 // Gracze MiB w grze: logo MiB przed nickiem i peleryny innych graczy MiB (lib/presence.js)
 const mibPresence = createMibPresence({ fetch: (...a) => fetch(...a), api: prof, randomBytes: crypto.randomBytes });
-const send = (c, d) => { if (c === 'log') { d = san(d); logBuf.push(d); logCount++; if (logBuf.length > 500) logBuf.shift(); } if (win && !win.isDestroyed()) win.webContents.send(c, d); };
+// game = wyjście gry (dla konsoli dzielone na linie), bez tego wpis launchera
+const send = (c, d, game) => {
+  if (c === 'log') { if (game) conLog.game(d); else conLog.launcher(d); d = san(d); logBuf.push(d); logCount++; if (logBuf.length > 500) logBuf.shift(); return; }
+  if (c === 'progress') conSet({ pct: +d || 0 });
+  else if (c === 'started') conSet({ phase: 'run', since: Date.now(), ended: 0, pct: 0 });
+  else if (c === 'closed') conSet({ phase: d === 0 ? 'closed' : 'crash', ended: Date.now(), pct: 0 });
+  if (win && !win.isDestroyed()) win.webContents.send(c, d);
+};
+
+// ===== Konsola w osobnym oknie (od 1.4.0, console.html): RAM, czas gry, procesor, wersja i stan u góry, pod nimi całe logi =====
+let conWin = null, conState = { phase: 'idle' }, conStat = null, conWatch = null, conQueue = [], conTimer = null;
+const conSend = (c, d) => { if (conWin && !conWin.isDestroyed()) conWin.webContents.send(c, d); };
+// linie wysyłane paczkami, bo przy starcie gra potrafi wypisać ich setki naraz; urwana linia gry czeka najwyżej tyle samo
+const conLog = require('./lib/console').createLog({ clean: san, onLines: l => { if (conWin) conQueue.push(...l); conKick(); } });
+function conKick() { if (conTimer) return; conTimer = setTimeout(() => { conTimer = null; conLog.flush(); if (conQueue.length) conSend('con:lines', conQueue); conQueue = []; }, 250); }
+function conSet(o) { conState = { ...conState, ...o }; conSend('con:state', conState); conStats(); }
+/** RAM i procesor gry tylko, gdy gra działa, a okno konsoli jest widoczne. */
+function conStats() {
+  const want = conState.phase === 'run' && gamePid && conWin && !conWin.isDestroyed() && !conWin.isMinimized();
+  if (!want) { if (conWatch) { conWatch(); conWatch = null; } conStat = null; return; }
+  if (!conWatch) conWatch = require('./lib/procstat').watch(gamePid, s => { conStat = s; conSend('con:stat', s); });
+}
+// auto = otwarta sama przy GRAJ: nie zabiera klawiatury, a już otwarta zostaje tam, gdzie jest
+function conOpen(auto) {
+  if (conWin && !conWin.isDestroyed()) { if (!auto) { if (conWin.isMinimized()) conWin.restore(); conWin.show(); conWin.focus(); } return true; }
+  const b = (rd('mib-state.json', {}) || {}).console, ok = b && [b.x, b.y, b.width, b.height].every(Number.isInteger)
+    && screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 60);
+  const w = conWin = new BrowserWindow({ width: 980, height: 640, ...(ok ? b : {}), minWidth: 640, minHeight: 400, show: false, frame: false, backgroundColor: '#07020c', icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') } });
+  w.setMenu(null); w.loadFile('console.html');
+  w.once('ready-to-show', () => { if (w.isDestroyed()) return; if (auto) w.showInactive(); else w.show(); conStats(); });
+  for (const e of ['minimize', 'restore', 'show']) w.on(e, conStats);
+  w.on('close', () => { try { wr('mib-state.json', { ...(rd('mib-state.json', {}) || {}), console: w.getNormalBounds() }); } catch {} });
+  w.on('closed', () => { if (conWin === w) { conWin = null; conQueue = []; } conStats(); });
+  return true;
+}
+ipcMain.handle('con:open', (_, o) => conOpen(!!(o && o.auto)));
+ipcMain.handle('con:say', (_, t) => { if (typeof t === 'string' && t) send('log', t.slice(0, 2000)); return true; });
+ipcMain.handle('con:init', e => (conWin && e.sender === conWin.webContents ? { lines: conLog.lines, state: conState, stat: conStat } : null));
+ipcMain.handle('con:copy', (_, { kind, q } = {}) => {
+  const t = require('./lib/console').asText(conLog.lines, ['w', 'e'].includes(kind) ? kind : 'all', typeof q === 'string' ? q.slice(0, 200) : '');
+  if (!t) return false;
+  clipboard.writeText(t); return true;
+});
+ipcMain.handle('con:folder', async () => {
+  const p = home.folderOf('logs', { root: settingsNow().root, version: conState.version || lastVersion });
+  return p && fs.existsSync(p) ? !(await shell.openPath(p)) : false;
+});
+if (process.env.MIB_TEST_HOOKS === '1') globalThis.__mibConsole = { send, set: conSet, state: () => conState };
 
 // ===== Status na Discordzie =====
 // Numer aplikacji z https://discord.com/developers/applications (pusty = status wyłączony)
@@ -366,8 +414,8 @@ app.whenReady().then(() => {
   win = new BrowserWindow({ width: 1100, height: 680, minWidth: 900, minHeight: 600, frame: false, backgroundColor: '#050007', icon: path.join(__dirname, 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') } });
   win.setMenu(null); win.loadFile('index.html');
-  // zamknięty launcher zamyka też okna podglądu motywu
-  win.on('closed', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && previews.has(w.webContents.id)) w.close(); });
+  // zamknięty launcher zamyka też okna podglądu motywu i konsolę
+  win.on('closed', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && (previews.has(w.webContents.id) || w === conWin)) w.close(); });
   win.webContents.once('did-finish-load', () => setTimeout(() => checkUpdate(false), 4000));
   // bezpieczny start przerwany (launcher zamknięty w trakcie gry): odłożone mody gracza wracają przy następnym starcie
   setTimeout(() => { try { for (const v of fs.readdirSync(path.join(rootDir(), 'instances'))) mibmod.safeBack(modsDir(v)); } catch {} }, 1500);
@@ -600,7 +648,12 @@ const notify = (t, b) => { try { if (Notification.isSupported()) new Notificatio
 // once: tylko to uruchomienie — theme: podgląd motywu w grze z panelu admina (id święta albo 'none', od 0.47.3)
 // safe: bezpieczny start — tylko mod MiB i mody na wydajność, mody gracza odłożone na to uruchomienie (od 0.47.3)
 ipcMain.handle('launch', (_, arg) => doLaunch(arg.version, arg.server, { theme: arg.theme, safe: arg.safe === true }));
-async function doLaunch(version, server, once = {}) {
+async function doLaunch(...a) {
+  const was = launching, r = await launchGame(...a);
+  if (!was && conState.phase === 'prep') conSet({ phase: r === 'ok' ? 'run' : /^Anulowano/.test(r) ? 'cancel' : 'failed', pct: 0 });
+  return r;
+}
+async function launchGame(version, server, once = {}) {
   lastVersion = version;
   if (launching) return 'Już trwa uruchamianie.';
   if (minVer) { send('upd:required', minInfo()); return 'Ta wersja launchera jest za stara — zaktualizuj go do wersji ' + versionLabel(minVer) + ' lub nowszej, żeby grać.'; }
@@ -611,6 +664,7 @@ async function doLaunch(version, server, once = {}) {
   const srv = { shared: jf('servers.dat'), instance: root, instancesDir: path.join(s.root, 'instances') };
   serverList.before(srv);
   launching = true;
+  conSet({ phase: 'prep', version, ram: s.ram, loader: '', mods: 0, since: 0, ended: 0, pct: 0 });
   // gra się nie uruchomiła: zgłoszony gracz MiB przestaje być widoczny jako grający
   let presenceOn = false, spawned = false;
   // bezpieczny start: odłożone mody gracza wracają po zamknięciu gry, przy błędzie i przerwaniu
@@ -712,6 +766,10 @@ async function doLaunch(version, server, once = {}) {
     // Quilt jak Fabric (profil wersji), NeoForge jak nowy Forge (instalator przez ForgeWrapper w MCLC) — od 1.2.0
     if (loader === 'quilt') { send('log', 'Przygotowywanie Quilt…'); opts.version.custom = await require('./lib/loaders').ensureQuilt({ root, mc: version, fetch: (...a) => fetch(...a) }); }
     if (loader === 'neoforge') { send('log', 'Przygotowywanie NeoForge…'); opts.forge = await require('./lib/loaders').neoForgeInstaller({ root, mc: version, fetch: (...a) => fetch(...a) }); }
+    {
+      let n = 0; try { n = fs.readdirSync(modsDir(version)).filter(f => f.endsWith('.jar')).length; } catch {}
+      conSet({ loader: { fabric: 'Fabric', forge: 'Forge', quilt: 'Quilt', neoforge: 'NeoForge' }[loader] || '', mods: n });
+    }
     // logo MiB przed nickiem: zgłoszenie konta przed startem gry (gra w tym czasie nie łączy się jeszcze z żadnym serwerem)
     if (mibDir) {
       presenceOn = true;
@@ -723,7 +781,7 @@ async function doLaunch(version, server, once = {}) {
       const w = utilityProcess.fork(path.join(__dirname, 'worker.js')); worker = w; let done = false;
       const fin = r => { if (!done) { done = true; res(r); } };
       w.on('message', m => {
-        if (m.t === 'log') send('log', m.d); else if (m.t === 'progress') send('progress', m.d); else if (m.t === 'speed') send('dlspeed', m.d);
+        if (m.t === 'log') send('log', m.d, m.game); else if (m.t === 'progress') send('progress', m.d); else if (m.t === 'speed') send('dlspeed', m.d);
         else if (m.t === 'spawned') { spawned = true; gamePid = m.pid; prof.gameStarted(version); gameInfo = { version, since: Date.now(), root, logFrom: logCount }; setPresence(gameInfo); startHud(m.pid, mibDir, gameAcc); try { if (s.priority !== false) require('os').setPriority(m.pid, require('os').constants.priority.PRIORITY_HIGH); } catch {}
           send('started'); notify('MiB Client', 'Pobieranie zakończone — gra się uruchamia.'); win.minimize(); fin('ok'); }
         else if (m.t === 'close') { launching = false; gamePid = null; serverList.after(srv); if (s.sharedOptions !== false && optsWas) optsCapture(version, root); prof.gameClosed(); stopHud(); mibPresence.stop().catch(() => {}); safeEnd(); send('closed', exitCode(m.c)); if (m.c !== 0 && gameInfo && !pendingRelaunch) reportCrash(m.c, gameInfo, { safeRun: !!once.safe }); else if (m.c === 0 && gameInfo) crashStreak(gameInfo.version, false); gameInfo = null; setPresence(null);
