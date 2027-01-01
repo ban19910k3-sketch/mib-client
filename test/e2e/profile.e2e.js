@@ -1013,7 +1013,7 @@ function png(w, h, px) {
 
     // Party (0.38.0): „Do party” przy znajomym, karta party, czat party, „Lider gra na X — Dołącz”, wyjście, zaproszenie od innego
     await w.click('.nav[data-p="friends"]');
-    await w.waitForSelector('#party-sec .empty-party');
+    await w.waitForSelector('#fr-list .frow:has-text("Kolega") .fmenu');
     await w.click('#fr-list .frow:has-text("Kolega") .fmenu summary'); // od 1.3.0 w menu „⋯”
     await w.click('#fr-list .frow:has-text("Kolega") button:has-text("Do party")');
     await w.waitForSelector('.toast:has-text("Zaproszenie do party wysłane do Kolega")');
@@ -1055,7 +1055,7 @@ function png(w, h, px) {
     // wyjście z party (okno potwierdzenia)
     await w.click('#party-leave');
     await w.click('#cfm-ok');
-    await w.waitForSelector('#party-sec .empty-party');
+    await w.waitForFunction(() => !document.getElementById('party-card')); // bez party nie ma pustej karty (od 1.3.0)
     assert.ok(!fake.st.parties.some(x => x.members.some(m => m.user === me.id)), 'wyszedł z party');
     // zaproszenie do party od Kolegi: dymek, licznik przy Znajomi, Odrzuć
     fake.st.parties[0].invites.push({ to: me.id, from: kolega.id, at: new Date().toISOString() });
